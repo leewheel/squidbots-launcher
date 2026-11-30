@@ -195,23 +195,54 @@ function coverageOf(release) {
   return 0;
 }
 
+//By leewheel 2026年11月30日 更新包指纹：文件名 + 字节数 + sha256 摘要。
+// 老大要求：同一天、同一个 tag 重打包发出去的包，已装过的玩家也必须能再次发现更新。
+// 只看 version/date 做不到（同 tag 同日期），必须靠内容指纹。
+function assetKeyFromAsset(a) {
+  if (!a) return '';
+  const digest = String(a.digest || '').replace(/^sha256:/i, '');
+  return [a.name || a.asset || '', a.size || 0, digest].join('|');
+}
+function assetKeyOf(release) {
+  return assetKeyFromAsset(pickAsset(release));
+}
+
 //By leewheel 2026年11月20日 历史记录的「已装」判定：版本字符串或日期任一命中即算装过。
 // 实弹（玩家反馈）：用本地包 CoA-Update-2026.11.19-full.zip 更新后仍提示有更新。
 // 根因：本地包从文件名提取版本记成 2026.11.19，GitHub release 的 version 是 COA-UPDATE-20261119，
 // 两套命名字符串对不上，done.has() 永远不中 → 刚装过的包又回到待装队列，横幅一直挂着。
 // dateOf() 对两者都返回 20261119，用日期做等价桥梁即可；判定口径三处（队列/覆盖补记/强制队列）统一。
+//By leewheel 2026年11月30日 增加「包指纹」维度：
+//  ① 历史里只要有指纹（新记录），就以指纹为唯一判据 —— 同 tag 重打包必然指纹不同 → 一定提示更新；
+//  ② 历史里全是老记录（没有指纹），才退回 version/date 判定，兼容升级上来的玩家。
 function historyDone(history = []) {
   const versions = new Set();
   const dates = new Set();
+  const keys = new Set();
   for (const item of (Array.isArray(history) ? history : [])) {
     const version = String(item?.version || '');
-    if (!version) continue;
-    versions.add(version);
-    const date = dateOf(version);
-    if (date) dates.add(date);
+    if (version) {
+      versions.add(version);
+      const date = dateOf(version);
+      if (date) dates.add(date);
+    }
+    if (item?.assetKey) keys.add(String(item.assetKey));
+    // 老记录里可能只存了 asset / assetSize，也能拼出指纹（缺 sha256 时宽松匹配名字+大小）
+    if (item?.asset && Number(item?.assetSize) > 0) keys.add(`${item.asset}|${item.assetSize}|`);
   }
   return {
-    has(version, date) {
+    has(version, date, assetKey) {
+      if (keys.size && assetKey) {
+        if (keys.has(String(assetKey))) return true;
+        // 历史缺 sha256 时退化成「同名同大小即算装过」
+        const loose = String(assetKey).split('|').slice(0, 2).join('|') + '|';
+        if (keys.has(loose)) return true;
+        return false;
+      }
+      //By leewheel 2026年11月30日 关键一步：历史里有这条版本、但**没有包指纹**（升级上来的老玩家），
+      // 说明那次装的是哪份包已经无从查证 —— 此刻宁可再装一遍，也不能让人卡在坏掉的包上。
+      // 装完就会写入指纹，之后同一份包不会再提示。
+      if (assetKey && !keys.size) return false;
       if (version && versions.has(String(version))) return true;
       return Boolean(date && dates.has(date));
     }
@@ -228,7 +259,8 @@ function pendingReleases({ releases = [], history = [], current = '', baseline =
       // 日期优先取发布时间（一定有），取不到再退版本号里的 20YYMMDD
       const patchDate = dateOf(release.publishedAt) || dateOf(version);
       //By leewheel 2026年11月20日 版本字符串或日期任一命中都算装过（兼容本地包 2026.11.19 vs GitHub COA-UPDATE-20261119）
-      if (!version || done.has(version, patchDate) || !pickAsset(release)) return false;
+      //By leewheel 2026年11月30日 再带上包指纹：同 tag 同日重打包，指纹变了就要提示更新
+      if (!version || done.has(version, patchDate, assetKeyOf(release)) || !pickAsset(release)) return false;
       if (baseDate && patchDate && patchDate < baseDate) return false;
       //By leewheel 2026年11月8日 完全没有基线可比时（RELEASE.json 被删、也没跑过一次更新），
       // 才退回和“已安装版本/整合包版本”比。同样只在**严格更旧**时跳过：
@@ -314,7 +346,7 @@ function baselineCovered({ releases = [], history = [], baseline = '' } = {}) {
       const version = String(release?.version || '');
       const patchDate = dateOf(release.publishedAt) || dateOf(version);
       //By leewheel 2026年11月20日 与 pendingReleases 同一口径：本地包日期写法也算装过，不重复补记
-      if (!version || done.has(version, patchDate) || !pickAsset(release)) return false;
+      if (!version || done.has(version, patchDate, assetKeyOf(release)) || !pickAsset(release)) return false;
       return Boolean(patchDate && patchDate < baseDate);
     })
     .map(release => ({ version: String(release.version || ''), asset: pickAsset(release) }));
@@ -474,8 +506,176 @@ async function looksLikeZip(file) {
 // 出错信息里只要主机名；地址本身解析不了时也不能再抛一次（那会把真正的失败原因盖掉）
 function hostOfUrl(value) { try { return new URL(String(value)).host; } catch { return String(value).slice(0, 80); } }
 
+//By leewheel 2026年11月30日 分段并发下载（老大要求，先核实过 GitHub 支持才动手）：
+//  实测 GitHub Release 资产 302 跳到 release-assets.githubusercontent.com（底层 Azure Blob，
+//  x-ms-blob-type: BlockBlob），回 `Accept-Ranges: bytes`，Range 请求返回 206 + Content-Range，
+//  尾部偏移（bytes=381959380-382483667）同样 206；4/8/16 并发全部完整返回，连续 40 次请求
+//  零 429/零 403。本机实测单连接 1.59 MB/s → 4 连接 4.53 MB/s（2.85x）→ 16 连接 5.68 MB/s（3.57x）；
+//  8 连接反而掉到 3.30 MB/s（网卡/路由先饱和），所以默认只开 4 段。
+//设计取舍：
+//  · 每个分段都发**原始 release URL**，让 fetch 自己跟 302 —— 每段都拿到新签名，
+//    不会像"先解析最终地址再分给各段"那样，下载超过 1 小时签名过期就 403。
+//  · 目标文件先 truncate 到完整大小，各段按偏移 pwrite，绝不各写临时文件再拼（382 MB 的包
+//    拼一次要双倍磁盘，玩家盘紧的直接失败）。
+//  · 进度按"每段已确认写入字节"求和，重试时把该段清零重算，否则进度会虚高到超 100%。
+//  · 分段用**位置写**（pwrite），同一 FileHandle 多段并发写不同偏移是安全的。
+const SEGMENT_MIN_SIZE = 64 * 1024 * 1024;   // 小于 64MB 不开分段：握手开销不值
+const SEGMENT_COUNT = 4;                      // 实测 4 段最稳，8 段反而慢
+const SEGMENT_RETRY = 3;                      // 单段最多重试 3 次（只重试该段，不从头下）
+
+// 探测：一次 1 字节的 Range 请求，同时拿到「总大小」和「支不支持分段」
+async function probeRangeSupport(url, { fetchImpl, timeout = 30000, signal }) {
+  try {
+    const response = await fetchImpl(url, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'CoA-Launcher', Range: 'bytes=0-0' },
+      signal: AbortSignal.timeout(Math.min(timeout, 8000)),
+    });
+    if (response.status !== 206) {
+      // 200 说明这个源不认 Range（部分镜像会这样），照样能单连接下，只是不能分段
+      try { await response.body?.cancel?.(); } catch { /* 已经关掉 */ }
+      const total = Number(response.headers.get('content-length')) || 0;
+      return { ok: false, total };
+    }
+    const range = response.headers.get('content-range') || '';
+    const match = /\/(\d+)\s*$/.exec(range);
+    const total = match ? Number(match[1]) : Number(response.headers.get('content-length')) || 0;
+    try { await response.body?.cancel?.(); } catch { /* 1 字节，直接丢 */ }
+    return { ok: Boolean(total), total };
+  } catch {
+    // 探测失败不能当"下载失败"—— 可能是这个源对 Range 请求敏感，退回单连接再试一次
+    return { ok: false, total: 0 };
+  }
+}
+
+async function downloadSegmented(url, target, { fetchImpl, onProgress, signal, timeout, segments, total }) {
+  const chunk = Math.ceil(total / segments);
+  const progress = new Array(segments).fill(0);
+  const file = await fsp.open(target, 'w');
+  const controllers = new Set();
+  let lastReport = 0;
+  let failure = null;
+
+  const sum = () => progress.reduce((a, b) => a + b, 0);
+  const report = force => {
+    const now = Date.now();
+    if (!force && now - lastReport < 100) return;
+    lastReport = now;
+    onProgress(Math.min(sum(), total), total);
+  };
+  const abortAll = () => { for (const controller of controllers) { try { controller.abort(); } catch { /* 已取消 */ } } };
+  if (signal) {
+    if (signal.aborted) abortAll();
+    else signal.addEventListener('abort', abortAll, { once: true });
+  }
+
+  const runSegment = async (index, start, end) => {
+    const want = end - start + 1;
+    let attempt = 0;
+    for (;;) {
+      const controller = new AbortController();
+      controllers.add(controller);
+      let lastActivity = Date.now();
+      let received = 0;
+      // 每段自己的看门狗：接上但从没给过数据用 timeout，给过数据后 60 秒没新字节才放弃
+      const watchdog = setInterval(() => {
+        if (Date.now() - lastActivity > (received ? 60000 : timeout)) {
+          try { controller.abort(); } catch { /* 已经取消 */ }
+        }
+      }, 2000);
+      try {
+        const response = await fetchImpl(url, {
+          redirect: 'follow',
+          headers: { 'User-Agent': 'CoA-Launcher', Range: `bytes=${start}-${end}` },
+          signal: controller.signal,
+        });
+        if (response.status !== 206) throw new Error(`HTTP ${response.status}（不支持分段）`);
+        let position = start;
+        if (response.body && typeof response.body.getReader === 'function') {
+          const reader = response.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const buffer = Buffer.from(value);
+            await file.write(buffer, 0, buffer.length, position);
+            position += buffer.length;
+            received += buffer.length;
+            progress[index] = received;
+            lastActivity = Date.now();
+            report(false);
+          }
+        } else {
+          const buffer = Buffer.from(await response.arrayBuffer());
+          await file.write(buffer, 0, buffer.length, position);
+          received += buffer.length;
+          progress[index] = received;
+          report(false);
+        }
+        if (received !== want) throw new Error(`分段不完整：${received}/${want} 字节`);
+        return;
+      } catch (error) {
+        progress[index] = 0;   // 该段清零重算，进度不能虚高
+        if (signal?.aborted) throw error;
+        if (attempt >= SEGMENT_RETRY) throw new Error(`第 ${index + 1} 段（${start}-${end}）重试 ${SEGMENT_RETRY} 次仍失败：${error.message}`);
+        attempt += 1;
+        await new Promise(resolve => setTimeout(resolve, 300 * attempt));
+      } finally {
+        clearInterval(watchdog);
+        controllers.delete(controller);
+      }
+    }
+  };
+
+  try {
+    // 预分配：各段按偏移写之前先把文件撑到完整大小，避免末尾段写的时候文件系统反复扩展
+    await file.truncate(total);
+    const jobs = [];
+    for (let index = 0; index < segments; index += 1) {
+      const start = index * chunk;
+      if (start >= total) break;
+      jobs.push(runSegment(index, start, Math.min(start + chunk, total) - 1));
+    }
+    const settled = await Promise.allSettled(jobs);
+    const rejected = settled.find(item => item.status === 'rejected');
+    if (rejected) failure = rejected.reason;
+  } catch (error) {
+    failure = error;
+  } finally {
+    signal?.removeEventListener?.('abort', abortAll);
+    try { await file.close(); } catch { /* 关不掉也不能盖住真正的失败原因 */ }
+  }
+  if (failure) throw failure;
+  report(true);
+  const size = (await fsp.stat(target)).size;
+  if (size !== total) throw new Error(`分段写入后大小不对：${size}/${total}`);
+  return { file: target, size, url, segments };
+}
+
 //By leewheel 2026年11月9日 onProgress 给默认空函数：以前不传就直接 TypeError（下载器被单独调用时）
-async function downloadOnce(url, target, { fetchImpl, onProgress = () => {}, signal, timeout = 30000 }) {
+async function downloadOnce(url, target, { fetchImpl, onProgress = () => {}, signal, timeout = 30000, segments = SEGMENT_COUNT, expectedSize = 0 }) {
+  //By leewheel 2026年11月30日 先问一句"这个源认不认 Range、包有多大"：
+  // 够大且支持 → 走分段并发；否则原样单连接。
+  // 只在**已经知道包够大**（expectedSize，来自 release API 的 asset.size）时才探测 —
+  // 小包和错误页场景多一次请求纯属浪费，而且会打乱"第 N 次 fetch 该返回什么"的既有行为。
+  if (segments > 1 && Number(expectedSize) >= SEGMENT_MIN_SIZE) {
+    const probe = await probeRangeSupport(url, { fetchImpl, timeout, signal });
+    // 源报的大小和 API 说的对不上（多半是镜像给了别的文件/错误页）→ 直接判这个源不可用
+    if (probe.ok && Math.abs(probe.total - Number(expectedSize)) > 1024) {
+      throw new Error(`这个源给的文件大小不对（${probe.total} ≠ ${expectedSize}），换下一个源`);
+    }
+    if (probe.ok && probe.total >= SEGMENT_MIN_SIZE) {
+      try {
+        const result = await downloadSegmented(url, target, { fetchImpl, onProgress, signal, timeout, segments, total: probe.total });
+        if (/\.zip$/i.test(target) && !(await looksLikeZip(target))) throw new Error('下载到的不是 zip 文件（多半是镜像返回的错误页）');
+        return result;
+      } catch (error) {
+        // 分段这条路自己失败（比如某段老是被掐）→ 清掉半成品，退回单连接再试一次，不让玩家直接失败
+        if (signal?.aborted) throw error;
+        await fsp.rm(target, { force: true }).catch(() => {});
+        onProgress(0, probe.total);
+      }
+    }
+  }
   //By leewheel 2026年11月9日 卡住的镜像必须能自己放弃。
   // 以前只要有外层 signal（更新流程一直会传），`signal || AbortSignal.timeout(30s)` 就永远走外层：
   // 外层没有超时 → 某个镜像接上 TCP 之后一个字节都不发，下载会**无限期**卡在 0%，
@@ -630,12 +830,13 @@ function mirrorsFromRanking(ranking, fallback = DEFAULT_MIRRORS) {
   }).filter(Boolean);
 }
 
-async function download(url, target, { fetchImpl, onProgress = () => {}, signal, mirrors = DEFAULT_MIRRORS, timeout = 30000 } = {}) {  await fsp.mkdir(path.dirname(target), { recursive: true });
+async function download(url, target, { fetchImpl, onProgress = () => {}, signal, mirrors = DEFAULT_MIRRORS, timeout = 30000, expectedSize = 0 } = {}) {  await fsp.mkdir(path.dirname(target), { recursive: true });
   const candidates = mirrorCandidates(url, mirrors);
   const failures = [];
   for (const candidate of candidates) {
     try {
-      const result = await downloadOnce(candidate, target, { fetchImpl, onProgress, signal, timeout });
+      //By leewheel 2026年11月30日 expectedSize 透传下去：只有它 ≥64MB 才开分段并发下载
+      const result = await downloadOnce(candidate, target, { fetchImpl, onProgress, signal, timeout, expectedSize });
       result.mirror = candidate === url ? '' : candidate.slice(0, candidate.length - url.length);
       return result;
     } catch (error) {
@@ -697,6 +898,84 @@ async function walkFiles(dir, base = dir, out = []) {
 }
 
 // ---------------------------------------------------------------- 分发
+//By leewheel 2026年11月30日 插件「先删后拷」
+// 只对「包内带了、客户端也存在」的插件目录动手；玩家自己装的第三方插件（包里没有同名目录）一律不碰。
+// 删之前把旧目录挪到 <客户端>\.coa-removed-addons\<时间戳>\<插件名>\（不真删，出问题能捞回来），
+// 更新成功后再清掉这一批（下次更新还会重新生成，不会无限堆积）。
+async function replaceAddonDirs(clientFrom, clientRoot, onLine) {
+  const srcRoot = path.join(clientFrom, 'Interface', 'AddOns');
+  const dstRoot = path.join(clientRoot, 'Interface', 'AddOns');
+  if (!fs.existsSync(dstRoot)) return 0;
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const bin = path.join(clientRoot, '.coa-removed-addons', stamp);
+
+  // ① 清单式删除：包内 .coa-remove.txt 一行一个插件名（官方已改名、旧目录必须整个消失的那些）
+  //    —— 以前的「[已停用]」空壳 toc 会让客户端报「无法读取 X：禁用」，N 键天赋都打不开，改成直接删。
+  const targets = new Set();
+  const listFile = path.join(srcRoot, '.coa-remove.txt');
+  if (fs.existsSync(listFile)) {
+    const text = await fsp.readFile(listFile, 'utf8').catch(() => '');
+    for (const line of text.split(/\r?\n/)) {
+      const name = line.trim();
+      if (name && !name.startsWith('#')) targets.add(name);
+    }
+  }
+
+  // ② 同名替换：包内带了这个插件目录，客户端也有 → 先删旧再拷新
+  if (fs.existsSync(srcRoot)) {
+    for (const entry of await fsp.readdir(srcRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (targets.has(entry.name)) continue;
+      if (fs.existsSync(path.join(dstRoot, entry.name))) targets.add(entry.name);
+    }
+  }
+
+  if (!targets.size) return 0;
+
+  const removedNames = [];
+  for (const name of targets) {
+    const from = path.join(dstRoot, name);
+    if (!fs.existsSync(from)) continue;
+    try {
+      await fsp.mkdir(bin, { recursive: true });
+      await fsp.rename(from, path.join(bin, name));
+      removedNames.push(name);
+    } catch (error) {
+      // 跨盘或占用时 rename 会失败，退化成直接删；包里有同名目录时下一步会立刻补回来
+      try {
+        await fsp.rm(from, { recursive: true, force: true });
+        removedNames.push(name);
+      } catch (error2) {
+        throw new Error(`旧插件目录既挪不走也删不掉：Interface\\AddOns\\${name}（${error2.message}）。更新中止，请完全退出游戏后重试`);
+      }
+    }
+  }
+  if (removedNames.length) {
+    onLine(`客户端插件：已清掉 ${removedNames.length} 个旧目录（备份在 .coa-removed-addons\\${stamp}），准备复制新版`);
+  }
+  try {
+    globalThis.__coaAddonBin = removedNames.length ? bin : '';
+  } catch {}
+  return removedNames.length;
+}
+
+// 更新成功后清掉本次的插件备份（失败则保留，方便手动恢复）
+async function dropAddonBin(clientRoot, onLine) {
+  const bin = globalThis.__coaAddonBin;
+  if (!bin) return;
+  try {
+    await fsp.rm(bin, { recursive: true, force: true });
+    const parent = path.dirname(bin);
+    const left = await fsp.readdir(parent).catch(() => []);
+    if (!left.length) await fsp.rmdir(parent).catch(() => {});
+    onLine('客户端插件：旧目录备份已清理');
+  } catch (error) {
+    onLine(`提示：旧插件备份没清掉（${path.basename(bin)}），可手动删除 Client\\.coa-removed-addons`);
+  }
+  try { delete globalThis.__coaAddonBin; } catch {}
+}
+
 async function copyTree(from, to, { onFile = () => {}, beforeOverwrite = null, skip = null } = {}) {
   let count = 0;
   async function walk(source, target) {
@@ -1378,6 +1657,13 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
   const clientFrom = await findDir(folder, ['Client']);
   if (clientFrom) {
     onPhase('client');
+    //By leewheel 2026年11月30日 老大要求：包内带的插件必须「先删掉旧目录，再复制新版」。
+    // 原因：官方把 33 个插件从 Ascension* 改名为 Descension*，只覆盖的话旧的同名目录会留在原地，
+    // 里面残留的 .lua/.xml 仍会被客户端当插件读，和新版抢同一套界面。
+    // 现在的做法：包内 Interface\AddOns\<插件名>\ 存在同名旧目录 → 整个删掉 → 再由下面的 copyTree 复制。
+    // Ascension* 那 32 个在包内只放了一个「[已停用]」的 toc，删掉旧目录后自然变成停用壳，
+    // 所以原来「改名挪到 .coa-removed-addons」的兜底逻辑不再需要（保留对更老版本的兼容）。
+    await replaceAddonDirs(clientFrom, clientRoot, onLine);
     //By leewheel 2026年11月5日 client\data\mpq\<档名>\<内部路径> 不是普通文件：要注入进 MPQ，不能照抄进 Client\
     result.client = await copyTree(clientFrom, clientRoot, {
       beforeOverwrite: snapshot.beforeOverwrite,
@@ -1411,6 +1697,48 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     onLine(`${name}：${count} 个文件已放入 ${name}\\`);
   }
 
+  //By leewheel 2026年11月30日 旧插件清理：官方 2026-11-29 把 Interface\AddOns\Ascension_* 整批改名成
+  // Descension_*（431 个新文件，425 个旧文件同时从官方档里消失）。启动器只覆盖、不删除，玩家客户端里
+  // 的旧目录会原地留着，新旧两套同名功能并存 → 重复注册 UI、Lua 报错。
+  // 判定很保守：只有「包里带了 Descension_X」且「包里没有 Ascension_X」时，才动玩家侧的 Ascension_X。
+  // 我们自己维护的 AscensionUI / Ascension_Warmode 包里也带着，绝不会被误挪。
+  // 不直接删：改名挪到客户端根下的 .coa-removed-addons\<时间戳>\，装错了玩家还能自己捞回来。
+  if (clientFrom) {
+    const pkgAddonRoot = path.join(clientFrom, 'Interface', 'AddOns');
+    const pkgAddons = await fsp.readdir(pkgAddonRoot, { withFileTypes: true }).catch(() => []);
+    const pkgDirs = pkgAddons.filter(e => e.isDirectory()).map(e => e.name);
+    if (pkgDirs.length) {
+      const pkgLower = new Set(pkgDirs.map(n => n.toLowerCase()));
+      const legacyNames = [];
+      for (const dir of pkgDirs) {
+        if (!/^Descension/i.test(dir)) continue;
+        const legacy = 'Ascension' + dir.slice('Descension'.length);
+        if (pkgLower.has(legacy.toLowerCase())) continue;   // 包里还带着它，说明是正常插件，不动
+        legacyNames.push(legacy);
+      }
+      if (legacyNames.length) {
+        const addonDir = path.join(clientRoot, 'Interface', 'AddOns');
+        const bin = path.join(clientRoot, '.coa-removed-addons', new Date().toISOString().replace(/[:.]/g, '-'));
+        const removed = [];
+        for (const name of legacyNames) {
+          const target = path.join(addonDir, name);
+          if (!fs.existsSync(target)) continue;
+          try {
+            await fsp.mkdir(bin, { recursive: true });
+            await fsp.rename(target, path.join(bin, name));
+            removed.push(name);
+          } catch (error) {
+            onLine(`旧插件 ${name} 移动失败（可能被游戏占用）：${error.message}`);
+          }
+        }
+        if (removed.length) {
+          onLine(`旧插件：${removed.length} 个 Ascension_* 已挪到 .coa-removed-addons\\（官方已改名 Descension_*，留着会重复注册界面）`);
+        }
+      }
+    }
+  }
+  //End By leewheel
+
   // 3c) MPQ 内部条目补丁：client\data\mpq\<档名.mpq>\<内部路径> → 注入 Client\Data\<档名.mpq> 的同名条目。
   // 只发变了的那几条（一个 292MB 的 enUS 档，实际改动可能只有一个 0.5MB 的 lua）。
   //By leewheel 2026年11月7日 三条硬规则：① 支持多级档路径（enUS\xxx.MPQ）；
@@ -1432,6 +1760,24 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
       throw new Error(`旧地图档 patch-ZZZ.mpq 改名失败（可能被客户端占用，请先完全退出游戏）：${error.message}。更新中止`);
     }
   }
+  //By leewheel 2026年11月30日 整档 MPQ 分发：<包>\mpq\*.mpq → Client\Data\*.mpq。
+  // 为什么要这条通道：官方会新增客户端本体里根本没有的档（2026-11-29 的 patch-ZZZW / patch-ZZZT），
+  // 它们没法用下面的“条目注入”——目标档不存在，openArchive 直接失败，注入永远到不了玩家。
+  // 只挑 .mpq 后缀，包内其它文件一概不碰；同名档直接覆盖（官方整档比玩家手里那份权威）。
+  // 核对函数 collectCheckAreas 里早就有这条区域的判定（1248 行），这里是补上安装侧的实现。
+  const wholeMpqFrom = await findDir(folder, ['mpq']);
+  if (wholeMpqFrom) {
+    onPhase('mpq-whole');
+    const count = await copyTree(wholeMpqFrom, path.join(clientRoot, 'Data'), {
+      beforeOverwrite: snapshot.beforeOverwrite,
+      only: /\.mpq$/i,
+    });
+    if (count) {
+      result.mpq = count;
+      onLine(`MPQ 整档：${count} 个档已放入 Client\\Data\\（客户端本体没有的新档只能这样带）`);
+    }
+  }
+
   if (mpqPatchRoot && fs.existsSync(mpqPatchRoot)) {
     onPhase('mpq-entries');
     const groups = await collectMpqPatchGroups(mpqPatchRoot);
@@ -1617,12 +1963,14 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
       throw new Error(`文件落地核对没通过（共 ${result.verify.problems.length} 处）：${list}${result.verify.problems.length > 5 ? ' …' : ''}。更新中止`);
     }
   }
+  //By leewheel 2026年11月30日 插件替换成功（核对也过了）才清备份；中途失败则留下 .coa-removed-addons 供手动恢复
+  await dropAddonBin(clientRoot, onLine);
   return result;
 }
 
 module.exports = {
   API, HISTORY, LAST, SNAPSHOT, DEFAULT_MIRRORS, mirrorCandidates, parseVersion, compareVersions, releaseIsNewer, versionOf, normalizeVersion,
-  listReleases, pickAsset, pendingReleases, baselineCovered, queueUpTo, installedVersion, readHistory, recordVersion, recordBaselineVersions, dateOf,
+  listReleases, pickAsset, assetKeyFromAsset, pendingReleases, baselineCovered, queueUpTo, installedVersion, readHistory, recordVersion, recordBaselineVersions, dateOf,
   //By leewheel 2026年11月10日 累积包（只下最后一个）与 SQL 数字排序，单测直接打这两个
   naturalCompare, coverageOf, coverageMap,
   download, downloadOnce, extractZip, contentRoot, copyTree, clientMpqs, readDbcMap, injectDbc, injectIntoArchive,

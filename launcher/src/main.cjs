@@ -322,6 +322,35 @@ const realmlist = () => settings.realmlist || config.game.realmlists[0].address;
 //By leewheel 2026年11月6日 把系统分辨率写进 Client\WTF\Config.wtf 的 gxResolution：
 //  - 主显示器的**物理**分辨率（size × scaleFactor），否则 4K 屏在 150% 缩放时会被写小；
 //  - 只在启动器启动时和点“开始游戏”前各做一次；文件不存在就跳过，值没变不写，改前留 .bak。
+//By leewheel 2026年11月30日 把客户端语言钉成 zhCN（只动 Config.wtf 里的 SET locale 这一行）。
+// 背景：官方 11-29 更新把 WTF\Config.wtf 重置回 enUS，客户端跑英文语言后
+// 技能名/物品名读 DBC 的 enUS 槽（英文）、.loc 也找不到对应文件，整片变英文。
+// 返回 true = 改过了（需要提示玩家重启客户端才生效）。
+function ensureChineseLocale(clientRoot) {
+  const wtf = path.join(clientRoot, 'WTF');
+  const conf = path.join(wtf, 'Config.wtf');
+  if (!fs_exists(wtf)) return false;
+  let text = '';
+  if (fs_exists(conf)) {
+    try { text = fs.readFileSync(conf, 'utf8'); } catch { return false; }
+    // 已经是 zhCN 就不写盘（避免每次启动都动一次文件）
+    if (/^\s*SET\s+locale\s+"zhCN"\s*$/im.test(text)) return false;
+  } else {
+    try { fs.mkdirSync(wtf, { recursive: true }); } catch { return false; }
+  }
+  const line = 'SET locale "zhCN"';
+  if (/^\s*SET\s+locale\s+"[^"]*"\s*$/im.test(text)) {
+    text = text.replace(/^\s*SET\s+locale\s+"[^"]*"\s*$/im, line);
+  } else {
+    if (text && !text.endsWith('\n')) text += '\r\n';
+    text += line + '\r\n';
+  }
+  try {
+    if (fs_exists(conf)) { try { fs.copyFileSync(conf, conf + '.locale.bak'); } catch {} }
+    fs.writeFileSync(conf, text, 'utf8');
+    return true;
+  } catch { return false; }
+}
 //By leewheel 2026年11月6日 目录自动识别：返回本次自动填上的目录说明（空数组 = 没动）。
 // 规则：
 //  - 已经能解析出有效的客户端/服务端（设置里存过且目录存在）就不管，绝不覆盖玩家自己的选择；
@@ -1766,6 +1795,15 @@ function registerIpc() {
     if (!clientCheck.ok) throw new Error(dirIntegrity.describe(null, clientCheck));
     //By leewheel 2026年11月6日 启动游戏前把 Config.wtf 的 gxResolution 对齐系统分辨率（全屏/窗口都按这个走）
     try { syncDisplayResolution(client); } catch { /* 没有 Config.wtf 就跳过 */ }
+    //By leewheel 2026年11月30日 开游戏前把客户端语言钉成 zhCN。
+    // 官方 11-29 更新会把 WTF\Config.wtf 里的 SET locale 重置回 enUS，
+    // 客户端一旦跑英文语言：技能名/物品名读 DBC 的 enUS 槽（英文），.loc 也找不到对应文件 → 全变英文。
+    // 这里只改 SET locale 这一行，玩家自己的分辨率/画面设置一律不动。
+    let localeChanged = false;
+    try { localeChanged = ensureChineseLocale(client); } catch { /* 没有 WTF 就跳过 */ }
+    if (localeChanged) {
+      try { console.log('[locale] 客户端语言已设为 zhCN（原 SET locale 被官方重置成英文）'); } catch {}
+    }
     const exe = ['Ascension.exe', 'Wow.exe', 'WoW.exe'].map(name => path.join(client, name)).find(file => fs_exists(file));
     if (!exe) throw new Error('No Ascension.exe or Wow.exe in the game folder.');
     if (options?.startServer === true && config.server && serverPath()) {
@@ -3342,6 +3380,8 @@ function registerIpc() {
         fetchImpl: netFetch,
         signal: releaseAbort.signal,
         mirrors: ranked.length ? ranked : config.downloadMirrors,
+        //By leewheel 2026年11月30日 包够大才开分段并发下载（实测 GitHub 支持 Range，4 段有 2.85x 加速）
+        expectedSize: Number(options.asset.size) || 0,
         onProgress: (done, total) => {
           const now = Date.now();
           const elapsed = (now - speedSample.at) / 1000;
@@ -3455,7 +3495,7 @@ function registerIpc() {
       }
       //By leewheel 2026年11月5日 更新包会覆盖 configs：更新完成后必须再把数据库自动更新关掉
       await enforceDbUpdatesOff(serverRoot, { notify: false }).catch(() => {});
-      const entry = { version: options.version || version, tag: options.tag || '', asset: options.asset.name, at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
+      const entry = { version: options.version || version, tag: options.tag || '', asset: options.asset.name, assetSize: Number(options.asset.size) || 0, assetKey: releaseUpdate.assetKeyFromAsset(options.asset), at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
         //By leewheel 2026年11月9日 数据表核对结果一起入库：以后查“这次更新到底缺没缺表”直接看历史记录
         dbcheck: result.dbcheck ? { databases: result.dbcheck.databases, tables: result.dbcheck.tables, columns: result.dbcheck.columns, missingTables: result.dbcheck.missingTables, missingColumns: result.dbcheck.missingColumns, report: result.dbcheck.report || '' } : null,
         //By leewheel 2026年11月8日 把落地核对结果一起记下来：队列收尾要用最后一个补丁的 exe md5 做终局核对
@@ -3711,7 +3751,7 @@ function registerIpc() {
         const stagedExe = path.join(root, launcherSwap.STAGED_NAME);
         launcherSwap.spawnUpdater(root, { staged: stagedExe, sha256: meta.sha256 || '', size: meta.size || 0, version: version || '', restart: false });
       }
-      const entry = { version: version || 'local', tag: 'local', asset: path.basename(zip), at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
+      const entry = { version: version || 'local', tag: 'local', asset: path.basename(zip), assetSize: (await fs.stat(zip).catch(() => ({ size: 0 }))).size || 0, assetKey: '', at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
         //By leewheel 2026年11月9日 本地包同样记下数据表核对结果
         dbcheck: result.dbcheck ? { databases: result.dbcheck.databases, tables: result.dbcheck.tables, columns: result.dbcheck.columns, missingTables: result.dbcheck.missingTables, missingColumns: result.dbcheck.missingColumns, report: result.dbcheck.report || '' } : null,
         verify: result.verify ? { checked: result.verify.checked, hashes: result.verify.hashes || {} } : null };

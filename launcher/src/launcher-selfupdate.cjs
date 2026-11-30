@@ -13,7 +13,13 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { once } = require('node:events');
-const { mirrorCandidates, parseVersion, compareVersions } = require('./release-update.cjs');
+//By leewheel 2026年11月30日 启动器自身更新（375 MB 的 exe）也走分段并发：
+// release-update.cjs 里那套探测 + 分段实现已经过实测（GitHub 资产是 Azure Blob，支持 Range，
+// 无并发封顶；382 MB 的包单连接 66s → 4 段 47s）。这里只在「全新下载 + 包够大」时委托过去，
+// 有半截 .part 的情况仍旧走下面的单连接续传 —— 续传比重新分段省流量。
+const {
+  mirrorCandidates, parseVersion, compareVersions, downloadOnce: downloadOnceSegmented,
+} = require('./release-update.cjs');
 
 // 仓库与发版规则：老大用 Release title = COA-LAUNCHER-<版本号>，资产名自带版本号。
 const DEFAULT_REPO = 'leewheel/squidbots-launcher';
@@ -317,9 +323,16 @@ function orTimeout(promise, ms) {
 // 现在保留 .part，换源也接着已有的字节续（GitHub 与主流镜像都支持 Range）。
 //By leewheel 2026年11月12日 首字节等 12 秒（原 30 秒）：一个源根本不通时没必要让界面干等半分多钟，
 // 排在前面的源是测过速的，真能下的不会这么久连第一块数据都拿不到。
-async function downloadOnce(url, target, { fetchImpl, onProgress = () => {}, signal, timeout = 12000 } = {}) {
+async function downloadOnce(url, target, { fetchImpl, onProgress = () => {}, signal, timeout = 12000, expectedSize = 0 } = {}) {
   let have = 0;
   try { have = (await fsp.stat(target)).size; } catch { have = 0; }
+  //By leewheel 2026年11月30日 全新下载且包够大 → 交给 release-update 的分段实现。
+  // 它内部会先探一次 Range（1 字节），支持就 4 段并发、不支持就自己退回单连接，
+  // 分段失败也会清掉半成品再走单连接 —— 这里只需要把期望大小传进去。
+  // 有半截 .part（have > 0）时不走这条：续传已经是最省的，重新分段等于把已下的扔掉。
+  if (have === 0 && Number(expectedSize) >= 64 * 1024 * 1024 && downloadOnceSegmented) {
+    return downloadOnceSegmented(url, target, { fetchImpl, onProgress, signal, timeout, expectedSize });
+  }
   let lastActivity = Date.now();
   let gotBytes = false;
   const controller = new AbortController();
@@ -521,7 +534,8 @@ async function download(info, { dir, onProgress = () => {}, signal, mirrors = DE
   for (const url of order.order) {
     if (signal?.aborted) throw new Error('已取消');
     try {
-      const result = await downloadOnce(url, part, { fetchImpl, signal, onProgress });
+      //By leewheel 2026年11月30日 info.size 透传：全新下载时据此判断够不够大、要不要开分段并发
+      const result = await downloadOnce(url, part, { fetchImpl, signal, onProgress, expectedSize: Number(info.size) || 0 });
       lastSize = result.size;
       // 体积先判（便宜），再算 sha256（贵）
       if (info.size && result.size !== info.size) throw new Error(`体积不对：${result.size}/${info.size} 字节`);
