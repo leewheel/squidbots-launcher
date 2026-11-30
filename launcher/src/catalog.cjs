@@ -14,33 +14,20 @@ const TYPES = { bool: 'bool', int: 'int', float: 'float', choice: 'choice', text
 const WHEN = new Set(Object.keys(BASE.when || {}));
 const SECTION = { id: 'living', label: { en: 'Living world', fr: 'Monde vivant', ru: 'Живой мир', zh: '鲜活世界' } };
 
-//By leewheel 20261201 本包服务端这一版（CoA Bots 3.3.1）还没有的键：清单里有、配好的 conf 里没有。
-// 这些键写进去服务端不认识（启动时会报未知配置项），所以先在界面上隐起来，不让玩家改。
-// 判断依据：把这批键逐个去 configs/modules/playerbots.conf 里查过，全都没有。
-// 将来模块升到 3.3.2 / 3.4，从这里删掉对应行就会自动显示出来，配方和清单本身不用动。
-const NOT_IN_THIS_CORE = new Set([
-  // 3.3.2 新增
-  'AiPlayerbot.CoaLive.QuestFollowNotice',
-  'AiPlayerbot.CoaLive.InviteFinderLevel',
-  // 3.4：IA MIND+（接 Ollama 的聊天机器人）
-  'AiPlayerbot.CoaMind.Enable',
-  'AiPlayerbot.CoaMind.Group',
-  'AiPlayerbot.CoaMind.FloorSeconds',
-  'AiPlayerbot.CoaMind.PartyPaceSeconds',
-  'AiPlayerbot.CoaMind.Hold',
-  'AiPlayerbot.CoaMind.HoldSeconds',
-  'AiPlayerbot.CoaMind.Actions',
-  'AiPlayerbot.CoaMind.Events',
-  // 3.4：物品轨迹、高风险击杀奖励、高阶上限保留专业
-  'AiPlayerbot.CoaEconomy.ItemTrail.Enable',
-  'AiPlayerbot.CoaEconomy.ItemTrail.MinQuality',
-  'AiPlayerbot.CoaEconomy.HighRiskReward.Enable',
-  'AiPlayerbot.CoaEconomy.HighRiskReward.Item',
-  'AiPlayerbot.CoaEconomy.HighRiskReward.KillsPerDay',
-  'AiPlayerbot.CoaEconomy.HighRiskReward.CopperPerLevelPerDay',
-  'AiPlayerbot.CoaEconomy.HighRiskReward.RekillMinutes',
-  'AiPlayerbot.CoaEconomy.Professions.KeepOnHigherCap',
-]);
+//By leewheel 20261201 清单里有、但"本包服务端这一版还没有"的键。
+// 🔴 现在是空的：今天的更新包把 mod-playerbots 升到 3.4，CoaMind.*（IA MIND+）、ItemTrail.*、
+// HighRiskReward.*、Professions.KeepOnHigherCap、QuestFollowNotice、InviteFinderLevel 都会进 conf，
+// 所以一项都不许藏 —— 藏了就等于把老大今天主打的新功能从界面上删掉。
+// 这个表本身留着：以后清单再超前于服务端时，把键加进来就能只藏这一批，不用动清单。
+// 判断依据始终是 conf 里到底有没有这一行（ServerConfig.overview 里 `if (!current) continue`）：
+// 没有的键本来就不会显示，所以这里为空是安全的。
+const NOT_IN_THIS_CORE = new Set([]);
+
+//By leewheel 20261201 上游清单里标了 hidden、但我们必须放出来的键。
+// CoaMind.Enable 是 IA MIND+ 的总开关：老大今天的更新说明写着"默认关闭，要用自己打开"
+// （AiPlayerbot.CoaMind.Enable = 0）。上游标 hidden 是因为它自己还没发布；我们今天就发，
+// 不把它放出来，玩家只能手改 conf 才能用 —— 等于新功能没有入口。
+const FORCE_SHOW = new Set(['AiPlayerbot.CoaMind.Enable']);
 
 const text = value => (typeof value === 'string' ? { en: value } : value && typeof value === 'object' && typeof value.en === 'string' ? value : null);
 
@@ -116,7 +103,8 @@ function build(base = BASE, living = LIVING) {
     if (option.classic === false) setting.notClassic = true;
     // hidden: checked and kept in the manifest, not shown to the players yet (a feature waiting for a decision).
     // hidden：清单里标了隐藏的（功能还没定），以及本包服务端这一版还不认识的键（NOT_IN_THIS_CORE）。
-    if (option.hidden === true || NOT_IN_THIS_CORE.has(option.key)) { hiddenSettings.push(setting); continue; }
+    // FORCE_SHOW 里的键即使清单标了 hidden 也照常显示（IA MIND+ 总开关就是这种）。
+    if ((option.hidden === true || NOT_IN_THIS_CORE.has(option.key)) && !FORCE_SHOW.has(option.key)) { hiddenSettings.push(setting); continue; }
     settings.push(setting);
   }
   // onlyWhen { key, values }: the option is shown only while that bool or choice setting holds one of the values (hidden
