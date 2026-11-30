@@ -17,7 +17,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { portOpen, listening, runningInside } = require('./server-control.cjs');
 const { validate } = require('./server-config.cjs');
-const CATALOG = require('./data/server-settings.json');
+//By leewheel 20261201 与 server-config.cjs 用同一份合并目录（含鲜活世界选项），否则国度的“单独改过哪些”认不出这些键
+const CATALOG = require('./catalog.cjs');
 const live = require('./live.cjs');
 const os = require('node:os');
 

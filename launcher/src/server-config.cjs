@@ -15,7 +15,9 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { atomicJson, readJson } = require('./release-format.cjs');
-const CATALOG = require('./data/server-settings.json');
+//By leewheel 20261201 设置目录改走 catalog.cjs：server-settings.json 的精选设置 + 鲜活世界的 254 项选项
+// 合并成同一份目录，界面不用改代码就多出「鲜活世界」一区（上游 0.5.x 的同一套实现）。
+const CATALOG = require('./catalog.cjs');
 //By leewheel 2026-11-02 布局适配：设置文件的位置（官方整合包 Core/configs、发布版 configs）
 const { serverLayout } = require('./layout.cjs');
 

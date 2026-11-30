@@ -277,6 +277,17 @@ function selfFoundOn() {
   return !!setting && String(confValue(setting)).trim() === '1';
 }
 
+//By leewheel 20261201 前置条件（catalog 里的 offWhen）：另一个设置处于这些值时，这一项不生效。
+// 命中就整行灰掉（hideOff 的直接藏起来），玩家照样看得到当前值，但知道现在改它没用。
+// 鲜活世界里 172 项都挂了这种规则，不处理的话界面上一堆“能改但改了没用”的开关。
+function settingOff(setting) {
+  const rule = setting.offWhen;
+  if (!rule) return false;
+  const other = App.state.conf?.settings.find(item => item.key === rule.key);
+  if (!other) return false;
+  return rule.values.includes(String(confValue(other)).trim());
+}
+
 function warnings(key) {
   const conf = App.state.conf;
   const levelsOff = conf.settings.find(item => item.key === key);
@@ -297,6 +308,17 @@ function control(setting) {
     const same = choice => String(choice.value) === current || (current !== '' && !Number.isNaN(Number(current)) && Number(choice.value) === Number(current));
     const extra = current && !setting.choices.some(same) ? `<option value="${esc(current)}" selected>${esc(current)}</option>` : '';
     return `<select ${attrs}>${setting.choices.map(choice => `<option value="${esc(choice.value)}" ${same(choice) ? 'selected' : ''}>${esc(loc(choice.label))}</option>`).join('')}${extra}</select>`;
+  }
+  //By leewheel 20261201 清单里带 slider 的整数项：用滑杆（带刻度），比数字框直观。
+  // 手填的、不在刻度上的值仍退回数字框，绝不让界面显示一个它其实改不了的值。
+  const slider = setting.slider;
+  if (slider) {
+    const number = Number(String(value).trim());
+    if (Number.isInteger(number) && number >= setting.min && number <= setting.max && (number - setting.min) % slider.step === 0) {
+      const list = `marks-${String(setting.key).replace(/[^A-Za-z0-9]/g, '-')}`;
+      const unit = slider.unit ? ` ${slider.unit}` : '';
+      return `<span class="conf-range"><input type="range" min="${setting.min}" max="${setting.max}" step="${slider.step}" value="${number}" list="${list}" ${attrs}><output>${number}${esc(unit)}</output><datalist id="${list}">${slider.marks.map(mark => `<option value="${mark}" label="${mark}${esc(unit)}"></option>`).join('')}</datalist>${slider.marks.length ? `<span class="conf-marks">${slider.marks.map(mark => `<small style="left:${((mark - setting.min) / (setting.max - setting.min)) * 100}%">${mark}${esc(unit)}</small>`).join('')}</span>` : ''}</span>`;
+    }
   }
   if (setting.kind === 'int' || setting.kind === 'float') return `<input class="num-input" type="number" ${setting.kind === 'float' ? 'step="any"' : 'step="1"'} value="${esc(value)}" ${attrs}>`;
   //By leewheel 20261120 时段起点（HH:MM）：合法值用原生时间选择器，玩家不用记格式；
@@ -566,7 +588,9 @@ function settingRow(setting) {
   const conf = App.state.conf;
   const warn = warnings(setting.key);
   const changed = App.state.pending[pendingKey(setting.file, setting.key)] !== undefined;
-  return `<div class="conf-row${changed ? ' changed' : ''}${setting.group === 'levels' && !setting.selfFoundOk && selfFoundOn() ? ' self-found-off' : ''}${setting.origin ? ` from-${setting.origin}` : ''}"><div class="conf-label"><strong>${esc(loc(setting.label))}</strong>${originTag(setting)}<p>${esc(loc(setting.help))}</p><small class="when">${icon('refresh')}${esc(loc(conf.when?.[setting.when]))}</small><div class="conf-warn" data-warn="${esc(setting.key)}" ${warn.length ? '' : 'hidden'}>${icon('info')}<span>${esc(warn.join(' '))}</span></div></div><div class="conf-control">${control(setting)}</div></div>`;
+  //By leewheel 20261201 前置条件不成立的项灰掉（hideOff 的直接不显示），并挂 data-off-* 供改值时即时重算
+  const off = settingOff(setting);
+  return `<div class="conf-row${changed ? ' changed' : ''}${setting.group === 'levels' && !setting.selfFoundOk && selfFoundOn() ? ' self-found-off' : ''}${off ? ' conf-off' : ''}${setting.hideOff && off ? ' conf-hide' : ''}${setting.origin ? ` from-${setting.origin}` : ''}"${setting.offWhen ? ` data-off-file="${esc(setting.file)}" data-off-key="${esc(setting.key)}"` : ''}><div class="conf-label"><strong>${esc(loc(setting.label))}</strong>${originTag(setting)}<p>${esc(loc(setting.help))}</p><small class="when">${icon('refresh')}${esc(loc(conf.when?.[setting.when]))}</small><div class="conf-warn" data-warn="${esc(setting.key)}" ${warn.length ? '' : 'hidden'}>${icon('info')}<span>${esc(warn.join(' '))}</span></div></div><div class="conf-control">${control(setting)}</div></div>`;
 }
 
 // ---------------------------------------------------------------- search in the settings
@@ -694,11 +718,21 @@ document.addEventListener('input', event => {
   if (!target.dataset?.confKey) return;
   const { confFile: file, confKey: key, confKind: kind } = target.dataset;
   const value = target.type === 'checkbox' ? (target.checked ? '1' : '0') : target.value;
+  //By leewheel 20261201 滑杆拖动时同步右边那个数字（output），不然只有松手才刷新
+  if (target.type === 'range') { const out = target.parentElement?.querySelector('output'); if (out) out.textContent = out.textContent.replace(/^-?\d+/, value); }
   const setting = App.state.conf.settings.find(item => item.file === file && item.key === key) || App.state.confIndex?.find(item => item.file === file && item.key === key) || { value: '' };
   const id = pendingKey(file, key);
   if (String(value).trim() === String(setting.value).trim()) delete App.state.pending[id];
   else App.state.pending[id] = { file, key, value, kind };
   target.closest('.conf-row')?.classList.toggle('changed', App.state.pending[id] !== undefined);
+  //By leewheel 20261201 改的是别人挂在 offWhen 上的主开关时，立刻把从属行的灰化状态重算一遍
+  for (const row of $$('[data-off-key]')) {
+    const other = App.state.conf.settings.find(item => item.file === row.dataset.offFile && item.key === row.dataset.offKey);
+    if (!other) continue;
+    const isOff = settingOff(other);
+    row.classList.toggle('conf-off', isOff);
+    row.classList.toggle('conf-hide', !!(other.hideOff && isOff));
+  }
   patchConfBar();
 });
 
