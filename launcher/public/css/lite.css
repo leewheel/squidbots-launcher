@@ -483,6 +483,51 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 #tabs-right .tab-bug { color: #ffcf5c; }
 #tabs-right .tab-bug:hover { color: #ffe9a8; }
 
+/*By leewheel 2026年11月30日 老大要求「BUG提交」做成呼吸灯，要醒目*/
+@keyframes bug-tab-breathe {
+  0%, 100% {
+    color: #ffcf5c;
+    background: rgba(255, 207, 92, .06);
+    box-shadow: 0 0 0 1px rgba(255, 207, 92, .20), 0 0 0 0 rgba(255, 207, 92, 0);
+  }
+  50% {
+    color: #fff6de;
+    background: rgba(255, 207, 92, .18);
+    box-shadow: 0 0 0 1px rgba(255, 207, 92, .78), 0 0 15px 2px rgba(255, 207, 92, .48);
+  }
+}
+@keyframes bug-icon-breathe {
+  0%, 100% { filter: drop-shadow(0 0 1px rgba(255, 207, 92, .30)); }
+  50%      { filter: drop-shadow(0 0 6px rgba(255, 207, 92, .95)); }
+}
+#tabs-right .tab-bug {
+  border-radius: 9px;
+  animation: bug-tab-breathe 2.6s ease-in-out infinite;
+}
+#tabs-right .tab-bug .icon {
+  opacity: 1;
+  animation: bug-icon-breathe 2.6s ease-in-out infinite;
+}
+#tabs-right .tab-bug:hover {
+  animation-duration: 1.2s;
+  background: rgba(255, 207, 92, .24);
+  color: #fffdf5;
+}
+#tabs-right .tab-bug:hover .icon { animation-duration: 1.2s; }
+/* 打开 BUG 表单时不呼吸，避免和「当前页」高亮打架 */
+#tabs-right .tab-bug.active {
+  animation: none;
+  color: var(--accent-ink);
+  background: var(--accent);
+  box-shadow: 0 0 18px var(--accent-glow);
+}
+#tabs-right .tab-bug.active .icon { animation: none; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  #tabs-right .tab-bug, #tabs-right .tab-bug .icon { animation: none; }
+}
+/*End By leewheel*/
+
+
 /*By leewheel 2026年11月6日 更新弹窗按钮太多被挤成竖排：窗口加宽一档，页脚允许换行、按钮不折行*/
 dialog.xwide { width: min(980px, 96vw); }
 .dialog-foot { flex-wrap: wrap; row-gap: 8px; }

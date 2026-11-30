@@ -529,9 +529,15 @@ function readEntry(file, arcName) {
       if (end === start) { parts.push(Buffer.alloc(sectorSize)); continue; }   // 空扇区＝全零
       const raw = archive.readAt(offset + start, end - start);
       if (!raw) return null;
-      const plain = (end - start) === sectorSize ? raw : decompressStorm(raw);
+      //By leewheel 2026年11月30日 末扇区可能不足一扇区：未压缩的判据是
+      // “压缩后长度 == 该扇区原始长度”，不是 == sectorSize。原来写死 sectorSize，
+      // 会把末扇区的小块（例如 4113 字节文件的最后 17 字节）误当压缩数据去解，
+      // 整条读失败 —— 2026-11-29 包里 5 个 lua 读不出来就是这个原因。
+      const plainSize = Math.min(sectorSize, size - i * sectorSize);
+      const plain = (end - start) === plainSize ? raw : decompressStorm(raw);
       if (!plain) return null;
       parts.push(plain);
+      //End By leewheel
     }
     return Buffer.concat(parts).subarray(0, size);
   } catch {
