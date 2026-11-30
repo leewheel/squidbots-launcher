@@ -233,6 +233,15 @@ const dashboard = new Dashboard();
 const send = (channel, payload) => { if (window && !window.isDestroyed()) window.webContents.send(channel, payload); };
 const text = (value, max = 200) => String(value ?? '').slice(0, max);
 
+//By leewheel 20261201 修「世界服一跑起来就带起勾了随服启动的国度」这个功能完全没生效的问题。
+// 原因：真正干活的 followWorldStart 原来定义在 registerIpc() 里面（局部 const），而每 5 秒轮询
+// 世界服状态的 setInterval 在 app.whenReady() 那一层，根本看不到它 —— 一执行就是
+// ReferenceError: followWorldStart is not defined，被 .catch() 静静吞掉，所以国度和以前一样不跟。
+// 改法：在模块作用域先占一个变量，registerIpc() 里把真正的实现赋给它，轮询处调用这个变量。
+// 这样既不动原有的启动顺序与防重入逻辑（realmsAuto），也不会再有作用域问题。
+let followWorldStart = async () => {};
+//End By leewheel
+
 //By leewheel 2026年11月9日 老大要求：GitHub 上已经有新版启动器时，老启动器**不许再装更新包**，
 // 必须先把启动器升到最新。所有“会把文件写进 Server\ / Client\”的入口都先过这里。
 // 注意 gate() 在“查不到”（断网等）时是放行的：不能因为连不上 GitHub 就把玩家锁死装不了包。
@@ -2099,7 +2108,9 @@ function registerIpc() {
   // armed 在"世界服没跑"时复位（世界服停一次再起，国度会再跟一次）；running 防重入；
   // startEverything 自己会带国度，所以它开头先解除武装，避免两处并发启动同一个国度。
   const realmsAuto = { armed: true, running: false };
-  const followWorldStart = async state => {
+  //By leewheel 20261201 赋值给模块作用域的 followWorldStart（原来写 const，只能在 registerIpc 里用，
+  // 外面那个 5 秒轮询拿到的是 ReferenceError）。逻辑一行没改。
+  followWorldStart = async state => {
     if (state !== 'running') { realmsAuto.armed = true; return; }
     if (!realmsAuto.armed || realmsAuto.running) return;
     realmsAuto.armed = false;
