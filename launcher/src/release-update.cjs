@@ -1648,6 +1648,10 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
   }
   const mpqFrom = await findDir(content, ['mpq']);
   if (mpqFrom) areas.push({ label: 'mpq', from: mpqFrom, to: path.join(clientRoot, 'Data'), only: /\.mpq$/i });
+  //By leewheel 20261202 资料站也照实际归位规则核一遍：包内 coa-data\** → <根>\coa-data\**。
+  // 玩家侧没有任何东西会改写这棵树，所以照常走大小 + md5 全量核对，不做任何 skip。
+  const coaDataFrom = await findDir(content, ['coa-data', 'coa_data', 'coadata']);
+  if (coaDataFrom) areas.push({ label: 'coa-data', from: coaDataFrom, to: path.join(root, 'coa-data') });
 
   //By leewheel 2026年11月17日 服务端 ClientData\dbc\ 下的文件，安装时会被 DBC 阶段用“客户端那份”再盖一次
   // （applyDbcTree，第 794-819 行：client\data\dbc\** 拷进 ClientData\dbc\** 再注入补丁档）。
@@ -1743,7 +1747,10 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
   // 每一步都是 0 个文件，最后照样返回成功 → 记版本号、推进基线、界面写“更新完成”。
   // 玩家以为已经是最新，实际上一个字节都没换。现在顶层认不出任何内容目录，当场判失败。
   {
-    const CONTENT_DIRS = ['server', 'configs', 'client', 'runtime', 'coa-bots', 'mpq', 'dbc', 'chsspell', 'sql', 'launcher'];
+    //By leewheel 20261202 新增 coa-data：启动器首页「COA 数据信息」那张卡读的是 <根>\coa-data\index.html。
+    // 不加进这张清单的话，包里带了 coa-data 也会被当成「认不出的目录」直接跳过，
+    // 玩家更新完点开卡片只会看到「还没下载到本机」。
+    const CONTENT_DIRS = ['server', 'configs', 'client', 'runtime', 'coa-bots', 'mpq', 'dbc', 'chsspell', 'sql', 'launcher', 'coa-data'];
     const entries = await fsp.readdir(folder, { withFileTypes: true }).catch(() => []);
     const found = entries.filter(entry => entry.isDirectory() && CONTENT_DIRS.includes(entry.name.toLowerCase()));
     if (!found.length) {
@@ -1817,6 +1824,22 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     }
     result[name.toLowerCase()] = count;
     onLine(`${name}：${count} 个文件已放入 ${name}\\`);
+  }
+
+  //By leewheel 20261202 COA 数据信息资料站：整棵树放到启动器 exe 旁边的 coa-data\
+  // 为什么不打进启动器自身（不用 extraResources）：启动器是便携单文件版，每次启动都要把内置资源解压一遍，
+  // 这棵树 8,000 多个文件、380 MB 左右，打进去启动器会从 377 MB 胀到 760 MB，玩家每次更新还得重下整份。
+  // 这里有一处和 Runtime / CoA-Bots 不同：**不做覆盖前快照**。
+  // 快照是给「被覆盖的旧文件」留后路的，资料站每个文件都是整份替换，留一份 380 MB 的旧副本毫无意义，
+  // 只会把玩家的磁盘再吃掉一倍。
+  {
+    const coaDataFrom = await findDir(folder, ['coa-data', 'coa_data', 'coadata']);
+    if (coaDataFrom) {
+      onPhase('coa-data');
+      const count = await copyTree(coaDataFrom, path.join(root, 'coa-data'));
+      result.coaData = count;
+      onLine(`COA 数据信息：${count} 个文件已放入 coa-data\\`);
+    }
   }
 
   //By leewheel 2026年11月30日 旧插件清理：官方 2026-11-29 把 Interface\AddOns\Ascension_* 整批改名成

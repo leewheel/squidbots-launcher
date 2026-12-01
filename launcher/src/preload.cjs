@@ -113,6 +113,9 @@ contextBridge.exposeInMainWorld('launcher', Object.freeze({
   startDashboard: () => call('dashboard:start'),
   stopDashboard: () => call('dashboard:stop'),
   openDashboard: realm => call('dashboard:open', realm),
+  //By leewheel 2026年12月2日 首页「COA 数据信息」卡片：问一次资料站是否随启动器装好了
+  coaData: () => call('coa:data'),
+  //End By leewheel
   chooseServer: () => call('repack:choose'),
   instances: () => call('instance:list'),
   feed: () => call('feed:get'),
@@ -259,6 +262,14 @@ contextBridge.exposeInMainWorld('launcher', Object.freeze({
   cardsGet: () => call('cards:get'),
   cardsSave: value => call('cards:save', value),
   ahbotSave: (values, realm) => call('ahbot:save', values, realm),
+  //By leewheel 20261202 修复 bug_160：语言模型（CoA Mind）设置的读写
+  mindSettings: () => call('mind:settings'),
+  mindSave: values => call('mind:save', values),
+  //End By leewheel
+  //By leewheel 20261202 引入上游 0.5.3：旧更新备份的查看与清理（每份约 15 GB，堆满会让更新失败）
+  oldBackups: () => call('update:oldBackups'),
+  freeBackups: () => call('update:freeBackups'),
+  //End By leewheel
   notifyTest: () => call('notify:test'),
   archiveCrashes: () => call('verify:archiveCrashes'),
   cleanLogs: () => call('verify:cleanLogs'),

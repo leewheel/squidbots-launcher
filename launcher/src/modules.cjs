@@ -7,6 +7,9 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const ahSettings = require('./ahbot-settings.cjs');
+//By leewheel 20261202 修复 bug_160：语言模型（CoA Mind）设置，启动器内直接可改
+const mindSettings = require('./mind-settings.cjs');
+//End By leewheel
 
 const RACES_CONF = 'CoA-Bots/Core/configs/modules/coa_custom_races.conf';
 const RACES_DBC = 'Data/dbc_races';
@@ -180,6 +183,25 @@ async function setAhbotSettings(root, values) {
   await setModuleKeys(root, AHBOT, ahSettings.keys(values, { instantKnown: await ahbotInstantKnown(root) }), 'The auction house bot comes with CoA Bots 2.5.');
   return ahbotSettings(root);
 }
+//By leewheel 20261202 修复 bug_160：语言模型（CoA Mind）设置的读取与写入
+// 这些键住在 modules\playerbots.conf（AiPlayerbot.CoaMind.*），随 CoA Bots 一起装，
+// 不需要额外的 mod-bot-minds。启动器以前没有这一页，玩家只能到仪表盘里改。
+const BOTCONF = 'playerbots.conf';
+async function mindStatus(root) {
+  const conf = await moduleConf(root, BOTCONF);
+  return { available: conf !== null && /AiPlayerbot\.CoaMind\./m.test(conf) };
+}
+async function mindSettingsOf(root) {
+  const conf = await moduleConf(root, BOTCONF);
+  if (conf === null || !/AiPlayerbot\.CoaMind\./m.test(conf)) throw new Error('没有找到语言模型设置（playerbots.conf 里没有 AiPlayerbot.CoaMind 项）。');
+  return { values: mindSettings.read(conf), available: true };
+}
+async function setMindSettingsOf(root, values) {
+  const clean = mindSettings.checked(values);
+  await setModuleKeys(root, BOTCONF, mindSettings.keys(clean), '没有找到 playerbots.conf，请先确认机器人已安装。');
+  return mindSettingsOf(root);
+}
+//End By leewheel
 // Dungeon Clear (from CoA Bots 2.8, on by default): the bots of your group clear the dungeon on their own, started
 // from the SquidBots Lite addon. Shown only when its .conf.dist is installed.
 const DUNGEON = 'mod_dungeon_clear.conf';
@@ -313,4 +335,4 @@ function runScript(root, command, apply) {
   }));
 }
 
-module.exports = { dungeonStatus, setDungeon, setDungeonDifficulties, enchanterStatus, setEnchanter, setEnchanterTiers, setEnchanterCost, ahbotStatus, setAhbot, ahbotSettings, setAhbotSettings, ahbotInstantKnown, manastormStatus, setManastorm, rotationStatus, setRotation, keepRotationOff, hasScript, runScript, status, setMultirace, setClientPatch, clientPatch, coreSupports, multiraceBlockers, RACES_CONF, RACES_DBC_COUNT };
+module.exports = { dungeonStatus, setDungeon, setDungeonDifficulties, enchanterStatus, setEnchanter, setEnchanterTiers, setEnchanterCost, ahbotStatus, setAhbot, ahbotSettings, setAhbotSettings, ahbotInstantKnown, mindStatus, mindSettingsOf, setMindSettingsOf, manastormStatus, setManastorm, rotationStatus, setRotation, keepRotationOff, hasScript, runScript, status, setMultirace, setClientPatch, clientPatch, coreSupports, multiraceBlockers, RACES_CONF, RACES_DBC_COUNT };

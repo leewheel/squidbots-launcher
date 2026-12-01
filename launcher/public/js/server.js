@@ -365,6 +365,38 @@ function moduleSwitch(action, on, disabled) {
 
 // The Enchanter NPC: shown only when this server actually has its module.
 //By leewheel 2026-11-02 没装模块时不再显示"即将推出"的假卡片，直接不显示。
+function mindCard(m) {
+  if (!m || m.error) return '';
+  const on = !!m.values.enable;
+  const url = m.values.url || '';
+  return `<section class="panel module-card">${moduleArt('bot')}<header><h2>${icon('cloud')}${esc(t('modules.mind', 'Language model'))}</h2>${on ? `<span class="pill on">${esc(t('modules.mindOn', 'In use'))}</span>` : ''}</header>
+      <p class="muted">${esc(t('modules.mindText', 'The bots answer in their own words and read the world around them, through a language model running on your own PC (Ollama or another compatible server). Off by default: without it the bots still work.'))}</p>
+      <div class="module-extra"><span>${esc(t('modules.mindUrl', 'Address of the model server:'))}</span><code>${esc(url || t('modules.mindUrlNone', 'not set'))}</code></div>
+      <div class="module-extra"><span>${esc(t('modules.mindModel', 'Model:'))}</span><code>${esc(m.values.model || t('modules.mindUrlNone', 'not set'))}</code></div>
+      <div class="button-row module-actions"><button class="button ghost small" data-action="mind-settings">${icon('settings')}${esc(t('modules.mindSettings', 'Set up the language model'))}</button></div></section>`;
+}
+
+// 语言模型设置页：只碰 playerbots.conf 里 AiPlayerbot.CoaMind.* 这 5 个键
+async function mindDialog() {
+  const data = await App.api.mindSettings();
+  const v = data.values;
+  const row = (label, help, control) => `<div class="ah-row"><div><strong>${esc(label)}</strong>${help ? `<small>${esc(help)}</small>` : ''}</div>${control}</div>`;
+  dialog.open(`${dialog.header(t('modules.mind', 'Language model'), '')}<div class="dialog-content ah-settings">
+    ${row(t('mind.enable', 'Use a language model'), t('mind.enableHint', 'When off, the bots keep using their written answers.'), `<label class="switch-check"><input type="checkbox" id="mind-enable" ${v.enable ? 'checked' : ''}></label>`)}
+    ${row(t('mind.url', 'Address of the model server'), t('mind.urlHint', 'For Ollama on this PC: http://127.0.0.1:11434'), `<input type="text" id="mind-url" maxlength="200" value="${esc(v.url || '')}" placeholder="http://127.0.0.1:11434">`)}
+    ${row(t('mind.model', 'Model name'), t('mind.modelHint', 'The name as it appears in the model server, for example gemma3n:e4b.'), `<input type="text" id="mind-model" maxlength="120" value="${esc(v.model || '')}" placeholder="gemma3n:e4b">`)}
+    ${row(t('mind.keepAlive', 'Minutes before the model leaves memory'), t('mind.keepAliveHint', 'From 1 to 60. A longer time answers faster but keeps the memory busy.'), `<input type="number" id="mind-keepalive" min="1" max="60" step="1" value="${v.keepAlive}">`)}
+    ${row(t('mind.timeout', 'Longest wait for an answer (ms)'), t('mind.timeoutHint', 'From 1000 to 30000. A slow PC needs a longer wait.'), `<input type="number" id="mind-timeout" min="1000" max="30000" step="500" value="${v.timeout}">`)}
+  </div><footer class="dialog-foot"><button class="button ghost" data-action="dialog-close">${esc(t('common.cancel', 'Cancel'))}</button><button class="button primary" data-action="mind-save">${esc(t('common.save', 'Save'))}</button></footer>`, 'form');
+}
+App.actions['mind-save'] = button => guard(async () => {
+  const result = await App.api.mindSave({ enable: $('#mind-enable').checked, url: $('#mind-url').value.trim(), model: $('#mind-model').value.trim(), keepAlive: Number($('#mind-keepalive').value), timeout: Number($('#mind-timeout').value) });
+  dialog.close();
+  toast(result.wasRunning ? t('mind.savedRunning', 'Settings saved: the running server keeps the old ones until it restarts.') : t('mind.saved', 'Settings saved: they apply at the next start of the server.'), 'success');
+  App.state.server = await App.api.serverInfo().catch(() => App.state.server);
+  App.refresh('server');
+}, button);
+
 function enchanterCard(e, running, stopFirst) {
   if (!e?.available) return '';
   const tiers = e.tiers;
@@ -425,6 +457,7 @@ function modulesView() {
       <p class="module-credit long"><span>${esc(t('modules.dungeonCredit', 'SquidBots version (AGPL) · original module by Jared Wright'))}</span><span class="credit-links"><button class="link-button" data-action="source-link" data-id="dungeonclear">${icon('external')}${esc(t('modules.source', 'Source code'))}</button><button class="link-button" data-action="source-link" data-id="dungeonclearOriginal">${icon('external')}${esc(t('modules.enchanterOriginal', 'Original module'))}</button></span></p>
     </section>` : ''}
     ${enchanterCard(m.enchanter, m.worldRunning, stopFirst)}
+    ${mindCard(m.mind)}
     <section class="panel module-card ${m.rotation?.available ? '' : 'soon'}">${moduleArt('rotation')}<header><h2>${icon('refresh')}${esc(t('modules.rotation', 'Rotation assistant'))}</h2>${moduleSwitch('modules-rotation', !!(m.rotation?.available && m.rotation.enabled), m.worldRunning || !m.rotation?.available)}</header>
       <p class="muted">${esc(t('modules.rotationText', 'One button that casts the next spell of your rotation for you.'))}</p>
       ${m.rotation?.available ? '' : ''}${m.rotation?.available ? stopFirst : ''}
@@ -1094,6 +1127,7 @@ Object.assign(App.actions, {
   }, button),
   // Only the bot's auctions go; players who had bid on them get their money back (done by the server).
   'ahbot-settings': button => guard(() => ahbotDialog(button.dataset.key || ''), button),
+  'mind-settings': button => guard(() => mindDialog(), button),
   'modules-ahbot-empty': button => guard(async () => {
     if (!await confirmDialog({ title: t('modules.ahbotEmptyTitle', 'Empty the auction house?'), body: esc(t('modules.ahbotEmptyBody', 'Every auction of the bot is removed and the players who bid on them get their money back. Auctions of real players are not touched.')), confirm: t('modules.ahbotEmpty', 'Empty the auction house'), danger: true })) return;
     await App.api.modulesAhbotEmpty();

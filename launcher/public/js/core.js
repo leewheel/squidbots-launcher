@@ -44,7 +44,10 @@ const App = {
     //By leewheel 2026-11-02 把当前页写到 body[data-tab]，主页的北郡修道院背景按它显示
     document.body.dataset.tab = App.state.tab || '';
     // Server edition: Home, Realms, Modules on the left of the crest; Verification, Management and Console on its right.
-    const serverTabs = [['home', 'home', t('tab.home', 'Home')], ...(App.state.realms?.available ? [['realms', 'globe', t('tab.realms', 'Realms')]] : []), ['modules', 'addons', t('tab.modules', 'Modules')]];
+    const serverTabs = [['home', 'home', t('tab.home', 'Home')], ...(App.state.realms?.available ? [['realms', 'globe', t('tab.realms', 'Realms')]] : []), ['modules', 'addons', t('tab.modules', 'Modules')],
+      //By leewheel 2026年12月2日 「COA 数据信息」标签：资料站直接嵌在启动器里看（首页那张卡片也进这里）
+      ['coadata', 'book', t('tab.coadata', '数据信息')]];
+    //End By leewheel
     const rightTabs = [['verify', 'shield', t('tab.verify', 'Verification')], ['server', 'settings', t('tab.settings', 'Settings')], ['console', 'terminal', t('tab.console', 'Console')]];
     // No server installed yet: Home and Settings only, the other tabs have nothing to show.
     if (App.state.config.edition === 'server' && App.state.server && !App.state.server.path) {

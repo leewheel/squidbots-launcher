@@ -1551,5 +1551,18 @@
   "register.badName": "Le nom du compte fait 3 à 17 caractères, sans espace.",
   "register.badPassword": "Saisissez un mot de passe.",
   "register.startServer": "Démarrer le serveur",
-  "register.creating": "Création du compte…"
+  "register.creating": "Création du compte…",
+  "tab.coadata": "Données",
+  "coa.title": "Données COA",
+  "coa.text": "Simulateur de talents des 21 classes originales, codex des sorts en français et en chinois, recherche par ID de sort. Données issues du client du jeu, consultables hors ligne.",
+  "coa.fact1": "21 classes · 70 spécialisations",
+  "coa.fact2": "Simulateur de talents",
+  "coa.fact3": "Codex bilingue des sorts",
+  "coa.fact4": "Recherche par ID de sort",
+  "coa.credit": "Compilé par 西瓜 (QQ 87862345) · Données : B站魔兽特工",
+  "coa.open": "Ouvrir le site",
+  "coa.hint": "S'ouvre dans le lanceur, sans nouvelle fenêtre",
+  "coa.reload": "Actualiser",
+  "coa.back": "Retour à l'accueil",
+  "coa.missing": "Pas encore téléchargé : lancez une vérification des mises à jour"
 }

@@ -13,3 +13,6 @@ editions/private/
 *.pem
 publish/
 launcher/build/
+
+# COA 数据信息站：构建前由 npm run sync:coa-data 从 OtherProject/mycoa-website 拷入，不进版本库
+launcher/coa-data/

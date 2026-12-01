@@ -61,6 +61,10 @@ const bugReport = require('./bug-report.cjs');
 const launcherSwap = require('./launcher-swap.cjs');
 //By leewheel 2026年11月6日 数据库导入日志（逐条 OK/FAIL，多个更新包追加在同一个文件里）
 const sqlLog = require('./sql-log.cjs');
+//By leewheel 2026年12月2日 引入上游 0.5.3：网络异常状态保护（代理/杀软回 0、600、999 时不再弹错误框、请求不再卡死）
+const netGuard = require('./net-guard.cjs');
+//By leewheel 2026年12月2日 引入上游 0.5.3：更新备份清理（每份约 15 GB，堆几份就把硬盘撑满 → 更新报 code 17 失败）
+const updateBackups = require('./update-backups.cjs');
 //By leewheel 2026年11月8日 更新阶段名（玩家看得懂的中文）+ 阶段内进度区间。
 // 根因记录：applyUpdate 的 onLine 原来把 phase 写死成 'apply'，每输出一行日志
 // （例如“注入 patch-ZZN.mpq ← ……”）就把“注入客户端补丁档 / 导入数据库”的指示灯抢回去，
@@ -375,6 +379,51 @@ function ensureChineseLocale(clientRoot) {
 //  而整合包为避开旧中文 DBC 把整个 zhCN 改名成 zhCN.disabled，语音也跟着失效。
 //  曾试过把 3 个语音包挪回 Data\zhCN\，但这一套中文语音本身有严重问题（时间轴/口型错位），
 //  老大要重做，改好之前一律留在 zhCN.disabled 不加载 —— 这里不提供任何自动搬动逻辑。
+//By leewheel 2026年12月2日 修复 bug_156：文字资源必须搬回 Data\zhCN\，语音包仍禁用。
+//  根因（已实测取证，不是推断）：
+//    ① 客户端 WTF\Config.wtf 里 SET locale "zhCN"，客户端只去 Data\zhCN\ 找语言资源；
+//    ② 整合包为规避「旧中文 DBC 覆盖服务端汉化」的担心，把整个 zhCN 改名成 zhCN.disabled；
+//    ③ Data\zhCN\ 不存在 ⇒ 客户端静默回落英文 ⇒ 所有技能/任务/NPC 全英文，玩家看不见我们的汉化。
+//  两个担心的实测结论：
+//    ① zhCN 那套 MPQ 里 DBC 是「同一份」：locale-zhCN.MPQ 与 locale-enUS.MPQ 的 Spell.dbc
+//       md5 完全一致（ac49655d469215be7f09079a796c5cb5），条数都是 244893，不存在"旧中文 DBC 覆盖"问题；
+//    ② 加载顺序取自 Ascension.exe 里 PatchFiles.h 的字符串表：
+//       ... → patch-* .MPQ（根目录通配）→ patch-%s.MPQ（locale 目录）
+//       ⇒ 根目录的 patch-ZZN.mpq / patch-T.MPQ 后加载，永远盖过 Data\zhCN\patch-zhCN*.MPQ，
+//         COA 的 244893 条技能不会退回 zhCN 那套 4 万多条。
+//  语音包（*speech-zhCN.MPQ）继续留在 zhCN.disabled，绝不搬动。
+const ZHCN_TEXT_PACKS = [
+  'base-zhCN.MPQ',
+  'locale-zhCN.MPQ',
+  'expansion-locale-zhCN.MPQ',
+  'lichking-locale-zhCN.MPQ',
+  'backup-zhCN.MPQ',
+  'patch-zhCN.MPQ',
+  'patch-zhCN-2.MPQ',
+  'patch-zhCN-3.MPQ',
+];
+// 把 zhCN.disabled 里的文字资源搬回 Data\zhCN\。只搬不删，目标已存在就跳过（玩家的可能更新）。
+// 返回搬动个数，失败静默（下一次启动再试）。
+function ensureChineseText(base) {
+  try {
+    const data = path.join(base, 'Data');
+    const from = path.join(data, 'zhCN.disabled');
+    const to = path.join(data, 'zhCN');
+    if (!fs.existsSync(from)) return 0;
+    let moved = 0;
+    for (const name of ZHCN_TEXT_PACKS) {
+      const src = path.join(from, name);
+      if (!fs.existsSync(src)) continue;
+      const dst = path.join(to, name);
+      if (fs.existsSync(dst)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      fs.renameSync(src, dst);
+      moved++;
+    }
+    return moved;
+  } catch { return 0; }
+}
+//End By leewheel
 //By leewheel 2026年11月6日 目录自动识别：返回本次自动填上的目录说明（空数组 = 没动）。
 // 规则：
 //  - 已经能解析出有效的客户端/服务端（设置里存过且目录存在）就不管，绝不覆盖玩家自己的选择；
@@ -1355,6 +1404,14 @@ function registerIpc() {
     // In the player's own browser (bookmarks, tabs); the launcher's window only if Windows cannot open one.
     try { await shell.openExternal(page.toString()); } catch { openDashboardWindow(page.toString()); }
   });
+  // ---- COA 数据信息（群友做的 COA 中文资料站，随启动器一起发，离线可看）
+  //By leewheel 2026年12月2日 站点文件由 scripts/sync-coa-data.cjs 同步到 launcher/coa-data，
+  // electron-builder 用 extraResources 原样打进安装包的 resources\coa-data（不进 asar，静态文件才能被直接读取）。
+  handle('coa:data', () => {
+    const root = coaDataRoot();
+    const entry = path.join(root, 'index.html');
+    return { available: fs_exists(entry), url: 'conquest://launcher/coa-data/index.html' };
+  });
   // ---- who can join: this PC only, or other PCs (LAN / Internet)
   handle('network:get', async () => {
     if (!serverPath()) throw new Error('Choose the server folder first.');
@@ -1710,6 +1767,16 @@ function registerIpc() {
       // The extra realms use the same worldserver and MySQL: stopped before the update, started again after it.
       // A realm still saving stops the update before anything is changed (MySQL must stay up for it).
       await realms.stopAll(serverPath()).catch(error => { throw Object.assign(new Error(error.message), { launcherCode: 'realm' }); });
+      //By leewheel 2026年12月2日 引入上游 0.5.3：更新前先清掉更旧的更新备份。
+      // 每份备份约 15 GB（冷备数据库 + 被替换的文件 + CoA-Bots），「撤销更新」只用到最新那一份，
+      // 旧的留着纯占空间 —— 实测玩家硬盘被堆满后，更新直接报 code 17「磁盘空间不足」失败。
+      // 规则：只留最新一份；带 after-* 目录（撤销后另存的游玩进度）的任何一份都不动；先改名成 .deleting 再删，
+      // 半路中断也只会剩个 .deleting 目录，不会留下半份坏备份。全程写 logs\launcher-backups.log。
+      const freed = await updateBackups.removeOlder(folder).catch(() => []);
+      if (freed.length) {
+        const gb = Math.round(freed.reduce((sum, item) => sum + item.bytes, 0) / 1073741824 * 10) / 10;
+        send('update:event', { event: 'info', text: `已清理 ${freed.length} 份旧的更新备份，释放约 ${gb} GB：${freed.map(item => item.name).join('、')}` });
+      }
       const wanted = repackUpdate.forRelease(update.manifest, state.here?.release);
       phase('download', { total: repackUpdate.packageSize(wanted) });
       const controller = new AbortController();
@@ -1761,6 +1828,21 @@ function registerIpc() {
     const state2 = repackUpdateState();
     send('update:state', state2);
     return state2;
+  });
+  //By leewheel 2026年12月2日 引入上游 0.5.3：手动清理旧的更新备份（更新报 code 17「磁盘空间不足」时的自救手段）。
+  // 与更新前自动清理同一条规则：只留最新一份给「撤销更新」，带 after-* 的不动。
+  handle('update:freeBackups', async () => {
+    const folder = serverPath();
+    if (!folder) throw new Error('请先选择服务端目录。');
+    if (update.busy) throw new Error('正在更新中，请等这次更新结束。');
+    const removed = await updateBackups.removeOlder(folder);
+    return { removed: removed.length, bytes: removed.reduce((sum, item) => sum + item.bytes, 0), state: repackUpdateState() };
+  });
+  // 只读：列出可以被清理的旧备份（供界面上显示能省多少空间）
+  handle('update:oldBackups', async () => {
+    const folder = serverPath();
+    if (!folder) return { count: 0, bytes: 0, names: [] };
+    try { return updateBackups.summary(folder); } catch { return { count: 0, bytes: 0, names: [] }; }
   });
   // Only while it downloads: once unpacked, the tool's own steps run to their end (or put everything back).
   handle('update:cancel', () => { if (update.phase === 'download' && updateAbort) updateAbort.abort(); return update.phase === 'download'; });
@@ -1830,6 +1912,14 @@ function registerIpc() {
     }
     //By leewheel 2026年12月1日 中文语音包暂不启用：这一套语音有严重问题（时间轴/口型错位），
     // 老大还在改，改好之前一律留在 Data\zhCN.disabled 里不加载，这里不做任何搬动。
+    //By leewheel 2026年12月2日 修复 bug_156：文字资源必须搬回 Data\zhCN\，否则整个游戏回落英文。
+    // 只搬 ZHCN_TEXT_PACKS 里那 8 个文字包，语音包（*speech-zhCN.MPQ）一个都不碰。
+    let packsMoved = 0;
+    try { packsMoved = ensureChineseText(client); } catch { /* 目录搬不动就跳过，不影响开游戏 */ }
+    if (packsMoved) {
+      try { console.log(`[locale] 已把 ${packsMoved} 个中文文字资源搬回 Data\\zhCN\\（语音包仍禁用）`); } catch {}
+    }
+    //End By leewheel
     const exe = ['Ascension.exe', 'Wow.exe', 'WoW.exe'].map(name => path.join(client, name)).find(file => fs_exists(file));
     if (!exe) throw new Error('No Ascension.exe or Wow.exe in the game folder.');
     if (options?.startServer === true && config.server && serverPath()) {
@@ -1913,6 +2003,9 @@ function registerIpc() {
     return found ? (await found.status()).some(service => /world/i.test(service.id) && ['running', 'starting', 'stopping'].includes(service.state)) : false;
   };
   const modulesStatus = async () => ({ ...(await modules.status(serverPath(), { squidbots: settings.modules?.squidbots !== false, client: addonPath() || '' })), worldRunning: await worldRunning(),
+    //By leewheel 20261202 修复 bug_160：语言模型状态随模块页一起带出，失败时不显示这张卡片
+    mind: await modules.mindSettingsOf(serverPath()).catch(() => ({ error: true })),
+    //End By leewheel
     // Screenshot tours only (--smoke): a module of a later CoA Bots shown as installed.
     ...(smokeDir && process.env.COA_SMOKE_DUNGEON ? { dungeonclear: { available: true, enabled: true, difficulties: ['normal', 'heroic', 'mythic'], difficultyKnown: true } } : {}),
     ...(smokeDir && process.env.COA_SMOKE_ENCHANTER ? { enchanter: { available: true, enabled: false, tiers: ['60'], costs: { 60: 1, 70: 5, 80: 10 } } } : {}) });
@@ -1976,6 +2069,25 @@ function registerIpc() {
     if (!(await worldRunning())) throw new Error('Start the server to empty the auction house.');
     return live.raCommand(serverPath(), 'ahbot empty', 120000);
   });
+  //By leewheel 20261202 修复 bug_160：语言模型（CoA Mind）设置，启动器里直接能改
+  handle('mind:settings', async () => {
+    if (!serverPath()) throw new Error('Choose the server folder first.');
+    return modules.mindSettingsOf(serverPath());
+  });
+  handle('mind:save', async values => {
+    if (!serverPath()) throw new Error('Choose the server folder first.');
+    const clean = {
+      enable: values?.enable === true,
+      url: text(values?.url, 200),
+      model: text(values?.model, 120),
+      keepAlive: Number(values?.keepAlive),
+      timeout: Number(values?.timeout),
+    };
+    const saved = await modules.setMindSettingsOf(serverPath(), clean);
+    // 已经启动的服务器不会重新读这份配置，提示玩家下一次启动才生效
+    return { ...saved, wasRunning: await worldRunning() };
+  });
+  //End By leewheel
   handle('modules:rotation', async on => {
     if (!serverPath()) throw new Error('Choose the server folder first.');
     if (await worldRunning()) throw new Error('Stop the server first: the rotation assistant is read when it starts.');
@@ -4085,6 +4197,15 @@ function registerProtocol() {
     if (url.hostname !== 'launcher' || request.method !== 'GET') return new Response('Not found', { status: 404 });
     let relative;
     try { relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'; } catch { return new Response('Bad request', { status: 400 }); }
+    //By leewheel 2026年12月2日 COA 数据信息站也走这个协议（conquest://launcher/coa-data/…）：
+    // 它是整棵树（8000 多个文件），不在 public 里，所以单独映射到 coa-data 目录；
+    // 站点自己的页面不加启动器那套 CSP，否则它内联的脚本和样式全被拦掉。
+    if (relative === 'coa-data' || relative.startsWith('coa-data/')) {
+      const dataRoot = coaDataRoot();
+      const inside = path.resolve(dataRoot, relative.slice('coa-data'.length).replace(/^\/+/, '') || 'index.html');
+      if (inside !== dataRoot && !inside.startsWith(dataRoot + path.sep)) return new Response('Forbidden', { status: 403 });
+      return net.fetch(pathToFileURL(inside).href).catch(() => new Response('Not found', { status: 404 }));
+    }
     const file = path.resolve(publicRoot, relative);
     if (!file.startsWith(publicRoot + path.sep)) return new Response('Forbidden', { status: 403 });
     const response = await net.fetch(pathToFileURL(file).href).catch(() => new Response('Not found', { status: 404 }));
@@ -4338,6 +4459,23 @@ function openDashboardWindow(url) {
   dashboardWindow.loadURL(url);
 }
 
+//By leewheel 2026年12月2日 COA 数据信息：群友做的 COA 中文资料站，集成进启动器（不是另开窗口、更不是另开程序）。
+// 站点是纯静态页（HTML + JS + 图片，无后端），由 conquest://launcher/coa-data/… 这个协议
+// 喂给启动器窗口里的 iframe，站内相对链接全部照常工作。
+// 位置：跟着整合包放在启动器 exe 旁边的 coa-data\ 目录，开发时放在 launcher\coa-data；
+//   ★ 绝不能打进启动器 exe 自己（不用 extraResources）：整棵树 8,000 多个文件、380 MB 左右，
+//     而启动器是 portable 单文件版，每启动一次都要把内置资源解压一遍，启动器自己也会从 377MB 胀到 760MB，
+//     玩家每次更新启动器都得重下 760MB —— 这是不可接受的，所以它只跟着整合包走。
+function coaDataRoot() {
+  if (!app.isPackaged)
+    return path.join(__dirname, '..', 'coa-data');
+  // portable 版会把 exe 解压到临时目录再运行，process.execPath 指向的是临时目录，
+  // 不是玩家看到的那个位置；PORTABLE_EXECUTABLE_DIR 才是 exe 真实所在目录（electron-builder 注入）。
+  const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+  return path.join(base, 'coa-data');
+}
+//End By leewheel
+
 // Closing the launcher only closes the launcher: the server it started keeps running (manage.py runs it on its own).
 let closing = false;
 let notifiedUpdate = '';
@@ -4460,6 +4598,15 @@ async function anyServiceRunning() {
 function closingLog(line) {
   try { require('node:fs').appendFileSync(path.join(app.getPath('userData'), 'closing.log'), `${new Date().toISOString()} ${line}\n`); } catch {}
 }
+//By leewheel 2026年12月2日 引入上游 0.5.3：网络与未捕获异常的日志（launcher.log，与 closing.log 分开）。
+// 代理 / 杀软回 0、600、999 这类状态码时记下地址和状态码，便于玩家反馈时定位。
+function launcherLog(line) {
+  try {
+    const logs = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logs, { recursive: true });
+    fs.appendFileSync(path.join(logs, 'launcher.log'), `${new Date().toISOString()} ${line}\n`);
+  } catch { /* 写不了日志不影响运行 */ }
+}
 //By leewheel 2026年11月4日 停服（国度 + 主服）统一入口：国度和主服世界服【同时】停（两边各自存角色，互不依赖），
 // authserver 随后，MySQL 最后——世界服存角色要用数据库。以前是"国度全停完(最多300秒) → 再停主服(最多300秒)"，
 // 串起来最坏十分钟，老大反馈"停止服务器特别慢"就是这个。返回 { realmsFailed } 让调用方决定还能不能停库。
@@ -4576,6 +4723,14 @@ function whatsNew() {
 }
 
 async function main() {
+  //By leewheel 2026年12月2日 引入上游 0.5.3 的网络保护（net-guard.cjs）：
+  // 代理 / 杀软 / 强制门户会回 0、600、999 这类 Electron 装不下的状态码，
+  // net.fetch 在事件回调里直接抛 "init["status"] must be in the range of 200 to 599"，
+  // 玩家看到「A JavaScript error occurred in the main process」错误框，而且那个请求永远不结束。
+  // 这道闸把这类状态读成 502 并记进 launcher.log，非网络类的异常仍照旧弹框，不藏真错误。
+  netGuard.guardSession(session.defaultSession, launcherLog);
+  // 逃出去的异常仍记日志；只有「状态码越界」这种已知网络问题不弹框，其余照旧弹框（不藏真错误）。
+  netGuard.guardProcess(process, { log: launcherLog, showErrorBox: (title, body) => dialog.showErrorBox(title, body) });
   //By leewheel 2026年11月4日 配置跟着整合包走：<root>\Server\configs\（启动时没有就按默认生成一份）。
   // 先整理根目录（散文件 → Client\ / Server\），再定配置与设置文件的位置；目录不可写时退回 %APPDATA%。
   const portableAllowed = app.isPackaged && !smokeDir && !process.env.COA_LAUNCHER_PROFILE;
@@ -4684,7 +4839,7 @@ async function main() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, devTools: !app.isPackaged, backgroundThrottling: !smokeDir },
   });
   window.removeMenu();
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url: target }) => { if (/^https?:\/\//.test(target)) shell.openExternal(target); return { action: 'deny' }; });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   // Opened by Windows at logon (--hidden): in the notification area when the player chose it, minimized otherwise.

@@ -320,6 +320,78 @@ body::after {
 .page.home-page > .log-panel { margin-top: 0; }
 /*End By leewheel*/
 
+/*By leewheel 2026年12月2日 「COA 数据信息」卡片：世界服日志上方的一条横向资料站入口。
+   左：标题与功能简介；右：作者/QQ 与打开按钮。窄窗口时自动折成一列。*/
+.coa-data-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+  padding: 16px 18px;
+  border: 1px solid rgba(224, 160, 80, .24);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(224, 160, 80, .10), transparent 62%),
+    rgba(10, 6, 4, .66);
+  backdrop-filter: blur(6px);
+}
+.coa-data-card .cdc-eyebrow {
+  margin: 0 0 4px;
+  font: 600 10.5px var(--mono);
+  letter-spacing: .22em;
+  color: var(--accent);
+}
+.coa-data-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 600 16px var(--body);
+  color: var(--text);
+}
+.coa-data-card h2 svg { width: 17px; height: 17px; color: var(--accent); }
+.coa-data-card p { margin: 0; font: 12.5px/1.6 var(--body); color: var(--muted); }
+.coa-data-card .cdc-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.coa-data-card .cdc-facts li {
+  padding: 3px 9px;
+  border: 1px solid rgba(224, 160, 80, .26);
+  border-radius: 999px;
+  font: 11px var(--body);
+  color: var(--text);
+  background: rgba(20, 12, 7, .6);
+}
+.coa-data-card .cdc-side { display: grid; gap: 8px; justify-items: start; }
+.coa-data-card .cdc-credit { font: 11.5px var(--body); color: var(--faint); }
+.coa-data-card .cdc-side small { font: 11px/1.5 var(--body); color: var(--faint); }
+.coa-data-card .cdc-side .button { display: inline-flex; align-items: center; gap: 7px; }
+.coa-data-card .cdc-side .button svg { width: 15px; height: 15px; }
+.coa-data-card.offline { opacity: .72; }
+@media (max-width: 900px) {
+  .coa-data-card { grid-template-columns: 1fr; gap: 12px; }
+}
+/*By leewheel 2026年12月2日 「COA 数据信息」页：整页只剩一条工具条 + 内嵌的资料站，不允许外层再滚。*/
+.coadata-page { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; overflow: hidden; }
+.coadata-bar {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  padding: 8px 12px;
+  border: 1px solid rgba(224, 160, 80, .22);
+  border-radius: 12px;
+  background: rgba(10, 6, 4, .66);
+  backdrop-filter: blur(6px);
+}
+.coadata-bar .coadata-title { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--body); color: var(--text); }
+.coadata-bar .coadata-title svg { width: 16px; height: 16px; color: var(--accent); }
+.coadata-bar small { font: 11.5px var(--body); color: var(--faint); }
+.coadata-bar .spacer { flex: 1; }
+.coadata-frame {
+  flex: 1; min-height: 0; width: 100%;
+  border: 1px solid rgba(224, 160, 80, .22);
+  border-radius: 12px;
+  background: #0b100e;
+}
+/*End By leewheel*/
+
 /*By leewheel 2026-11-05 启动布局告警：常驻置顶、红金高对比，任何页面都盖不住。
    .app 是 grid(auto 1fr)，告警显示时补成三行，横幅自然把顶栏往下推，不遮挡窗口按钮。*/
 #layout-alert[hidden] { display: none; }

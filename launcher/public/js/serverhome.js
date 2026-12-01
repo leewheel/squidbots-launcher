@@ -439,6 +439,7 @@ function homeView() {
     ${feedNewsRow(false)}
     ${!App.state.feed?.news?.length && (s.news || []).filter(item => item.area !== 'client').length ? `<section class="news-row"><h2>${esc(t('classic.news', 'Latest news'))}</h2><div class="news-grid">${newsCards((s.news || []).filter(item => item.area !== 'client'))}</div></section>` : ''}
     ${freeBannerView()}
+    ${coaDataCard()}
     ${logPanelView()}
   </div>`;
 }
@@ -657,6 +658,58 @@ function freeBannerView() {
     <span class="fb-meta" id="free-notice-meta" aria-hidden="true"><canvas id="free-notice-meta-canvas" class="fb-meta-canvas"></canvas></span>
   </section>`;
 }
+
+//By leewheel 2026年12月2日 「COA 数据信息」：群友做的 COA 中文资料站，随启动器离线发布，在世界服日志上方给一张卡片。
+// 站点本身是纯静态页（21 个职业的天赋模拟器 + 双语技能图鉴 + 法术 ID 搜索），点按钮在独立窗口里打开。
+// 没随启动器安装时（老版本升级上来）不隐藏卡片，而是说明「更新一次就会出现」，玩家不会以为功能丢了。
+function coaDataCard() {
+  const ready = !!App.state.coaData?.available;
+  const facts = [t('coa.fact1', '21 个职业 · 70 个专精'), t('coa.fact2', '天赋模拟器'), t('coa.fact3', '双语技能图鉴'), t('coa.fact4', '法术 ID 搜索')];
+  return `<section class="coa-data-card${ready ? '' : ' offline'}" id="coa-data-card">
+    <div class="cdc-body">
+      <p class="cdc-eyebrow">CONQUEST OF AZEROTH</p>
+      <h2>${icon('book')}${esc(t('coa.title', 'COA 数据信息'))}</h2>
+      <p>${esc(t('coa.text', '21 个原创职业的天赋模拟器、中英文技能图鉴与法术 ID 搜索，数据以游戏客户端为准，离线也能查。'))}</p>
+      <ul class="cdc-facts">${facts.map(text => `<li>${esc(text)}</li>`).join('')}</ul>
+      <p class="cdc-credit">${esc(t('coa.credit', '整理 西瓜（QQ 87862345）· 数据来源 B站魔兽特工'))}</p>
+    </div>
+    <div class="cdc-side">
+      <button class="button primary" data-tab="coadata"${ready ? '' : ' disabled'}>${icon('book')}${esc(t('coa.open', '打开资料站'))}</button>
+      <small>${esc(ready ? t('coa.hint', '就在启动器里打开，不另开窗口') : t('coa.missing', '没有随启动器安装：更新一次启动器就会出现'))}</small>
+    </div>
+  </section>`;
+}
+
+//By leewheel 2026年12月2日 「COA 数据信息」页：资料站直接嵌在启动器窗口里（iframe），
+// 不另开窗口、不启动外部程序。站点由 conquest://launcher/coa-data/… 协议提供，站内跳转都在框内完成。
+App.pages.coadata = {
+  render() {
+    if (!App.state.coaData?.available) {
+      return `<div class="page coadata-page"><section class="coa-data-card offline">
+        <div class="cdc-body">
+          <p class="cdc-eyebrow">CONQUEST OF AZEROTH</p>
+          <h2>${icon('book')}${esc(t('coa.title', 'COA 数据信息'))}</h2>
+          <p>${esc(t('coa.missing', '没有随启动器安装：更新一次启动器就会出现'))}</p>
+        </div>
+        <div class="cdc-side"><button class="button ghost" data-tab="home">${esc(t('coa.back', '返回主页'))}</button></div>
+      </section></div>`;
+    }
+    return `<div class="page coadata-page">
+      <header class="coadata-bar">
+        <span class="coadata-title">${icon('book')}${esc(t('coa.title', 'COA 数据信息'))}</span>
+        <small>${esc(t('coa.credit', '整理 西瓜（QQ 87862345）· 数据来源 B站魔兽特工'))}</small>
+        <span class="spacer"></span>
+        <button class="button ghost small" data-action="coa-reload">${icon('refresh')}${esc(t('coa.reload', '刷新'))}</button>
+        <button class="button ghost small" data-tab="home">${esc(t('coa.back', '返回主页'))}</button>
+      </header>
+      <iframe class="coadata-frame" id="coa-data-frame" src="conquest://launcher/coa-data/index.html" title="${esc(t('coa.title', 'COA 数据信息'))}"></iframe>
+    </div>`;
+  },
+  mount() {
+    // 直接点标签进来时还没问过后端：问一次，问完再画
+    if (!App.state.coaData) refreshCoaData();
+  },
+};
 
 //By leewheel 2026-11-03 主页下半部分的半透明日志窗口：直接看 worldserver 在干什么（加载数据、生成机器人、报错）。
 // 世界服是最后才开端口的，加载/生成机器人要好几分钟，只靠状态灯分不清"在忙"还是"卡死"。
@@ -1746,6 +1799,9 @@ App.pages.home = {
       window.addEventListener('resize', () => { if (App.state.tab === 'home') { drawFreeNotice(); drawFreeMeta(); } });
     }
     if (!App.state.dashboard) refreshDashboard();
+    //By leewheel 2026年12月2日 「COA 数据信息」卡片：只在第一次进主页时问一次后端
+    if (!App.state.coaData) refreshCoaData();
+    //End By leewheel
     if (!App.state.network && App.state.server?.path) App.api.networkInfo().then(data => { App.state.network = data.network; if (App.state.tab === 'home') App.render(); }).catch(() => {});
     if (!App.state.verify && !App.state.verifying && App.state.server?.path && !App.state.server.assembly?.needed) runVerify(false);
     //By leewheel 2026-11-03 主页的日志窗口每 2.5 秒刷一次（离开主页自动停）
@@ -1824,6 +1880,12 @@ function showNews(area) {
 async function refreshDashboard() {
   try { App.state.dashboard = await App.api.dashboardStatus(); } catch { App.state.dashboard = { available: false }; }
   if (App.state.tab === 'home') App.render();
+}
+
+//By leewheel 2026年12月2日 「COA 数据信息」是否随启动器一起装好了（读一次，进主页时用）
+async function refreshCoaData() {
+  try { App.state.coaData = await App.api.coaData(); } catch { App.state.coaData = { available: false }; }
+  if (App.state.tab === 'home' || App.state.tab === 'coadata') App.render();
 }
 
 Object.assign(App.actions, {
@@ -2151,6 +2213,8 @@ Object.assign(App.actions, {
   }, button),
   'dashboard-start': button => guard(async () => { toast(t('home.dashboardStarting', 'Starting the dashboard…')); App.state.dashboard = await App.api.startDashboard(); await App.api.openDashboard(); App.render(); }, button),
   'dashboard-open': button => guard(() => App.api.openDashboard(), button),
+  //By leewheel 2026年12月2日 「COA 数据信息」页的刷新按钮：重新载入框里的资料站
+  'coa-reload': () => { const frame = $('#coa-data-frame'); if (frame) frame.src = frame.src; },
   // Start, wait until it answers, then open its window.
   'dashboard-launch': button => guard(async () => {
     toast(t('home.dashboardStarting', 'Starting the dashboard…'));
