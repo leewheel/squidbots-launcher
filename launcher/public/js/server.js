@@ -1136,6 +1136,12 @@ Object.assign(App.actions, {
   'bots-help': () => showBotHelp(),
   'bots-check': button => guard(async () => { App.state.botsCheck = await App.api.checkBots(false); refreshUpdates(); if (!App.state.botsCheck.needsUpdate) toast(t('server.upToDate', 'Up to date'), 'success'); App.refresh('server'); }, button),
   'bots-install': button => guard(async () => {
+    //By leewheel 20261201 发布版机器人内置核心、没有独立安装器（serverInfo 的 bots=null）。
+    //  若这里仍被调用（例如旧的检查缓存里留有 bots-install 按钮），别读 null.installed 崩溃，给玩家一句明白话。
+    if (!App.state.server?.bots) {
+      toast(t('bots.builtInNoInstaller', '这一版机器人已内置在核心里，没有单独的“重装机器人”按钮。机器人数据库需要通过更新包恢复；你的角色不受影响。'), 'warning');
+      return;
+    }
     const b = App.state.server.bots;
     // The bot installer needs the worldserver stopped: offer to stop the server, and start it again after.
     const running = worldRunning(App.state.server);

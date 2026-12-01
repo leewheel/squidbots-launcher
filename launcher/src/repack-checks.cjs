@@ -239,7 +239,12 @@ async function repackChecks({ root, add, mysqlQuery, services }) {
       // "Could not prepare statements of the Playerbots database".
       try {
         const [tables] = await mysqlQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'acore_playerbots' AND table_name LIKE 'playerbots%'");
-        add('database', 'bots.tables', Number(tables) > 0 ? 'ok' : 'bad', { count: Number(tables) }, Number(tables) > 0 ? '' : 'bots-install');
+        //By leewheel 20261201 发布版（flat 布局，机器人内置核心）没有独立的机器人安装器，
+        //  bots-install 动作在 serverInfo() 里 bots=null，点了会抛 Cannot read properties of null (reading 'installed')。
+        //  这里保留「数据库为空」的提示（是真问题），但不给这个用不了的按钮；标准版仍保留原动作。
+        const tablesAction = Number(tables) > 0 ? '' : (standard ? 'bots-install' : '');
+        add('database', 'bots.tables', Number(tables) > 0 ? 'ok' : 'bad', { count: Number(tables) }, tablesAction);
+        //End By leewheel 20261201
       } catch {}
       try {
         const [accounts] = await mysqlQuery("SELECT COUNT(*) FROM acore_auth.account WHERE username LIKE 'RNDBOT%'");

@@ -135,6 +135,7 @@
   "boot.failed": "启动器无法启动",
   "bots.addonInstalled": "{name} 已安装到你的游戏中。",
   "bots.builtFor": "适用于 {release}",
+  "bots.builtInNoInstaller": "这一版机器人已内置在核心里，没有单独的“重装机器人”按钮。机器人数据库需要通过更新包恢复；你的角色不受影响。",
   "bots.done": "机器人已就绪。启动服务器去见见它们吧。",
   "bots.failed": "机器人未能安装：{reason}",
   "bots.go": "开始",
