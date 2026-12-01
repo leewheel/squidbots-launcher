@@ -2916,6 +2916,63 @@
       }
     },
     {
+      "key": "AiPlayerbot.CoaMind.Language",
+      "file": "playerbots.conf",
+      "group": "llm",
+      "kind": "choice",
+      "when": "restart",
+      "choices": [
+        {
+          "value": "zh",
+          "label": {
+            "en": "Simplified Chinese",
+            "fr": "Chinois simplifié",
+            "ru": "Китайский (упрощ.)",
+            "zh": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "ru": "Английский",
+            "zh": "英语"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "ru": "Французский",
+            "zh": "法语"
+          }
+        },
+        {
+          "value": "auto",
+          "label": {
+            "en": "Follow my game client",
+            "fr": "Suivre mon client de jeu",
+            "ru": "Как в моём клиенте игры",
+            "zh": "跟随我的游戏客户端语言"
+          }
+        }
+      ],
+      "label": {
+        "en": "Bot chat language",
+        "fr": "Langue de la discussion des bots",
+        "ru": "Язык чата ботов",
+        "zh": "机器人聊天语言"
+      },
+      "help": {
+        "en": "The language the bots answer you in when you talk to them with Ollama. Chinese by default; pick English or French if you prefer, or Auto to follow your game client. Takes effect after a restart.",
+        "fr": "La langue dans laquelle les bots vous répondent quand vous leur parlez avec Ollama. Chinois par défaut ; choisissez l'anglais ou le français si vous préférez, ou Auto pour suivre votre client. Effet au prochain démarrage.",
+        "ru": "Язык, на котором боты отвечают вам в чате через Ollama. По умолчанию китайский; выберите английский или французский, либо Авто — как в клиенте. Вступает в силу после перезапуска.",
+        "zh": "你用 Ollama 和机器人对话时，机器人回答所用的语言。默认简体中文；想要英文或法文可在此选择，选「跟随客户端」则与你的游戏客户端一致。重启服务器后生效。"
+      }
+    },
+    {
       "key": "BotMinds.ReplyChance.Say",
       "file": "mod_bot_minds.conf",
       "group": "llm",

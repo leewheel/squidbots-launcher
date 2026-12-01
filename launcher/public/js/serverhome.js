@@ -1520,10 +1520,18 @@ function releaseProgress(payload) {
 // “下载过程中 UI 一直在闪烁”。现在结构指纹不变（同一阶段、没出错、没完成）就只改数字与文案。
 function releaseSpeedLine(run) {
   if (run.phase !== 'download' || typeof run.kbps !== 'number' || run.kbps <= 0) return '';
-  const speed = run.kbps >= 1024 ? `${(run.kbps / 1024).toFixed(1)} MB/s` : `${Math.round(run.kbps)} KB/s`;
-  const left = typeof run.left === 'number'
-    ? ` · 剩余 ${run.left < 60 ? `${Math.round(run.left)} 秒` : `${Math.floor(run.left / 60)} 分 ${Math.round(run.left % 60)} 秒`}`
-    : '';
+  //By leewheel 2026年12月1日 速度取整到整 MB、剩余时间取 5/10 秒的倍数：
+  // 原来保留一位小数、剩余时间精确到秒，每 200ms 一次刷新数字末位一直在跳 —— 老大说“速度一直在闪”。
+  const speed = run.kbps >= 1024
+    ? `${Math.max(1, Math.round(run.kbps / 1024))} MB/s`
+    : `${Math.max(10, Math.round(run.kbps / 10) * 10)} KB/s`;
+  let left = '';
+  if (typeof run.left === 'number' && run.left > 0) {
+    const sec = Math.round(run.left);
+    if (sec < 60) left = ` · 剩余约 ${Math.max(5, Math.round(sec / 5) * 5)} 秒`;
+    else if (sec < 600) left = ` · 剩余约 ${Math.floor(sec / 60)} 分 ${Math.round((sec % 60) / 10) * 10} 秒`;
+    else left = ` · 剩余约 ${Math.round(sec / 60)} 分钟`;
+  }
   return `${t('release.speed', '下载速度')} ${speed}${left}`;
 }
 function releaseStatusLine(run) {
@@ -1546,14 +1554,28 @@ function paintReleaseProgress(run) {
     } else {
       const pct = Math.max(0, Math.min(100, Math.round(run.pct || 0)));
       const bar = box.querySelector('.release-bar > span');
-      if (bar) { bar.setAttribute('data-pct', String(pct)); bar.style.width = `${pct}%`; }
+      if (bar && bar.getAttribute('data-pct') !== String(pct)) {
+        bar.setAttribute('data-pct', String(pct));
+        bar.style.width = `${pct}%`;
+      }
       const pctText = box.querySelector('.release-pct');
-      if (pctText) pctText.textContent = `${pct}%`;
+      if (pctText) {
+        const text = `${pct}%`;
+        if (pctText.textContent !== text) pctText.textContent = text;
+      }
+      //By leewheel 2026年12月1日 文本没变就不写 DOM：写入相同字符串也会触发一次重排，
+      // 下载时每 200ms 一次，累积起来就是肉眼可见的抖动。
       const speed = box.querySelector('.release-speed');
-      if (speed) speed.textContent = releaseSpeedLine(run);
+      if (speed) {
+        const text = releaseSpeedLine(run);
+        if (speed.textContent !== text) speed.textContent = text;
+      }
       // 只有“进行中”才用纯文本刷新状态（失败/完成带图标，走上面的重建分支）
       const status = box.querySelector('.release-status');
-      if (status && !run.error && !run.done) status.textContent = releaseStatusLine(run);
+      if (status && !run.error && !run.done) {
+        const text = releaseStatusLine(run);
+        if (status.textContent !== text) status.textContent = text;
+      }
     }
   }
   // 首页横幅的百分比

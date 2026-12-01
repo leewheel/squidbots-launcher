@@ -285,17 +285,26 @@ function appVersion() {
   return app.getVersion();
 }
 //By leewheel 2026年11月6日 下载速度显示：KB/s 或 MB/s；剩余时间写成“x分y秒”
+//By leewheel 2026年12月1日 速度显示取整到「整 MB」：原来保留一位小数，速度在 7.3/7.6/8.1 之间
+// 来回跳，肉眼就是闪烁。下载速度本来就是个大概值，整数足够玩家判断快慢，显示稳才是第一位的。
 function formatSpeed(kbps) {
   const value = Number(kbps) || 0;
-  if (value >= 1024) return `${(value / 1024).toFixed(1)} MB/s`;
-  return `${Math.max(1, Math.round(value))} KB/s`;
+  if (value >= 1024) return `${Math.max(1, Math.round(value / 1024))} MB/s`;
+  // 不到 1 MB/s 按 10 KB 取整，末位不再乱跳
+  return `${Math.max(10, Math.round(value / 10) * 10)} KB/s`;
 }
+//By leewheel 2026年12月1日 剩余时间同样要粗：原来精确到秒，每秒都在变。现在近处取 5 秒、远处取 10 秒/整分。
 function formatLeft(seconds) {
   const value = Math.max(0, Math.round(Number(seconds) || 0));
-  if (value < 60) return `${value} 秒`;
-  const minutes = Math.floor(value / 60);
-  const rest = value % 60;
-  return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分钟`;
+  if (value < 60) return `${Math.max(5, Math.round(value / 5) * 5)} 秒`;
+  // 1~10 分钟：秒数取 10 的倍数（「5 分 20 秒」），不会每秒都在变
+  if (value < 600) {
+    const minutes = Math.floor(value / 60);
+    const rest = Math.round((value % 60) / 10) * 10;
+    if (rest >= 60) return `${minutes + 1} 分钟`;
+    return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分钟`;
+  }
+  return `${Math.round(value / 60)} 分钟`;
 }
 
 //By leewheel 2026年11月6日 镜像测速结果缓存（6 小时）：下载前按上次测速的顺序试源；
@@ -360,6 +369,12 @@ function ensureChineseLocale(clientRoot) {
     return true;
   } catch { return false; }
 }
+
+//By leewheel 2026年12月1日 说明：中文语音包暂不启用。
+//  玩家反馈「NPC 没有语音」，根因是 locale 钉成 zhCN 后语音只从 Data\zhCN\ 取，
+//  而整合包为避开旧中文 DBC 把整个 zhCN 改名成 zhCN.disabled，语音也跟着失效。
+//  曾试过把 3 个语音包挪回 Data\zhCN\，但这一套中文语音本身有严重问题（时间轴/口型错位），
+//  老大要重做，改好之前一律留在 zhCN.disabled 不加载 —— 这里不提供任何自动搬动逻辑。
 //By leewheel 2026年11月6日 目录自动识别：返回本次自动填上的目录说明（空数组 = 没动）。
 // 规则：
 //  - 已经能解析出有效的客户端/服务端（设置里存过且目录存在）就不管，绝不覆盖玩家自己的选择；
@@ -1813,6 +1828,8 @@ function registerIpc() {
     if (localeChanged) {
       try { console.log('[locale] 客户端语言已设为 zhCN（原 SET locale 被官方重置成英文）'); } catch {}
     }
+    //By leewheel 2026年12月1日 中文语音包暂不启用：这一套语音有严重问题（时间轴/口型错位），
+    // 老大还在改，改好之前一律留在 Data\zhCN.disabled 里不加载，这里不做任何搬动。
     const exe = ['Ascension.exe', 'Wow.exe', 'WoW.exe'].map(name => path.join(client, name)).find(file => fs_exists(file));
     if (!exe) throw new Error('No Ascension.exe or Wow.exe in the game folder.');
     if (options?.startServer === true && config.server && serverPath()) {
@@ -3386,7 +3403,16 @@ function registerIpc() {
       //By leewheel 2026年11月6日 下载优先走测速最快的源（缓存 6 小时），并给界面带上下载速度与剩余时间。
       const ranked = await rankedMirrors(options.asset.url);
       //By leewheel 2026年11月4日 下载走“国内镜像优先、GitHub 最后”（镜像列表在 launcher.config.json 的 downloadMirrors）
+      //By leewheel 2026年12月1日 下载速度原来每 0.5 秒取一次瞬时值，而且**采样窗口没到就把 kbps 置 0** ——
+      // 结果是文案在「正在下载 · 7.6 MB/s，剩余约 40 秒」和光秃秃的「正在下载」之间每半秒来回切一次，
+      // 老大看到的就是“速度一直在闪”。改法三条：
+      //   ① 采样窗口拉到 1 秒，窗口没到时**沿用上一次的值**，绝不归零；
+      //   ② 瞬时值再走一遍指数平滑（新值权重 0.4），分段并发时各段快慢不均也不会让数字乱蹦；
+      //   ③ 推送节流到 200ms，减少 IPC 与重绘。
       let speedSample = { at: Date.now(), done: 0 };
+      let smoothKbps = 0;
+      let shownKbps = 0;
+      let lastPush = 0;
       const fetched = await releaseUpdate.download(options.asset.url, zip, {
         fetchImpl: netFetch,
         signal: releaseAbort.signal,
@@ -3396,19 +3422,28 @@ function registerIpc() {
         onProgress: (done, total) => {
           const now = Date.now();
           const elapsed = (now - speedSample.at) / 1000;
-          let kbps = 0;
-          if (elapsed >= 0.5) {
-            kbps = Math.round(((done - speedSample.done) / 1024) / elapsed);
+          if (elapsed >= 1) {
+            const instant = ((done - speedSample.done) / 1024) / elapsed;
+            smoothKbps = smoothKbps > 0 ? smoothKbps * 0.6 + instant * 0.4 : instant;
             speedSample = { at: now, done };
           }
+          //By leewheel 2026年12月1日 滞回：显示值变化不足 15% 就不改。
+          // 光平滑不够 —— 真实速度 7.5 MB/s 时，平滑后的值仍在 7680 这个取整阈值上下小幅摆动，
+          // 显示就会 7/8/7/8 来回跳（实测 60 次刷新跳 26 次）。加了滞回才真正稳。
+          const kbps = Math.round(smoothKbps);
+          if (kbps > 0 && (shownKbps === 0 || Math.abs(kbps - shownKbps) / shownKbps >= 0.15)) shownKbps = kbps;
+          const displayKbps = shownKbps || kbps;
+          // 200ms 内不重复推：进度条不需要更高频，界面重绘越少越稳
+          if (now - lastPush < 200 && done < total) return;
+          lastPush = now;
           const pct = total ? Math.floor((done / total) * 100) : null;
-          const left = kbps > 0 && total ? Math.max(0, Math.round((total - done) / 1024 / kbps)) : null;
+          const left = displayKbps > 0 && total ? Math.max(0, Math.round((total - done) / 1024 / displayKbps)) : null;
           progress({
             phase: 'download', version, done, total, pct,
-            kbps, left,
+            kbps: displayKbps, left,
             //By leewheel 2026年11月9日 包名在专用那一行（release-pkg）常驻显示，这里只放速度，避免同一行太挤
-            message: kbps > 0
-              ? `正在下载 · ${formatSpeed(kbps)}${left !== null ? `，剩余约 ${formatLeft(left)}` : ''}`
+            message: displayKbps > 0
+              ? `正在下载 · ${formatSpeed(displayKbps)}${left !== null ? `，剩余约 ${formatLeft(left)}` : ''}`
               : '正在下载',
           });
         },
@@ -3452,11 +3487,20 @@ function registerIpc() {
         //By leewheel 2026年11月8日 阶段内真实进度（注入补丁档逐条推进），让进度条真的在走
         onPhaseProgress: (phase, done, total) => progress({ phase, version, message: `${RELEASE_PHASE_LABEL[phase] || phase} ${done}/${total}`, pct: spanPct(phase, done, total) }),
         //By leewheel 2026年11月6日 先出清单再逐条导入：界面显示“正在导入 3/13 某文件”，日志逐条记 OK/FAIL
-        onSqlPlan: plan => {
+        onSqlPlan: (plan, meta = {}) => {
           sqlRun.total = plan.length;
           const run = sqlLog.startRun(root, { version, origin: '自动更新', files: plan });
           Object.assign(sqlRun, run);
-          progress({ phase: 'sql', version, pct: 86, message: `准备导入 ${plan.length} 个数据脚本`, sqlPlan: plan.length });
+          //By leewheel 2026年12月1日 已导入过的数量：全跳过时界面要说“已是最新”，不能显示“准备导入 0 个”
+          sqlRun.skipped = Number(meta.skipped) || 0;
+          const skipNote = sqlRun.skipped ? `（跳过 ${sqlRun.skipped} 个已导入过的）` : '';
+          progress({
+            phase: 'sql', version, pct: 86,
+            message: sqlRun.skipped && !plan.length
+              ? `数据脚本已是最新：跳过 ${sqlRun.skipped} 个已导入过的`
+              : `准备导入 ${plan.length} 个数据脚本${skipNote}`,
+            sqlPlan: plan.length, sqlSkipped: sqlRun.skipped,
+          });
         },
         onSqlFileStart: file => progress({
           phase: 'sql', version,
@@ -3477,8 +3521,9 @@ function registerIpc() {
         // “mysqlReady is not defined”（老大 2026-11-08 在线更新实弹）。
         waitMs: 120000,
       });
-      if (sqlRun.total) {
-        sqlLog.finishRun(root, sqlRun, { failed: result.sql?.failures || [], note: `数据脚本日志：${sqlLog.logFile(root)}` });
+      //By leewheel 2026年12月1日 全跳过（total=0）也要写小计，否则日志文件里只剩标题没有结论
+      if (sqlRun.total || sqlRun.skipped) {
+        sqlLog.finishRun(root, sqlRun, { failed: result.sql?.failures || [], note: `数据脚本日志：${sqlLog.logFile(root)}${sqlRun.skipped ? `（本次跳过 ${sqlRun.skipped} 个已导入过的）` : ''}` });
       }
       //By leewheel 2026年11月5日 没导成的 SQL 记成待办（.coa-launcher/pending-sql.json），
       // 下次启动服务器 / 下次开启动器时自动补导，绝不要求玩家手动开库。
@@ -3506,7 +3551,7 @@ function registerIpc() {
       }
       //By leewheel 2026年11月5日 更新包会覆盖 configs：更新完成后必须再把数据库自动更新关掉
       await enforceDbUpdatesOff(serverRoot, { notify: false }).catch(() => {});
-      const entry = { version: options.version || version, tag: options.tag || '', asset: options.asset.name, assetSize: Number(options.asset.size) || 0, assetKey: releaseUpdate.assetKeyFromAsset(options.asset), at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
+      const entry = { version: options.version || version, tag: options.tag || '', asset: options.asset.name, assetSize: Number(options.asset.size) || 0, assetKey: releaseUpdate.assetKeyFromAsset(options.asset), at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, sqlSkipped: (result.sql?.skipped || []).length, warnings: result.warnings,
         //By leewheel 2026年11月9日 数据表核对结果一起入库：以后查“这次更新到底缺没缺表”直接看历史记录
         dbcheck: result.dbcheck ? { databases: result.dbcheck.databases, tables: result.dbcheck.tables, columns: result.dbcheck.columns, missingTables: result.dbcheck.missingTables, missingColumns: result.dbcheck.missingColumns, report: result.dbcheck.report || '' } : null,
         //By leewheel 2026年11月8日 把落地核对结果一起记下来：队列收尾要用最后一个补丁的 exe md5 做终局核对
@@ -3724,10 +3769,18 @@ function registerIpc() {
         onLine: line => progress({ phase: liveLocalPhase, version, message: String(line).slice(0, 300), pct: null }),
         onPhaseProgress: (phase, done, total) => progress({ phase, version, message: `${RELEASE_PHASE_LABEL[phase] || phase} ${done}/${total}`, pct: spanPct(phase, done, total) }),
         //By leewheel 2026年11月6日 本地包更新也先出清单、逐条显示进度、逐条写日志
-        onSqlPlan: plan => {
+        onSqlPlan: (plan, meta = {}) => {
           localSqlRun.total = plan.length;
           Object.assign(localSqlRun, sqlLog.startRun(root, { version, origin: '本地包更新', files: plan }));
-          progress({ phase: 'sql', version, pct: 86, message: `准备导入 ${plan.length} 个数据脚本`, sqlPlan: plan.length });
+          localSqlRun.skipped = Number(meta.skipped) || 0;
+          const skipNote = localSqlRun.skipped ? `（跳过 ${localSqlRun.skipped} 个已导入过的）` : '';
+          progress({
+            phase: 'sql', version, pct: 86,
+            message: localSqlRun.skipped && !plan.length
+              ? `数据脚本已是最新：跳过 ${localSqlRun.skipped} 个已导入过的`
+              : `准备导入 ${plan.length} 个数据脚本${skipNote}`,
+            sqlPlan: plan.length, sqlSkipped: localSqlRun.skipped,
+          });
         },
         onSqlFileStart: file => progress({
           phase: 'sql', version,
@@ -3745,7 +3798,7 @@ function registerIpc() {
         conns: localConns,
         waitMs: 120000,
       });
-      if (localSqlRun.total) sqlLog.finishRun(root, localSqlRun, { failed: result.sql?.failures || [] });
+      if (localSqlRun.total || localSqlRun.skipped) sqlLog.finishRun(root, localSqlRun, { failed: result.sql?.failures || [] });
       await enforceDbUpdatesOff(serverRoot, { notify: false }).catch(() => {});
       //By leewheel 2026年11月7日 本地包更新同样：脚本失败就失败，不再记待办。
       const localFailures = result.sql?.failures || [];
@@ -3762,7 +3815,7 @@ function registerIpc() {
         const stagedExe = path.join(root, launcherSwap.STAGED_NAME);
         launcherSwap.spawnUpdater(root, { staged: stagedExe, sha256: meta.sha256 || '', size: meta.size || 0, version: version || '', restart: false });
       }
-      const entry = { version: version || 'local', tag: 'local', asset: path.basename(zip), assetSize: (await fs.stat(zip).catch(() => ({ size: 0 }))).size || 0, assetKey: '', at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, warnings: result.warnings,
+      const entry = { version: version || 'local', tag: 'local', asset: path.basename(zip), assetSize: (await fs.stat(zip).catch(() => ({ size: 0 }))).size || 0, assetKey: '', at: new Date().toISOString(), files: { server: result.server, client: result.client }, dbc: result.dbc.filter(item => item.ok).map(item => `${item.table}→${item.archive}`), sql: result.sql, sqlSkipped: (result.sql?.skipped || []).length, warnings: result.warnings,
         //By leewheel 2026年11月9日 本地包同样记下数据表核对结果
         dbcheck: result.dbcheck ? { databases: result.dbcheck.databases, tables: result.dbcheck.tables, columns: result.dbcheck.columns, missingTables: result.dbcheck.missingTables, missingColumns: result.dbcheck.missingColumns, report: result.dbcheck.report || '' } : null,
         verify: result.verify ? { checked: result.verify.checked, hashes: result.verify.hashes || {} } : null };

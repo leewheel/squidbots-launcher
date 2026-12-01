@@ -1341,6 +1341,62 @@ function connForDatabase(conns, database) {
   return conns.world || conns.auth || conns.characters || null;
 }
 
+//By leewheel 2026年12月1日 已导入记录（老大 2026-12-01 要求：全量包不能每次把 994 个脚本全跑一遍）
+// 现状：importSqlFile 是「一个文件起一次 mysql.exe」，994 个文件就是 994 次进程启动 + 全部重跑，
+// 每次更新光 SQL 就要好几分钟，而这些脚本早就跑过了。
+// 做法：在库里留一张 coa_launcher_sql_log，主键 (db_name, sql_file, sha1)
+//  —— 库名 + 文件相对路径 + 内容哈希一起认：SQL 内容改过（哈希变了）就重跑，没改过就跳过。
+// 表建在 world 库（一定存在），db_name 列区分目标是 acore_characters 还是它的变体库。
+// ⚠ 第一次用这套逻辑的玩家库里没有这张表，会把包里所有脚本跑一遍（这一次省不掉，之后才是增量）。
+const SQL_LOG_TABLE = 'coa_launcher_sql_log';
+const SQL_LOG_BATCH = 20;   // 每 20 条记录写一次：mysqlQuery 走 -e，命令行长度要留余量
+
+function sqlQuote(text) {
+  return String(text == null ? '' : text).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+async function sha1OfFile(file) {
+  const hash = require('node:crypto').createHash('sha1');
+  await new Promise((resolve, reject) => {
+    fs.createReadStream(file).on('data', chunk => hash.update(chunk)).on('end', resolve).on('error', reject);
+  });
+  return hash.digest('hex').toUpperCase();
+}
+
+function sqlLogKey(dbName, sqlFile, sha1) {
+  return `${String(dbName || '').toLowerCase()}|${String(sqlFile || '').replace(/\\/g, '/').toLowerCase()}|${String(sha1 || '').toUpperCase()}`;
+}
+
+async function ensureSqlLogTable(serverRoot, conn) {
+  await mysqlQuery(serverRoot, [
+    `CREATE TABLE IF NOT EXISTS \`${SQL_LOG_TABLE}\` (`,
+    '  `db_name` VARCHAR(64) NOT NULL,',
+    '  `sql_file` VARCHAR(255) NOT NULL,',
+    '  `sha1` CHAR(40) NOT NULL,',
+    '  `applied_on` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,',
+    '  PRIMARY KEY (`db_name`, `sql_file`, `sha1`)',
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='启动器更新包 SQL 导入记录（内容改了哈希就变，会重新导）'",
+  ].join('\n'), conn);
+}
+
+async function readSqlLogTable(serverRoot, conn) {
+  const raw = await mysqlQuery(serverRoot, `SELECT db_name, sql_file, sha1 FROM \`${SQL_LOG_TABLE}\``, conn);
+  const applied = new Set();
+  for (const line of String(raw || '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [dbName, sqlFile, sha1] = line.split('\t');
+    if (!sqlFile || !sha1) continue;
+    applied.add(sqlLogKey(dbName, sqlFile, sha1));
+  }
+  return applied;
+}
+
+async function writeSqlLogTable(serverRoot, conn, rows) {
+  if (!rows.length) return;
+  const values = rows.map(row => `('${sqlQuote(row.db)}','${sqlQuote(row.file)}','${sqlQuote(row.sha)}')`).join(',');
+  await mysqlQuery(serverRoot, `INSERT IGNORE INTO \`${SQL_LOG_TABLE}\` (db_name, sql_file, sha1) VALUES ${values}`, conn);
+}
+
 //By leewheel 2026年11月7日 数据库脚本导入的硬规则（老大 2026-11-07 明确要求）：
 //  ① 补丁包 server\SQL\<库名>\ 下所有 .sql 必须全部导入，一个都不许漏；
 //  ② 任何一份失败、库不存在、目录名非法，立即抛错中止更新，绝不“记警告继续”；
@@ -1408,11 +1464,58 @@ async function importSqlTree(serverRoot, sqlRoot, { onLine = () => {}, warnings 
     }
   }
   if (!plan.length && onDisk.length) throw new Error(`补丁包里有 ${onDisk.length} 个数据脚本，但一个都没排进导入计划。更新中止`);
-  onPlan(plan.map(item => ({ database: item.database, file: item.file })));
 
-  const total = plan.length;
+  //By leewheel 2026年12月1日 已导入过滤（规则见 SQL_LOG_TABLE 那段说明）：
+  // 记录表读不出来（老库没权限建表、表结构被人改过）不能把更新卡死 —— 退回「全部导入」，
+  // 慢一点但结果一定对，同时给一条警告让人知道为什么这次没省时间。
+  const logConn = (conns && conns.world) || probeConn;
+  let appliedSet = new Set();
+  let logReady = false;
+  try {
+    await ensureSqlLogTable(serverRoot, logConn);
+    appliedSet = await readSqlLogTable(serverRoot, logConn);
+    logReady = true;
+  } catch (error) {
+    const reason = String(error?.message || error).split(/\r?\n/)[0];
+    warnings.push(`导入记录表不可用（${reason}），本次会把所有脚本跑一遍`);
+    onLine(`⚠ 导入记录表不可用（${reason}），本次全部导入`);
+  }
+
+  const sha1Cache = new Map();
+  const skipped = [];
+  const todo = [];
+  for (const item of plan) {
+    if (!logReady) { todo.push(item); continue; }
+    let sha1 = sha1Cache.get(item.full);
+    if (!sha1) {
+      sha1 = await sha1OfFile(item.full);
+      sha1Cache.set(item.full, sha1);
+    }
+    if (appliedSet.has(sqlLogKey(item.database, item.file, sha1))) { skipped.push(item); continue; }
+    item.sha1 = sha1;
+    todo.push(item);
+  }
+  if (skipped.length) {
+    onLine(`已导入过 ${skipped.length} 个数据脚本，本次跳过；需要导入 ${todo.length} 个`);
+  }
+  //By leewheel 2026年12月1日 第二个参数把「跳过多少个」带给界面：
+  // 全跳过时 plan 是空的，界面只看到「准备导入 0 个」会以为出错了。
+  onPlan(todo.map(item => ({ database: item.database, file: item.file })), { skipped: skipped.length, planned: plan.length, logReady });
+
+  const total = todo.length;
+  // 记录攒着批量写：一条一个 INSERT 会变成又一轮 994 次进程启动，白省
+  const logQueue = [];
+  const flushLog = async () => {
+    if (!logReady || !logQueue.length) return;
+    const batch = logQueue.splice(0, logQueue.length);
+    try { await writeSqlLogTable(serverRoot, logConn, batch); }
+    catch (error) {
+      const reason = String(error?.message || error).split(/\r?\n/)[0];
+      warnings.push(`导入记录写入失败（下次会重导这几个）：${reason}`);
+    }
+  };
   for (let index = 0; index < total; index++) {
-    const item = plan[index];
+    const item = todo[index];
     const label = `${item.database ? `${item.database}/` : ''}${item.file}`;
     const started = Date.now();
     onFileStart({ ...item, index: index + 1, total, label });
@@ -1434,11 +1537,18 @@ async function importSqlTree(serverRoot, sqlRoot, { onLine = () => {}, warnings 
     }
     const ms = Date.now() - started;
     done.push(label);
+    //By leewheel 2026年12月1日 导成功才登记：失败的那条不记，下次还会重试
+    if (logReady) {
+      logQueue.push({ db: item.database || '', file: item.file.replace(/\\/g, '/'), sha: item.sha1 || '' });
+      if (logQueue.length >= SQL_LOG_BATCH) await flushLog();
+    }
     onFileDone({ database: item.database, file: item.file, label, ok: true, ms, index: index + 1, total });
     onLine(`✓ ${label}（${index + 1}/${total}）`);
   }
+  await flushLog();
   done.failures = failures;
-  done.plan = plan.map(item => ({ database: item.database, file: item.file }));
+  done.skipped = skipped.map(item => ({ database: item.database, file: item.file }));
+  done.plan = todo.map(item => ({ database: item.database, file: item.file }));
   return done;
 }
 
@@ -1522,7 +1632,19 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
   });
   for (const name of ['Runtime', 'CoA-Bots']) {
     const from = await findDir(content, [name]);
-    if (from) areas.push({ label: name, from, to: path.join(root, name), skip: rel => /(^|\/)dashboard\.json$/i.test(rel) });
+    if (from) areas.push({
+      label: name, from, to: path.join(root, name),
+      //By leewheel 2026年12月1日 仪表盘（CoA-Bots\Tools\Dashboard）的**运行数据**不参与核对，也绝不该进包：
+      // 这些 json 在玩家机器上由面板持续改写（历史曲线、等级分布、性能、拍卖历史、PvP…），
+      // 包内那份只是打包那一刻的快照 → 比大小必然不一致 → 整次更新被中止，
+      // 后面的导入数据库、写入配置、起服一步都没执行。
+      // 实弹（2026-12-01 玩家反馈「今儿更新后看不到机器人」）：包内带了 perf/history/levels/xp-history 四个，
+      // 核对报「文件落地核对没通过（共 4 处）… 更新中止」，玩家面板全是 0。
+      // 这里做兜底：即使以后又把运行数据打进包，也不会因为它们在玩家那边被写过而卡死更新。
+      skip: rel => /(^|\/)dashboard\.json$/i.test(rel)
+        || /(^|\/)(baseline|history|levels|kills|pvp|xp-history)\.json$/i.test(rel)
+        || /(^|\/)dashboard\/data(\/|$)/i.test(rel),
+    });
   }
   const mpqFrom = await findDir(content, ['mpq']);
   if (mpqFrom) areas.push({ label: 'mpq', from: mpqFrom, to: path.join(clientRoot, 'Data'), only: /\.mpq$/i });
