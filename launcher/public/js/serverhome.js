@@ -318,16 +318,21 @@ function launcherVersionLine() {
   const update = App.state.launcherUpdate || {};
   const phase = String(update.phase || '');
   const busy = ['checking', 'downloading', 'installing', 'ready'].includes(phase);
-  const state = phase === 'checking' ? '正在检查更新…'
+  const state = phase === 'checking' ? '正在检查启动器更新…'
     : busy ? ''
       : phase === 'uptodate' ? (update.unknown ? '更新检查没连上' : `已是最新${update.latest ? `（${update.latest}）` : ''}`)
-        : phase === 'error' ? '检查更新失败'
+        : phase === 'error' ? '检查启动器更新失败'
           : phase === 'skipped' ? '有新版（已忽略）'
             : '';
   const warn = phase === 'error' || (phase === 'uptodate' && update.unknown);
   const tail = state ? `<span class="launcher-ver-sep">·</span><span class="launcher-ver-state${warn ? ' bad' : ''}">${esc(state)}</span>` : '';
   // 下载/安装/已就绪时首页有横幅，这里不再重复给按钮；其余状态都留一个手动入口
-  const check = busy ? '' : `<button class="launcher-ver-check" data-action="launcher-check"${warn ? ' data-force="1"' : ''}>检查更新</button>`;
+  //By leewheel 20261202 老大点明：这个按钮原先叫「检查更新」，和「检查」页那个更新包检查撞名，
+  // 玩家分不清是在查启动器还是在查服务端/客户端。这里改成「检查启动器更新」，再加一句悬停说明，
+  // 说清它只管启动器自己，服务端与客户端的更新包要去「检查」页。
+  const checkLabel = t('home.launcherCheck', '检查启动器更新');
+  const checkHint = t('home.launcherCheckHint', '只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页');
+  const check = busy ? '' : `<button class="launcher-ver-check" data-action="launcher-check" title="${esc(checkHint)}"${warn ? ' data-force="1"' : ''}>${esc(checkLabel)}</button>`;
   return `<p class="launcher-ver" id="launcher-ver">${esc(t('home.launcherVersion', '启动器版本 v{version}', { version }))}${tail}${check}</p>`;
 }
 function homeView() {

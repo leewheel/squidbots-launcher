@@ -1906,5 +1906,7 @@
   "dash.barHint": "本机面板，直接在启动器里查看（不开浏览器）",
   "dash.reload": "刷新",
   "dash.browser": "用浏览器打开",
-  "dash.back": "返回主页"
+  "dash.back": "返回主页",
+  "home.launcherCheck": "检查启动器更新",
+  "home.launcherCheckHint": "只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页"
 }
