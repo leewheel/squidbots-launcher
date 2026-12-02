@@ -404,9 +404,7 @@ function homeView() {
   const dash = s.dashboard;
   //By leewheel 2026年11月11日 每个服务后面显示它现在占多少内存（老大要求）：
   // 数据来自 status() 里的 WorkingSetSize，没在跑就不显示，免得一排 0 MB 反而看不懂。
-  const lights = services.map(service => `<span class="mini-service"><span class="light ${service.state === 'running' ? 'on' : service.state === 'starting' || service.state === 'stopping' ? 'busy' : 'off'}"></span>${esc(/world/i.test(service.id) && App.state.realms?.available ? realmShort('coa') : service.name)}${service.memory > 0 ? `<small class="mem" title="${esc(t('home.memHint', '这个服务当前占用的内存'))}">${formatBytes(service.memory)}</small>` : ''}</span>`).join('')
-    // A light for each realm whose world runs or starts.
-    + (info.realmsOn || []).map(realm => `<span class="mini-service"><span class="light ${realm.state === 'running' && !App.state.stoppingAll ? 'on' : 'busy'}"></span>${esc(realmShort(realm.key))}</span>`).join('');
+  const lights = serviceChips(info);
   // Something runs without the world (MySQL alone...): it can be stopped from here.
   //By leewheel 2026-11-05 老大要求：单机整合包不需要"创建/添加/切换服务器实例"入口，
   // 下拉只保留服务管理、备份和打开文件夹，删掉"创建新服务器""添加整合包文件夹""我的服务器"三项。
@@ -716,6 +714,15 @@ App.pages.coadata = {
   },
 };
 
+//By leewheel 20261202 三个服务（MySQL / 登录服 / 世界服）的状态灯，首页与机器人面板共用一份实现。
+// 老大 2026-12-02 要求：机器人面板页也要在「返回主页」后面看到这三个服务的运行状态，不用退回首页去看。
+// 抽成函数而不是复制两遍模板 —— 以后加一个服务（或者改内存显示口径）只改这一处。
+function serviceChips(info) {
+  const services = (info && info.services) || [];
+  return services.map(service => `<span class="mini-service"><span class="light ${service.state === 'running' ? 'on' : service.state === 'starting' || service.state === 'stopping' ? 'busy' : 'off'}"></span>${esc(/world/i.test(service.id) && App.state.realms?.available ? realmShort('coa') : service.name)}${service.memory > 0 ? `<small class="mem" title="${esc(t('home.memHint', '这个服务当前占用的内存'))}">${formatBytes(service.memory)}</small>` : ''}</span>`).join('')
+    + (((info && info.realmsOn) || []).map(realm => `<span class="mini-service"><span class="light ${realm.state === 'running' && !App.state.stoppingAll ? 'on' : 'busy'}"></span>${esc(realmShort(realm.key))}</span>`).join(''));
+}
+
 //By leewheel 2026年12月2日 「机器人面板」页：机器人仪表盘直接嵌在启动器窗口里（iframe），不再弹系统浏览器。
 // 老大 2026-12-02 原话：「机器人仪表盘我也希望直接在启动器浏览，不通过浏览器打开！」
 // 面板本身还是 CoA-Bots 附带的那个本机 python 服务（默认 127.0.0.1:8088），只在启动器里换了个显示位置：
@@ -744,7 +751,7 @@ App.pages.dashboard = {
           <h2>${icon('layers')}${esc(t('dash.title', '机器人面板'))}</h2>
           <p>${esc(t('dash.noPanel', '这台整合包没有安装机器人面板。先安装机器人（检查页里有），面板会一起装好。'))}</p>
         </div>
-        <div class="cdc-side"><button class="button ghost" data-tab="home">${esc(t('dash.back', '返回主页'))}</button></div>
+        <div class="cdc-side"><button class="button ghost" data-tab="home">${esc(t('dash.back', '返回主页'))}</button><span class="dash-chips">${serviceChips(App.state.server)}</span></div>
       </section></div>`;
     }
     // ② 装了但没在跑：给一个启动按钮，启动完就地嵌进来，不跳浏览器
@@ -763,6 +770,17 @@ App.pages.dashboard = {
       </section></div>`;
     }
     // ③ 正在跑：直接嵌进来
+    //By leewheel 20261202 老大要求：点了某个国度进面板，若那个国度其实没在跑，必须明说「该服务器未运行」，
+    // 不能让玩家对着一屏 0 自己猜。服务端一个都没起时同理。
+    const picked = String(App.state.dashRealm || '');
+    const pickedRealm = picked ? (App.state.realms?.realms || []).find(realm => realm.key === picked) : null;
+    const nothingRunning = !((App.state.server?.services || []).some(service => service.state === 'running'));
+    const idle = picked ? (pickedRealm ? pickedRealm.state !== 'running' : false) : nothingRunning;
+    const notice = idle
+      ? `<div class="dash-notice">${icon('warning')}<span>${esc(picked
+        ? t('dash.realmNotRunning', '{name} 现在没有运行：面板里会是空的。先在首页把它启动起来。', { name: realmTitle(picked) })
+        : t('dash.serverNotRunning', '服务器现在没有运行：面板里会是空的。先在首页启动服务器。'))}</span></div>`
+      : '';
     return `<div class="page coadata-page">
       <header class="coadata-bar">
         <span class="coadata-title">${icon('layers')}${esc(t('dash.title', '机器人面板'))}</span>
@@ -771,7 +789,9 @@ App.pages.dashboard = {
         <button class="button ghost small" data-action="dash-embed-reload">${icon('refresh')}${esc(t('dash.reload', '刷新'))}</button>
         <button class="button ghost small" data-action="dash-embed-browser">${icon('external')}${esc(t('dash.browser', '用浏览器打开'))}</button>
         <button class="button ghost small" data-tab="home">${esc(t('dash.back', '返回主页'))}</button>
+        <span class="dash-chips">${serviceChips(App.state.server)}</span>
       </header>
+      ${notice}
       <iframe class="coadata-frame" id="dash-frame" src="${esc(d.url)}" title="${esc(t('dash.title', '机器人面板'))}"></iframe>
     </div>`;
   },

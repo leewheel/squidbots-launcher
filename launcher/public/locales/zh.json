@@ -1908,5 +1908,7 @@
   "dash.browser": "用浏览器打开",
   "dash.back": "返回主页",
   "home.launcherCheck": "检查启动器更新",
-  "home.launcherCheckHint": "只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页"
+  "home.launcherCheckHint": "只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页",
+  "dash.realmNotRunning": "{name} 现在没有运行：面板里会是空的。先在首页把它启动起来。",
+  "dash.serverNotRunning": "服务器现在没有运行：面板里会是空的。先在首页启动服务器。"
 }

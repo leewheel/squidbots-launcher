@@ -15,6 +15,33 @@ const portOpen = port => new Promise(resolve => {
   socket.once('error', () => resolve(false));
 });
 
+//By leewheel 20261202 dashboard.json 里的 configDir（读不到就当空串），bug_162 用它判断配置有没有被改动
+function readConfigDir(file) {
+  try {
+    return String(JSON.parse(fs.readFileSync(file, 'utf8')).configDir || '');
+  } catch { return ''; }
+}
+
+//By leewheel 20261202 端口被谁占着：netstat -ano 里找 LISTENING 那一行，拿 PID。
+// 只用于「配置变了要把旧面板换掉」这一处，查不到就返回 0（那就什么都不做，绝不瞎杀）。
+const portOwnerPid = port => new Promise(resolve => {
+  const { execFile } = require('node:child_process');
+  execFile('netstat.exe', ['-ano', '-p', 'TCP'], { windowsHide: true, maxBuffer: 8 << 20 }, (error, stdout) => {
+    if (error) return resolve(0);
+    const wanted = `:${port}`;
+    for (const line of String(stdout).split(/\r?\n/)) {
+      const cols = line.trim().split(/\s+/);
+      // 形如：TCP  127.0.0.1:8088  0.0.0.0:0  LISTENING  12345
+      if (cols.length >= 5 && /^TCP$/i.test(cols[0]) && cols[3].toUpperCase() === 'LISTENING'
+        && cols[1].endsWith(wanted) && (cols[1].match(/:/g) || []).length === 1) {
+        const pid = Number(cols[4]);
+        if (pid > 0) return resolve(pid);
+      }
+    }
+    resolve(0);
+  });
+});
+
 class Dashboard {
   constructor({ botsFolder = 'CoA-Bots' } = {}) {
     this.botsFolder = botsFolder;
@@ -60,62 +87,24 @@ class Dashboard {
     } catch { return null; }
   }
 
-  //By leewheel 20261202 修复 bug_161：仪表盘机器人列表为空
-  // 原来 configDir 一律写成 Server\configs\modules（主服），
-  // 但主服的 playerbots.conf 里 AiPlayerbot.RandomBotAccountPrefix = "rndbot"，
-  // 而玩家在 Darkmoon/Reborn/Dawnrise/Malfurion 这些国度时，机器人账号前缀是 rndwc/rndwr/rndfp/rndlv，
-  // 角色库也各自分开（acore_characters_living 等）。仪表盘按主服前缀去查，自然一条都查不到。
-  // 这里改成：先看哪个国度真的在跑（探测它 realm.json 里的 worldPort），就用那个国度的 configs\modules；
-  // 一个都没在跑时，退回最近启动过的那个国度（realm.json 的 startedOnce），最后才退回主服。
-  async modulesConfigDir(root) {
-    const main = path.join(root, 'Server', 'configs', 'modules');
-    const realmsDir = path.join(root, 'Server', 'Royaumes');
-    let keys = [];
-    try { keys = await fsp.readdir(realmsDir); } catch { return fs.existsSync(main) ? main : ''; }
-    const found = [];
-    for (const key of keys) {
-      const file = path.join(realmsDir, key, 'realm.json');
-      let saved = null;
-      try { saved = JSON.parse(await fsp.readFile(file, 'utf8')); } catch { continue; }
-      const dir = path.join(realmsDir, key, 'configs', 'modules');
-      if (!fs.existsSync(dir)) continue;
-      found.push({ key, dir, port: Number(saved?.worldPort) || 0, startedOnce: saved?.startedOnce === true, created: String(saved?.created || '') });
-    }
-    // ① 正在运行的国度优先：它 realm.json 里的 worldPort 正被监听，就是它
-    for (const item of found) {
-      if (item.port && await portOpen(item.port)) return item.dir;
-    }
-    // ② 都不在跑：看主服 conf 当前挂的角色库，和哪个国度的角色库同名（启动器切国度会重写这里）
-    let charDb = '';
-    try {
-      const conf = await fsp.readFile(path.join(root, 'Server', 'configs', 'worldserver.conf'), 'utf8');
-      charDb = /^CharacterDatabaseInfo\s*=\s*"[^"]*;([^";]+)"/m.exec(conf)?.[1] || '';
-    } catch {}
-    if (charDb) {
-      for (const item of found) {
-        let own = '';
-        try {
-          const conf = await fsp.readFile(path.join(realmsDir, item.key, 'configs', 'worldserver.conf'), 'utf8');
-          own = /^CharacterDatabaseInfo\s*=\s*"[^"]*;([^";]+)"/m.exec(conf)?.[1] || '';
-        } catch {}
-        if (own && own === charDb) return item.dir;
-      }
-    }
-    // ③ 还不行：取最近创建且启动过的国度（玩家最近新开的通常就是他正在玩的）
-    const used = found.filter(item => item.startedOnce).sort((a, b) => a.created.localeCompare(b.created));
-    if (used.length) return used[used.length - 1].dir;
-    return fs.existsSync(main) ? main : '';
-  }
-  //End By leewheel
+  //By leewheel 20261202 这里原来有一个 modulesConfigDir()：按「哪个国度正在跑」去挑 configs\modules，
+  // 结果把全局 configDir 写成了别的国度，主服因此按 rndlv 之类的前缀找机器人，面板永远 0 个（bug_162）。
+  // 仪表盘 2.8 起非主服国度自己会读 Royaumes\<key>\configs\modules，根本不需要这里替它算，已整个删掉。
 
   syncSettings(root) {
     const { settings } = this.paths(root);
     let current = {};
     try { current = JSON.parse(fs.readFileSync(settings, 'utf8')); } catch {}
     const next = { ...current, repack: root };
-    //By leewheel 20261202 修复 bug_161：configDir 按当前实际运行的国度选，不再一律写主服
-    const modules = this.syncedModulesDir || path.join(root, 'Server', 'configs', 'modules');
-    if (modules && fs.existsSync(modules)) next.configDir = modules;
+    //By leewheel 20261202 修复 bug_162：面板机器人全部显示 0
+    // 这里曾经（bug_161）按「当前正在跑的国度」把 configDir 写成 Royaumes\<key>\configs\modules。
+    // 那是错的：仪表盘 2.8 起**只有主服（coa）读这个全局 configDir**，其他国度它自己会去
+    // Royaumes\<key>\configs\modules 取。全局值一旦被写成 living 等国度，主服就会拿别人的
+    // AiPlayerbot.RandomBotAccountPrefix（rndlv）去 acore_characters 里找机器人，一条都找不到
+    // →「0 个机器人在线」。
+    // 所以这里恒定写回主服那份；别的国度不依赖它。
+    const modules = path.join(root, 'Server', 'configs', 'modules');
+    if (fs.existsSync(modules)) next.configDir = modules;
     //End By leewheel
     const mysqlExe = path.join(root, 'Server', 'mysql', 'bin', 'mysql.exe');
     if (fs.existsSync(mysqlExe)) next.mysqlExe = mysqlExe;
@@ -148,12 +137,28 @@ class Dashboard {
     if (!fs.existsSync(script)) throw new Error('The bots dashboard is not installed with this server (install the bots).');
     if (!fs.existsSync(python)) throw new Error('This repack has no Python (Runtime/python).');
     //By leewheel 2026年11月8日 先把实际路径/连接参数同步进 dashboard.json，再拉起 python
-    //By leewheel 20261202 修复 bug_161：先把「当前运行国度」的 modules 目录算出来再同步
-    this.syncedModulesDir = await this.modulesConfigDir(root);
+    //（configDir 固定写主服那份，理由见 syncSettings 里的 bug_162 注释）
+    const { settings } = this.paths(root);
+    const configDirBefore = readConfigDir(settings);
     this.syncSettings(root);
+    const configDirAfter = readConfigDir(settings);
     //End By leewheel
     const port = await this.port(root);
-    if (await portOpen(port)) return this.status(root);
+    if (await portOpen(port)) {
+      //By leewheel 20261202 bug_162 收尾：面板只在启动时读一次 dashboard.json。
+      // 如果这次同步改动了 configDir，而 8088 上已经有一个面板在跑（可能是上一次留下的、
+      // 甚至别的安装目录起的），它用的还是旧前缀，界面会一直显示 0 个机器人。
+      // 这种情况必须把它换掉重开，否则改了配置等于没改。
+      if (configDirBefore && configDirAfter && configDirBefore !== configDirAfter) {
+        const pid = await portOwnerPid(port);
+        if (pid) {
+          spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          const until = Date.now() + 10000;
+          while (Date.now() < until && await portOpen(port)) await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+      if (await portOpen(port)) return this.status(root);
+    }
     if (this.child) this.stop();
     await fsp.mkdir(path.join(root, 'logs'), { recursive: true });
     const log = fs.createWriteStream(path.join(root, 'logs', 'launcher-dashboard.log'), { flags: 'a' });
