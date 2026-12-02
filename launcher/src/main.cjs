@@ -1404,6 +1404,21 @@ function registerIpc() {
     // In the player's own browser (bookmarks, tabs); the launcher's window only if Windows cannot open one.
     try { await shell.openExternal(page.toString()); } catch { openDashboardWindow(page.toString()); }
   });
+  //By leewheel 2026年12月2日 机器人仪表盘直接嵌在启动器窗口里看（老大 2026-12-02：不通过浏览器打开）。
+  // 面板是 CoA-Bots 附带的本机 python 服务（默认 127.0.0.1:8088），iframe 嵌进来即可；
+  // 会挡住嵌入的响应头（X-Frame-Options / CSP frame-ancestors）在 net-guard.cjs 里已对回环地址摘掉。
+  // 没装面板、或者没启动时如实回报，前端据此给「启动面板」按钮，而不是给玩家一块白屏。
+  handle('dashboard:embed', async realm => {
+    const status = await dashboard.status(dashboardRoot());
+    if (!status.available) return { available: false, running: false, url: '', reason: 'missing' };
+    if (!status.running) return { available: true, running: false, url: '', reason: 'stopped', port: status.port || 0 };
+    const page = new URL(status.url);
+    // 与 dashboard:open 保持一致：带上「你的游戏」目录，面板的地图提取页面能直接填好
+    if (addonPath() && fs_exists(addonPath())) page.searchParams.set('client', addonPath());
+    // 某个国度的卡片点进来时按那个国度看（面板 2.8 起支持，旧版忽略这个参数）
+    if (/^[a-z]{3,12}$/.test(String(realm || ''))) page.searchParams.set('realm', realm);
+    return { available: true, running: true, url: page.toString(), port: status.port || 0, version: status.version || '' };
+  });
   // ---- COA 数据信息（群友做的 COA 中文资料站，随启动器一起发，离线可看）
   //By leewheel 2026年12月2日 站点文件由 scripts/sync-coa-data.cjs 同步到 launcher/coa-data，
   // electron-builder 用 extraResources 原样打进安装包的 resources\coa-data（不进 asar，静态文件才能被直接读取）。
@@ -4191,7 +4206,13 @@ function registerIpc() {
 }
 
 function registerProtocol() {
-  const csp = ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"].join('; ');
+  //By leewheel 2026年12月2日 加 frame-src：机器人面板是本机的 http 服务（127.0.0.1:8088），
+  // 要能作为 iframe 嵌进「机器人面板」页。原来只有 default-src 'self'，frame-src 会回落到它，
+  // 于是 http://localhost 的框被 CSP 直接拦成空白（资料站能过，是因为它自己也走 conquest:// 同源）。
+  // 只放行回环地址：别的站点一律不许嵌进来 —— 面板显示的是本机数据，不给外部页面开这个口子。
+  const csp = ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'",
+    "frame-src 'self' http://127.0.0.1:* http://localhost:*",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'"].join('; ');
   protocol.handle(SCHEME, async request => {
     const url = new URL(request.url);
     if (url.hostname !== 'launcher' || request.method !== 'GET') return new Response('Not found', { status: 404 });

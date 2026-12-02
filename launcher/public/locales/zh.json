@@ -1893,5 +1893,18 @@
   "coa.reload": "刷新",
   "coa.back": "返回主页",
   "tab.coadata": "数据信息",
-  "coa.missing": "还没下载到本机：在启动器里点一次检查更新就会出现"
+  "coa.missing": "还没下载到本机：在启动器里点一次检查更新就会出现",
+  "tab.dashboard": "机器人面板",
+  "dash.title": "机器人面板",
+  "dash.checking": "正在检查面板状态…",
+  "dash.noPanel": "这台整合包没有安装机器人面板。先安装机器人（检查页里有），面板会一起装好。",
+  "dash.notRunning": "面板现在没有运行。启动后直接在这里显示，不会打开浏览器。",
+  "dash.notRunningHint": "面板会占一点内存和 CPU：只是看数据的话，看完可以关掉。",
+  "dash.start": "启动面板",
+  "dash.startSlow": "面板还在启动，稍等一下再点「刷新」",
+  "dash.portHint": "启动后就在本页显示，不再打开浏览器",
+  "dash.barHint": "本机面板，直接在启动器里查看（不开浏览器）",
+  "dash.reload": "刷新",
+  "dash.browser": "用浏览器打开",
+  "dash.back": "返回主页"
 }

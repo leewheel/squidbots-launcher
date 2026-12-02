@@ -338,9 +338,13 @@ Object.assign(App.actions, {
   'realm-settings': button => { App.state.confRealm = button.dataset.key; App.state.pending = {}; App.state.conf = null; App.state.srvTab = 'settings'; App.go('server'); loadConf(); },
   'realm-console': button => { App.state.consoleRealm = button.dataset.key; App.go('console'); },
   // The bots dashboard on this realm: started first when it is not running yet.
+  //By leewheel 2026年12月2日 改成就地嵌进启动器的「机器人面板」页（原来是弹系统浏览器）。
+  // 国度要带过去：存进 dashRealm，面板页取地址时作为 ?realm= 传给面板（2.8 起支持，旧版忽略）。
   'realm-dashboard': button => guard(async () => {
     if (!App.state.dashboard?.running) App.state.dashboard = await App.api.startDashboard();
-    await App.api.openDashboard(button.dataset.key);
+    App.state.dashRealm = button.dataset.key;
+    App.state.dashboardEmbed = null;
+    App.go('dashboard');
   }, button),
   'conf-realm': button => {
     if (Object.keys(App.state.pending).length) { toast(t('realms.saveFirst', 'Save or discard your changes first.'), 'error'); return; }

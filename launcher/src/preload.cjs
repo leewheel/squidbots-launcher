@@ -113,6 +113,9 @@ contextBridge.exposeInMainWorld('launcher', Object.freeze({
   startDashboard: () => call('dashboard:start'),
   stopDashboard: () => call('dashboard:stop'),
   openDashboard: realm => call('dashboard:open', realm),
+  //By leewheel 2026年12月2日 首页「机器人面板」页签：要一个能在启动器里直接嵌的地址
+  dashboardEmbed: realm => call('dashboard:embed', realm),
+  //End By leewheel
   //By leewheel 2026年12月2日 首页「COA 数据信息」卡片：问一次资料站是否随启动器装好了
   coaData: () => call('coa:data'),
   //End By leewheel

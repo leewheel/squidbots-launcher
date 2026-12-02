@@ -711,6 +711,72 @@ App.pages.coadata = {
   },
 };
 
+//By leewheel 2026年12月2日 「机器人面板」页：机器人仪表盘直接嵌在启动器窗口里（iframe），不再弹系统浏览器。
+// 老大 2026-12-02 原话：「机器人仪表盘我也希望直接在启动器浏览，不通过浏览器打开！」
+// 面板本身还是 CoA-Bots 附带的那个本机 python 服务（默认 127.0.0.1:8088），只在启动器里换了个显示位置：
+// 以前点「打开面板」是 shell.openExternal 交给系统浏览器，现在由 main.cjs 的 dashboard:embed 给出地址，
+// 直接塞进本页的 iframe。会挡住嵌入的响应头（X-Frame-Options / CSP frame-ancestors）在 net-guard 里
+// 只对回环地址摘掉，外网站点一律不动。
+// 三种状态都要说人话，绝不给玩家一块白屏：没装面板 / 装了但没启动 / 正在跑。
+App.pages.dashboard = {
+  render() {
+    const d = App.state.dashboardEmbed;
+    // 状态还没问回来：先说一句，避免一闪而过的空白页
+    if (!d) {
+      return `<div class="page coadata-page"><section class="coa-data-card">
+        <div class="cdc-body">
+          <p class="cdc-eyebrow">SQUIDBOTS</p>
+          <h2>${icon('layers')}${esc(t('dash.title', '机器人面板'))}</h2>
+          <p>${esc(t('dash.checking', '正在检查面板状态…'))}</p>
+        </div>
+      </section></div>`;
+    }
+    // ① 这台整合包没装面板（机器人没装，或者老版本升上来）
+    if (!d.available) {
+      return `<div class="page coadata-page"><section class="coa-data-card offline">
+        <div class="cdc-body">
+          <p class="cdc-eyebrow">SQUIDBOTS</p>
+          <h2>${icon('layers')}${esc(t('dash.title', '机器人面板'))}</h2>
+          <p>${esc(t('dash.noPanel', '这台整合包没有安装机器人面板。先安装机器人（检查页里有），面板会一起装好。'))}</p>
+        </div>
+        <div class="cdc-side"><button class="button ghost" data-tab="home">${esc(t('dash.back', '返回主页'))}</button></div>
+      </section></div>`;
+    }
+    // ② 装了但没在跑：给一个启动按钮，启动完就地嵌进来，不跳浏览器
+    if (!d.running) {
+      return `<div class="page coadata-page"><section class="coa-data-card">
+        <div class="cdc-body">
+          <p class="cdc-eyebrow">SQUIDBOTS</p>
+          <h2>${icon('layers')}${esc(t('dash.title', '机器人面板'))}</h2>
+          <p>${esc(t('dash.notRunning', '面板现在没有运行。启动后直接在这里显示，不会打开浏览器。'))}</p>
+          <p class="cdc-credit">${esc(t('dash.notRunningHint', '面板会占一点内存和 CPU：只是看数据的话，看完可以关掉。'))}</p>
+        </div>
+        <div class="cdc-side">
+          <button class="button primary" data-action="dash-embed-start">${icon('play')}${esc(t('dash.start', '启动面板'))}</button>
+          <small>${esc(t('dash.portHint', '启动后在本页显示，地址 127.0.0.1 上的本机服务'))}</small>
+        </div>
+      </section></div>`;
+    }
+    // ③ 正在跑：直接嵌进来
+    return `<div class="page coadata-page">
+      <header class="coadata-bar">
+        <span class="coadata-title">${icon('layers')}${esc(t('dash.title', '机器人面板'))}</span>
+        <small>${esc(t('dash.barHint', '本机面板，直接在启动器里查看（不开浏览器）'))}</small>
+        <span class="spacer"></span>
+        <button class="button ghost small" data-action="dash-embed-reload">${icon('refresh')}${esc(t('dash.reload', '刷新'))}</button>
+        <button class="button ghost small" data-action="dash-embed-browser">${icon('external')}${esc(t('dash.browser', '用浏览器打开'))}</button>
+        <button class="button ghost small" data-tab="home">${esc(t('dash.back', '返回主页'))}</button>
+      </header>
+      <iframe class="coadata-frame" id="dash-frame" src="${esc(d.url)}" title="${esc(t('dash.title', '机器人面板'))}"></iframe>
+    </div>`;
+  },
+  mount() {
+    // 进来就问一次：面板可能是刚被别处启动/关掉的。
+    // 守卫：App.render() 末尾会回调 mount()，这里若无条件再查+再画就会无限自刷新，只在没状态时查。
+    if (!App.state.dashboardEmbed) refreshDashboardEmbed();
+  },
+};
+
 //By leewheel 2026-11-03 主页下半部分的半透明日志窗口：直接看 worldserver 在干什么（加载数据、生成机器人、报错）。
 // 世界服是最后才开端口的，加载/生成机器人要好几分钟，只靠状态灯分不清"在忙"还是"卡死"。
 function logPanelView() {
@@ -1888,6 +1954,16 @@ async function refreshCoaData() {
   if (App.state.tab === 'home' || App.state.tab === 'coadata') App.render();
 }
 
+//By leewheel 2026年12月2日 「机器人面板」页的状态：面板在不在、跑没跑、嵌入地址是多少。
+// 与 refreshDashboard 分开：那个是首页卡片用的（有 availab/running，但没有 iframe 要的 url 和 realm）。
+async function refreshDashboardEmbed() {
+  try { App.state.dashboardEmbed = await App.api.dashboardEmbed(App.state.dashRealm || ''); }
+  catch { App.state.dashboardEmbed = { available: false, running: false, url: '' }; }
+  // 同步首页卡片的状态，省得同一件事问两次、两处显示不一致
+  App.state.dashboard = { available: App.state.dashboardEmbed.available, running: App.state.dashboardEmbed.running };
+  if (App.state.tab === 'dashboard') App.render();
+}
+
 Object.assign(App.actions, {
   'verify-run': () => runVerify(false),
   'install-server': button => guard(async () => {
@@ -2211,19 +2287,53 @@ Object.assign(App.actions, {
     toast(t('verify.fixed', 'Fixed. The checks were run again.'), 'success');
     App.render();
   }, button),
-  'dashboard-start': button => guard(async () => { toast(t('home.dashboardStarting', 'Starting the dashboard…')); App.state.dashboard = await App.api.startDashboard(); await App.api.openDashboard(); App.render(); }, button),
-  'dashboard-open': button => guard(() => App.api.openDashboard(), button),
+  //By leewheel 2026年12月2日 首页「机器人面板」的入口全部改成「切到面板页签」，不再调 shell.openExternal 弹浏览器。
+  // 老大 2026-12-02：仪表盘要直接在启动器里看。想用浏览器的，面板页右侧还留了「用浏览器打开」一个按钮。
+  'dashboard-start': button => guard(async () => {
+    toast(t('home.dashboardStarting', '正在启动面板…'));
+    App.state.dashboard = await App.api.startDashboard();
+    App.state.dashboardEmbed = null; // 让面板页重新问一次状态，别拿着旧的「未启动」
+    App.go('dashboard');
+  }, button),
+  'dashboard-open': () => App.go('dashboard'),
   //By leewheel 2026年12月2日 「COA 数据信息」页的刷新按钮：重新载入框里的资料站
   'coa-reload': () => { const frame = $('#coa-data-frame'); if (frame) frame.src = frame.src; },
-  // Start, wait until it answers, then open its window.
-  'dashboard-launch': button => guard(async () => {
-    toast(t('home.dashboardStarting', 'Starting the dashboard…'));
-    App.state.dashboard = await App.api.startDashboard();
-    for (let i = 0; i < 20 && !App.state.dashboard?.running; i++) { await new Promise(resolve => setTimeout(resolve, 1000)); App.state.dashboard = await App.api.dashboardStatus(); }
-    if (App.state.dashboard?.running) await App.api.openDashboard();
+  //By leewheel 2026年12月2日 「机器人面板」页三个按钮：启动（就地嵌入，不跳浏览器）、刷新框、用浏览器打开（保留旧路）
+  'dash-embed-start': button => guard(async () => {
+    toast(t('home.dashboardStarting', '正在启动面板…'));
+    // start 返回的是面板自己的 status（没有嵌入要的 url），这里只等它起，地址一律以 dashboardEmbed 为准
+    await App.api.startDashboard();
+    App.state.dashboardEmbed = { available: true, running: false, url: '' };
+    App.render();
+    // 面板会先起 python 再开端口，轮询到它真的应答为止（最多 20 秒，和首页那个按钮同一套节奏）
+    for (let i = 0; i < 20; i++) {
+      const now = await App.api.dashboardEmbed(App.state.dashRealm || '').catch(() => null);
+      if (now?.running) { App.state.dashboardEmbed = now; break; }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      App.state.dashboardEmbed = now || App.state.dashboardEmbed;
+    }
+    if (!App.state.dashboardEmbed?.running) {
+      toast(t('dash.startSlow', '面板还在启动，稍等一下点「刷新」'), 'warn');
+      App.state.dashboardEmbed = await App.api.dashboardEmbed(App.state.dashRealm || '').catch(() => App.state.dashboardEmbed);
+    }
+    App.state.dashboard = { available: App.state.dashboardEmbed?.available, running: App.state.dashboardEmbed?.running };
     App.render();
   }, button),
-  'dashboard-stop': button => guard(async () => { App.state.dashboard = await App.api.stopDashboard(); App.render(); }, button),
+  'dash-embed-reload': button => guard(async () => {
+    // 重取一次状态：面板可能已经退出（那就回到「启动」那张卡），也可能换了端口。
+    // refreshDashboardEmbed 末尾会 App.render()，iframe 随页面重建、直接载到最新地址，不必再手动设 src。
+    await refreshDashboardEmbed();
+  }, button),
+  'dash-embed-browser': button => guard(() => App.api.openDashboard(App.state.dashRealm || ''), button),
+  // 启动、等到它真的应答，然后**在本窗口**切到面板页（2026-12-02 起不再弹浏览器）
+  'dashboard-launch': button => guard(async () => {
+    toast(t('home.dashboardStarting', '正在启动面板…'));
+    App.state.dashboard = await App.api.startDashboard();
+    for (let i = 0; i < 20 && !App.state.dashboard?.running; i++) { await new Promise(resolve => setTimeout(resolve, 1000)); App.state.dashboard = await App.api.dashboardStatus(); }
+    App.state.dashboardEmbed = null;
+    App.go('dashboard');
+  }, button),
+  'dashboard-stop': button => guard(async () => { App.state.dashboard = await App.api.stopDashboard(); App.state.dashboardEmbed = null; App.render(); }, button),
   // Who can join: this PC only, or other PCs. Kept by the launcher and written again after every update.
   'network-open': button => guard(async () => {
     const data = await App.api.networkInfo();

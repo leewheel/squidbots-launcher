@@ -1024,6 +1024,11 @@ async function collectMpqPatchGroups(root) {
     const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
+      //By leewheel 2026年12月2日 跳过「已禁用」目录（zhCN.disabled 这类）：
+      // 这类目录是「暂时关掉但还没删」的标记，里面的档在玩家客户端上并不叫这个名字。
+      // 把它当注入目标会拼出 Data\zhCN.disabled\patch-zhCN-3.MPQ，客户端没有这个文件，
+      // 整次更新就中止在 DBC 阶段（2026-12-02 实弹：全服更新失败）。
+      if (/\.disabled$/i.test(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (/\.mpq$/i.test(entry.name)) {
         const archiveRel = path.relative(root, full).split(path.sep).join('/');
@@ -1647,7 +1652,13 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
     });
   }
   const mpqFrom = await findDir(content, ['mpq']);
-  if (mpqFrom) areas.push({ label: 'mpq', from: mpqFrom, to: path.join(clientRoot, 'Data'), only: /\.mpq$/i });
+  //By leewheel 20261202 整档分发的档落地后会被 DBC 阶段合法改写，核对只判「没变小」。
+  // MPQ 注入是「只追加不回收」：往里塞一条 DBC，hash 表/block 表跟着扩，档只会变大。
+  // 原来的判据是「大小必须相等」，于是只要本次包里有 dbc 变化、而 mpq\ 又带了同一个档，
+  // 核对就必然报假失败并把整次更新判死（2026-12-02 实弹：patch-ZZN.mpq 41,814,635 → 41,860,637）。
+  // 真正验「整档有没有落地」的核对已经挪到 applyUpdate 里、紧跟拷贝的那一刻（那时还没注入，比的是真值），
+  // 这里只兜一道底：变小 = 拷贝被跳过或被回滚，一律算失败。
+  if (mpqFrom) areas.push({ label: 'mpq', from: mpqFrom, to: path.join(clientRoot, 'Data'), only: /\.mpq$/i, growOk: true });
   //By leewheel 20261202 资料站也照实际归位规则核一遍：包内 coa-data\** → <根>\coa-data\**。
   // 玩家侧没有任何东西会改写这棵树，所以照常走大小 + md5 全量核对，不做任何 skip。
   const coaDataFrom = await findDir(content, ['coa-data', 'coa_data', 'coadata']);
@@ -1714,7 +1725,11 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
       checked++;
       if (!src) { problems.push(`${area.label}/${rel}：包里的源文件读不到`); continue; }
       if (!dst) { problems.push(`${area.label}/${rel}：目标位置没有这个文件`); continue; }
-      if (src.size !== dst.size) { problems.push(`${area.label}/${rel}：大小不一致（${sourceLabel} ${src.size} ≠ 目标 ${dst.size}）`); continue; }
+      if (area.growOk ? dst.size < src.size : src.size !== dst.size) {
+        const how = area.growOk ? '比包内小（整档没落地或被回滚）' : '大小不一致';
+        problems.push(`${area.label}/${rel}：${how}（${sourceLabel} ${src.size} ≠ 目标 ${dst.size}）`);
+        continue;
+      }
       // 两个服务端可执行文件是“能不能起来”的关键，字节数一样也要再核一次内容
       if (area.label === 'Server' && /^(worldserver|authserver)\.exe$/i.test(rel)) {
         try {
@@ -1917,7 +1932,21 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
       beforeOverwrite: snapshot.beforeOverwrite,
       only: /\.mpq$/i,
     });
+    //By leewheel 20261202 拷完就地核一遍，**趁 DBC 注入还没发生**。
+    // 为什么必须在这里核：DBC 阶段按铁律把改过的表注入 patch-ZZN.mpq，注入是「只追加不回收」，
+    // 档必然变大；等全部步骤跑完再核，目标大小早已不等于包内那份，核对只能报假失败
+    // （2026-12-02 实弹：卡在 99%，「mpq/patch-ZZN.mpq：大小不一致（包内 41814635 ≠ 目标 41860637）」）。
+    // 在拷贝完成的这一刻比，才是真正在验「整档分发有没有落地」。
     if (count) {
+      const missed = [];
+      for (const entry of await walkFiles(wholeMpqFrom)) {
+        if (!/\.mpq$/i.test(path.basename(entry.file))) continue;
+        const target = path.join(clientRoot, 'Data', entry.rel);
+        const [src, dst] = [await fsp.stat(entry.file).catch(() => null), await fsp.stat(target).catch(() => null)];
+        if (!dst) missed.push(`${entry.rel.split(path.sep).join('/')}：目标位置没有这个档`);
+        else if (!src || src.size !== dst.size) missed.push(`${entry.rel.split(path.sep).join('/')}：大小不一致（包内 ${src ? src.size : '读不到'} ≠ 目标 ${dst.size}）`);
+      }
+      if (missed.length) throw new Error(`整档 MPQ 落地核对没通过（共 ${missed.length} 处）：${missed.slice(0, 5).join('；')}${missed.length > 5 ? ' …' : ''}。更新中止`);
       result.mpq = count;
       onLine(`MPQ 整档：${count} 个档已放入 Client\\Data\\（客户端本体没有的新档只能这样带）`);
     }

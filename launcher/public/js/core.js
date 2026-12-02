@@ -46,7 +46,9 @@ const App = {
     // Server edition: Home, Realms, Modules on the left of the crest; Verification, Management and Console on its right.
     const serverTabs = [['home', 'home', t('tab.home', 'Home')], ...(App.state.realms?.available ? [['realms', 'globe', t('tab.realms', 'Realms')]] : []), ['modules', 'addons', t('tab.modules', 'Modules')],
       //By leewheel 2026年12月2日 「COA 数据信息」标签：资料站直接嵌在启动器里看（首页那张卡片也进这里）
-      ['coadata', 'book', t('tab.coadata', '数据信息')]];
+      ['coadata', 'book', t('tab.coadata', '数据信息')],
+      //By leewheel 2026年12月2日 「机器人面板」标签：机器人仪表盘直接嵌在启动器里看，不再开浏览器
+      ['dashboard', 'layers', t('tab.dashboard', '机器人面板')]];
     //End By leewheel
     const rightTabs = [['verify', 'shield', t('tab.verify', 'Verification')], ['server', 'settings', t('tab.settings', 'Settings')], ['console', 'terminal', t('tab.console', 'Console')]];
     // No server installed yet: Home and Settings only, the other tabs have nothing to show.

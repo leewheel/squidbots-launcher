@@ -66,6 +66,12 @@ const sha256 = hash.digest('hex');
 }
 
 // 发版说明：命令行 --notes "…" 优先，其次读 dist\release-notes.txt，最后用一句占位
+//By leewheel 2026年12月2日 说明只写玩家能感知的「修了什么、加了什么」（老大 2026-12-02 原话：
+// 「我们只要玩家知道启动器修复了什么 bug，增加了什么功能，而不是你这些屁话」）。
+// 原来这里写的是「点哪几下」的操作手册（本地绝对路径、jsDelivr 通道、建 Release 的步骤），
+// 那份东西被当成 Release 正文发给玩家看过一次，当场被批。现在拆成两个文件：
+//   发版说明_<版本>.md  → 玩家向，就是 Release 正文，末尾自动补 sha256 校验行
+//   发版操作_<版本>.md  → 只给发版人看的操作步骤，不发出去
 const notesArgIndex = process.argv.indexOf('--notes');
 const notesFile = path.join(launcherDir, 'dist', 'release-notes.txt');
 const notes = notesArgIndex > 0
@@ -87,8 +93,8 @@ for (const target of [path.join(launcherDir, 'dist', 'launcher-release.json'), p
   fs.writeFileSync(target, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 }
 
-// 发版指引：把「点哪几下」写清楚，省得每次想。
-const guide = `# COA 启动器 ${version} 发版清单
+// 发版操作：把「点哪几下」写清楚，省得每次想。**只给发版人看，不进 Release**。
+const guide = `# COA 启动器 ${version} 发版操作
 
 ## 1. 文件
 - 安装包：${exePath}
@@ -100,18 +106,23 @@ const guide = `# COA 启动器 ${version} 发版清单
 启动器启动时会先读 https://cdn.jsdelivr.net/gh/leewheel/squidbots-launcher@main/launcher-release.json
 
 ## 3. 建 GitHub Release
-- 页面：https://github.com/leewheel/squidbots-launcher/releases/new
-- **Release title 必须是**：COA-LAUNCHER-${version}
-- Tag：${version}
+- Release title：COA-LAUNCHER-${version}　Tag：${version}
 - 资产：只上传 \`${exeName}\`
-- 说明里带上 sha256，启动器会用它做二次校验：
-  \`${exeName} sha256=${sha256}\`
+- **正文用 dist\\发版说明_${version}.md 的内容**（玩家向；末尾那行 sha256 是启动器二次校验用的，别删）
 
 ## 4. 验证
 老版本启动器打开 → 启动约 1.5 秒后自动检查 → 自动下载 → 横幅显示「X 秒后自动重启安装」→
 **自己重启换成新版**（不停服务端进程）。老版本在换上去之前装不了更新包，这是有意的。
+
+## 5. 收尾
+先确认上传成功、核对 API digest 与本地 sha256 一致，再删旧 Release 与 tag。
 `;
-fs.writeFileSync(path.join(launcherDir, 'dist', `发版说明_${version}.md`), guide, 'utf8');
+fs.writeFileSync(path.join(launcherDir, 'dist', `发版操作_${version}.md`), guide, 'utf8');
+
+// 发版说明 = Release 正文 = 玩家向。末尾必须留 sha256 行：启动器拿它做二次校验
+// （launcher-selfupdate.cjs 的 sha256FromBody 认 `<资产名> sha256=<hex>` 这种写法）。
+fs.writeFileSync(path.join(launcherDir, 'dist', `发版说明_${version}.md`),
+  `${notes}\n\n${exeName} sha256=${sha256}\n`, 'utf8');
 
 console.log(`发版清单已生成：`);
 console.log(`  版本   ${version}`);
