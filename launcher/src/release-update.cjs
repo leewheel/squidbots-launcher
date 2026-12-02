@@ -1962,10 +1962,38 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     onPhaseProgress('mpq-entries', 0, mpqTotal);
     for (const group of groups) {
       const target = path.join(clientRoot, 'Data', ...group.archiveRel.split('/'));
-      if (!fs.existsSync(target)) throw new Error(`补丁档不存在，无法注入：${group.archiveRel}。更新中止`);
+      //By leewheel 2026年12月2日 修复 bug_163（2026-12-02 全服更新失败实弹）：
+      // 注入目标档不在 Data\ 下，不等于「客户端没有这份资源」。最典型的是 Data\zhCN\：
+      // 整合包为了不加载旧中文 DBC，把整个 zhCN 改名成 zhCN.disabled，文字包在玩家那里一直躺在
+      // Data\zhCN.disabled\ 里，要等「开游戏」那一刻才搬回 Data\zhCN\。可更新包里偏偏带了
+      // client\data\mpq\zhCN\patch-zhCN-3.MPQ 的条目补丁 → 这里找不到目标档 → 整次更新中止，
+      // 玩家只能看到「更新失败」。所以找不到时到 .disabled 里再找一次：
+      //   ① 找到了：把整档搬回原位（只搬不删，和 ensureChineseText 同一套规则），就地注入；
+      //   ② 找到了但语言目录本身被关掉（*.disabled）：跳过并记一条，绝不因此中止整包；
+      //   ③ 真找不到：仍然中止 —— 那是更新包自己的错，静默跳过会变成「包里有、玩家没有」。
+      let workTarget = target;
+      if (!fs.existsSync(workTarget)) {
+        const parent = path.dirname(target);
+        const disabledParent = `${parent}.disabled`;
+        const disabledFile = path.join(disabledParent, path.basename(target));
+        if (fs.existsSync(disabledFile)) {
+          try {
+            await fsp.mkdir(parent, { recursive: true });
+            await fsp.rename(disabledFile, target);
+            result.warnings.push(`${group.archiveRel} 原本在 ${path.basename(disabledParent)}\\ 里已停用，已搬回 Data\\${path.basename(parent)}\\ 再注入`);
+          } catch (error) {
+            throw new Error(`补丁档 ${group.archiveRel} 在已停用目录里，搬回时失败（可能被客户端占用，请先完全退出游戏）：${error.message}。更新中止`);
+          }
+        } else if (fs.existsSync(disabledParent)) {
+          onLine(`跳过 ${group.archiveRel}：语言目录 ${path.basename(disabledParent)} 已停用，客户端不加载它`);
+          result.warnings.push(`${group.archiveRel} 未注入：Data\\${path.basename(disabledParent)} 已停用`);
+          continue;
+        }
+      }
+      if (!fs.existsSync(workTarget)) throw new Error(`补丁档不存在，无法注入：${group.archiveRel}。更新中止`);
       const items = [];
       for (const item of group.files) items.push({ arcName: item.arcName, content: await fsp.readFile(item.file) });
-      const outcome = mpq.injectMany(target, items, { allowCreate: true, compress: true });
+      const outcome = mpq.injectMany(workTarget, items, { allowCreate: true, compress: true });
       for (const one of outcome.results) {
         if (!one.ok) throw new Error(`${group.archiveRel} 注入 ${one.arcName} 失败：${one.message || one.reason}。更新中止`);
         result.mpqEntries = (result.mpqEntries || 0) + 1;
@@ -1975,7 +2003,7 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
       }
       const created = outcome.results.filter(one => one.created).map(one => one.arcName);
       if (created.length) {
-        const listed = mpq.appendToListfile(target, created, { compress: true });
+        const listed = mpq.appendToListfile(workTarget, created, { compress: true });
         if (!listed.ok) throw new Error(`${group.archiveRel} 的 (listfile) 登记失败：${listed.error}。更新中止`);
         onLine(`${group.archiveRel} 新条目 ${created.length} 条已登记进 (listfile)`);
       }

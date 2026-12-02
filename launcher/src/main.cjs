@@ -404,6 +404,10 @@ const ZHCN_TEXT_PACKS = [
 ];
 // 把 zhCN.disabled 里的文字资源搬回 Data\zhCN\。只搬不删，目标已存在就跳过（玩家的可能更新）。
 // 返回搬动个数，失败静默（下一次启动再试）。
+//By leewheel 2026年12月2日 修复 bug_163：这个函数改成导出，并且**每次启动都要调**（checkPaths / 启动自检）。
+//  2026-12-02 全服更新失败实弹：补丁档 patch-zhCN-3.MPQ 的注入目标是 Client\Data\zhCN\patch-zhCN-3.MPQ，
+//  而玩家的 Data\zhCN\ 目录是空的（文字包全在 zhCN.disabled 里，要等到「开游戏」那一刻才搬），
+//  更新器找不到目标档就整次中止。所以文字包的搬迁必须在启动器启动时就做，不能拖到开游戏。
 function ensureChineseText(base) {
   try {
     const data = path.join(base, 'Data');
@@ -1777,6 +1781,15 @@ function registerIpc() {
     const phase = (name, extra = {}) => { update.phase = name; send('update:event', { event: 'phase', phase: name, ...extra }); };
     // A server that was running is started again once the update ended well (the tool stops it for the update).
     const wasRunning = await serverControl()?.status().then(services => services.some(service => /world/i.test(service.id) && service.state === 'running')).catch(() => false);
+    //By leewheel 2026年12月2日 修复 bug_163：装包之前先把中文文字包搬回 Data\zhCN\。
+    // 2026-12-02 全服更新失败实弹：包里带了 client\data\mpq\zhCN\patch-zhCN-3.MPQ 的条目补丁，
+    // 而玩家客户端 Data\zhCN\ 是空的（文字包还躺在 zhCN.disabled 里，要等开游戏才搬），
+    // 更新器找不到目标档 → 「补丁档不存在，无法注入：zhCN/patch-zhCN-3.MPQ。更新中止」。
+    // 语音包（*speech-zhCN.MPQ）不在 ZHCN_TEXT_PACKS 里，仍然一个都不碰。
+    try {
+      const moved = ensureChineseText(launcherRootFolder());
+      if (moved) console.log(`[update] 已把 ${moved} 个中文文字资源搬回 Data\\zhCN\\（语音包仍禁用）`);
+    } catch { /* 搬不动就让更新器自己的兜底逻辑处理 */ }
     try {
       dashboard.stop();
       // The extra realms use the same worldserver and MySQL: stopped before the update, started again after it.
@@ -4756,6 +4769,11 @@ async function main() {
   // 先整理根目录（散文件 → Client\ / Server\），再定配置与设置文件的位置；目录不可写时退回 %APPDATA%。
   const portableAllowed = app.isPackaged && !smokeDir && !process.env.COA_LAUNCHER_PROFILE;
   const launchRoot = launcherRootFolder();
+  //By leewheel 2026年12月2日 修复 bug_163：启动器一起来就把中文文字包搬回 Data\zhCN\。
+  // 以前只在「开游戏」那一刻搬，结果更新包要往 Data\zhCN\patch-zhCN-3.MPQ 注入时目标档还不存在，
+  // 整次更新中止（2026-12-02 全服更新失败实弹）。搬动规则与开游戏时完全一致：只搬文字包、只搬不删、
+  // 语音包（*speech-zhCN.MPQ）一个都不碰。失败静默，不影响启动。
+  try { ensureChineseText(launchRoot); } catch { /* 目录不可写就等开游戏时再搬 */ }
   //By leewheel 2026年11月15日 自更新的准备全在这里：更新器就位 + 核对已落地新版。
   // 真正的替换发生在退出时（swapOnQuit → Update.exe 强杀整棵进程树，等句柄释放后覆盖）。
   if (!smokeDir) {
