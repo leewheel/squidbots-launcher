@@ -27,6 +27,11 @@ function createLauncherUpdates(app, options = {}, notify = () => {}, canRestart 
   // 不能放 %TEMP%：那里会被系统清理，而且玩家换目录后旧包就找不到了。
   const downloadDir = root ? path.join(root, 'Update', 'launcher') : '';
 
+  //By leewheel 2026年12月3日 启动时先收拾一遍下载缓存：只留最近 2 个版本。
+  // 老版本累积起来，一个包近 395 MB，玩家更新几次就白占一两个 GB（老大本轮要求）。
+  // 异步跑、失败不吭声：清缓存绝对不能挡住启动或更新。
+  if (downloadDir) selfUpdate.pruneDownloads(downloadDir).catch(() => { /* 缓存清理失败不影响更新 */ });
+
   let status = app.isPackaged && root
     ? { phase: 'idle', message: '', current: currentVersion, newer: null }
     : { phase: 'disabled', message: app.isPackaged ? '没有找到启动器所在目录，无法自行更新。' : '开发模式下不检查启动器更新（打包发布后才生效）。', current: currentVersion, newer: null };
@@ -94,6 +99,9 @@ function createLauncherUpdates(app, options = {}, notify = () => {}, canRestart 
     });
     set('installing', `正在校验并安装 ${info.version}…`, { version: info.version, percent: 99 });
     const staged = await selfUpdate.stage({ root, file: file.file, version: info.version, sha256: info.sha256, size: file.size });
+    //By leewheel 2026年12月3日 新包落位后立刻清旧包：只留最近 2 个版本（当前这个一定不删）。
+    // 这样玩家不会因为反复更新把硬盘塞满，同时还能保留上一个包用于回滚。
+    await selfUpdate.pruneDownloads(downloadDir, { protect: [file.file] }).catch(() => { /* 清不掉就下次启动再清 */ });
     return { staged, file, info };
   }
 

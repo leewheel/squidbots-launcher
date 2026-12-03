@@ -661,6 +661,51 @@ async function exists(file) {
   try { await fsp.access(file); return true; } catch { return false; }
 }
 
+//By leewheel 2026年12月3日 下载缓存只留最近 2 个版本（老大明确要求）。
+// <启动器目录>\Update\launcher 里每个包都近 395 MB，更新三次就是 1.2 GB，玩家硬盘顶不住；
+// 但也不能全清：留着最近两个，玩家回滚 / 重装 / 断网时还能直接用，不用再下一遍。
+const DOWNLOAD_KEEP = 2;
+// 只认自己写出来的文件名，别的一律不碰（玩家自己放进来的东西不许删）
+const DOWNLOAD_FILE_RE = /^CoA-Launcher-(\d+\.\d+\.\d+)\.exe(\.part)?$/;
+
+/**
+ * 清理下载缓存：按版本号从新到旧保留 keep 个完整包，其余完整包与半截 .part 全部删掉。
+ * protect 里的文件（正在下 / 正在装的）一定不删。
+ * 任何删除失败都只跳过，不抛错 —— 缓存清理失败绝不能挡住更新本身。
+ */
+async function pruneDownloads(dir, { keep = DOWNLOAD_KEEP, protect = [] } = {}) {
+  if (!dir) return { kept: [], removed: [] };
+  const keepLimit = Math.max(1, Number(keep) || DOWNLOAD_KEEP);
+  const guard = new Set(protect.filter(Boolean).map(item => path.basename(String(item))));
+  let names = [];
+  try { names = await fsp.readdir(dir); } catch { return { kept: [], removed: [] }; }
+
+  const rows = [];
+  for (const name of names) {
+    const match = DOWNLOAD_FILE_RE.exec(name);
+    if (!match) continue;
+    const version = cleanVersion(match[1]);
+    if (!version) continue;
+    let stat = null;
+    try { stat = await fsp.stat(path.join(dir, name)); } catch { continue; }
+    if (!stat.isFile()) continue;
+    rows.push({ name, version, part: Boolean(match[2]), size: stat.size });
+  }
+
+  // 完整包按版本排序，前 keep 个留下；半截文件一律不留（除非被 protect 挡住）
+  const complete = rows.filter(row => !row.part).sort((a, b) => compareVersions(b.version, a.version));
+  const kept = new Set(complete.slice(0, keepLimit).map(row => row.name));
+  const removed = [];
+  for (const row of rows) {
+    if (kept.has(row.name) || guard.has(row.name)) continue;
+    try {
+      await fsp.rm(path.join(dir, row.name), { force: true });
+      removed.push({ name: row.name, size: row.size });
+    } catch { /* 被占用（比如杀软正在扫）就跳过，下次启动再清 */ }
+  }
+  return { kept: [...kept], removed };
+}
+
 // ---------------------------------------------------------------- 落位与自替换
 
 const STAGED_META = 'CoA启动器.new.json';
@@ -700,6 +745,8 @@ module.exports = {
   DEFAULT_REPO, RELEASE_TITLE_PREFIX, DEFAULT_MIRRORS, JSDELIVR_HOSTS, STAGED_META,
   repoOf, cleanVersion, isNewer, check, download, sha256File, looksLikeExe,
   stage, readStaged, clearStaged, shortError,
+  //By leewheel 2026年12月3日 下载缓存清理：最多留最近 2 个版本
+  pruneDownloads, DOWNLOAD_KEEP,
   // 解析用的内部函数也导出：单测要逐条钉住“怎么认发布、怎么取版本、怎么找 sha256”
   pickRelease, versionFromRelease, sha256FromBody, assetOf, fromManifest, fromGithubApi,
   probeSource, rankSources,

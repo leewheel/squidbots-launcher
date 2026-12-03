@@ -415,3 +415,46 @@ test('诊断：日志里的“连不上库 / 缺表 / 端口占用”都能对�
     assert.ok(hit.hint, '每条都必须给出“怎么办”');
   }
 });
+
+//By leewheel 2026年12月3日 下载缓存清理：Update\launcher 里只许留最近 2 个版本的包。
+// 每个包近 395 MB，攒三次就 1.2 GB —— 老大要求最多留 2 个，其余连半截 .part 一起清掉。
+test('缓存清理：只留最近 2 个版本，半截 .part 与旧包都清掉，别人的文件不动', async () => {
+  const dir = tmpDir();
+  const versions = ['1.0.202611010900', '1.0.202611152300', '1.0.202612021342', '1.0.202612030840'];
+  for (const version of versions) fakeExe(path.join(dir, `CoA-Launcher-${version}.exe`), 32);
+  // 旧版本的半截残渣 + 玩家自己放的文件
+  fakeExe(path.join(dir, 'CoA-Launcher-1.0.202611010900.exe.part'), 16);
+  fs.writeFileSync(path.join(dir, '我的备份.exe'), 'keep me');
+
+  const result = await su.pruneDownloads(dir);
+
+  assert.deepEqual(result.kept.sort(), ['CoA-Launcher-1.0.202612021342.exe', 'CoA-Launcher-1.0.202612030840.exe']);
+  const left = fs.readdirSync(dir).sort();
+  assert.deepEqual(left, [
+    'CoA-Launcher-1.0.202612021342.exe',
+    'CoA-Launcher-1.0.202612030840.exe',
+    '我的备份.exe',
+  ]);
+  assert.equal(result.removed.length, 3, '两个旧包 + 一个 .part');
+});
+
+test('缓存清理：正在下载的那个包即使不是最新也不许删', async () => {
+  const dir = tmpDir();
+  const current = path.join(dir, 'CoA-Launcher-1.0.202611010900.exe');
+  fakeExe(current, 32);
+  for (const version of ['1.0.202612021342', '1.0.202612030840']) fakeExe(path.join(dir, `CoA-Launcher-${version}.exe`), 32);
+
+  const result = await su.pruneDownloads(dir, { protect: [current] });
+
+  assert.ok(fs.existsSync(current), 'protect 里的文件必须留着');
+  assert.equal(fs.readdirSync(dir).length, 3);
+  assert.equal(result.removed.length, 0);
+});
+
+test('缓存清理：目录不存在 / 空目录都不抛错（老玩家从没更过新）', async () => {
+  const missing = path.join(tmpDir(), '没这个目录');
+  assert.deepEqual(await su.pruneDownloads(missing), { kept: [], removed: [] });
+  const empty = tmpDir();
+  assert.deepEqual(await su.pruneDownloads(empty), { kept: [], removed: [] });
+  assert.deepEqual(await su.pruneDownloads(''), { kept: [], removed: [] });
+});
