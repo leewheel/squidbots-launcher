@@ -116,8 +116,13 @@ async function fromManifest({ repo, branch = 'main', fetchImpl, signal }) {
       // 于是每次真更新都报“这个版本没有下载地址”。地址按 GitHub Releases 的固定规律拼，三种写法依次试：
       //   ① tag 就叫版本号（本仓库的发版习惯） ② tag 是 v+版本号 ③ 按资产名取“最新发布”里的同名文件
       // 第 ③ 条是为了 tag 命名换了也能下；SHA-256 会把关，取错文件不会被当成好 exe 顶上去。
-      url: String(data.url || (asset ? `https://github.com/${repo}/releases/download/${version}/${asset}` : '')),
+      //By leewheel 2026年12月3日 ⚠️ 老大发版的 tag 是 **COA-LAUNCHER-<版本号>**，不是裸版本号。
+      // 老代码只拼了「版本号 / v版本号 / latest」三种写法，实测前两种全是 404（本机实弹：
+      // 9 个镜像里只有 latest 那条能命中，等于把 8 个镜像白扔了，只剩 3 个可用源在跑）。
+      // 现在把真实 tag 写在第一位；latest 仍留最后兜底（只保留一份 Release，它也永远指对）。
+      url: String(data.url || (asset ? `https://github.com/${repo}/releases/download/${RELEASE_TITLE_PREFIX}${version}/${asset}` : '')),
       urls: asset ? [
+        `https://github.com/${repo}/releases/download/${RELEASE_TITLE_PREFIX}${version}/${asset}`,
         `https://github.com/${repo}/releases/download/${version}/${asset}`,
         `https://github.com/${repo}/releases/download/v${version}/${asset}`,
         `https://github.com/${repo}/releases/latest/download/${asset}`,
@@ -482,16 +487,67 @@ async function probeSource(url, { fetchImpl = fetch, signal, bytes = 131072, tim
 /**
  * 并发测速后给出下载顺序：能用的按实测速度从快到慢，挂掉的排在后面（探测超时也可能是偶然，仍给一次机会），
  * 超出探测名额的地址原样排在最后。这样“开代理直连 GitHub 很快”的场景不会再排在几个死镜像后面干等。
+ *By leewheel 2026年12月3日 两条并发纪律：
+ *  ① 同时探的源有上限（默认 8）：几十条连接一起撒会把带宽和系统代理打爆，测出来的速度全是假的；
+ *  ② **先到先收**：第一个源成功后最多再等 `grace` 毫秒就返回，不等最慢那条把 7 秒超时耗满
+ *     （老大实弹：界面停在“正在挑选最快的下载源…”整整七八秒，就是这么来的）。
+ *     没赶上测速的源不算死，原样排在最后，下载阶段还会试。
  */
-async function rankSources(urls, { fetchImpl = fetch, signal, limit = 10 } = {}) {
+async function rankSources(urls, { fetchImpl = fetch, signal, limit = 12, concurrency = 8, grace = 3000, hard = 6000 } = {}) {
   const head = urls.slice(0, limit);
   const tail = urls.slice(limit);
-  const probes = await Promise.all(head.map(url => probeSource(url, { fetchImpl, signal })));
-  const good = probes.filter(row => row.ok).sort((a, b) => b.kbps - a.kbps || a.firstByteMs - b.firstByteMs);
-  const dead = probes.filter(row => !row.ok);
+  const probes = new Array(head.length);
+  let cursor = 0;
+  let closed = false;
+  let graceTimer = null;
+  let resolveDone = null;
+  const local = new AbortController();
+  const relayAbort = () => { try { local.abort(); } catch { /* 已取消 */ } };
+  if (signal) {
+    if (signal.aborted) relayAbort();
+    else signal.addEventListener('abort', relayAbort, { once: true });
+  }
+  const done = new Promise(resolve => { resolveDone = resolve; });
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(graceTimer);
+    clearTimeout(hardTimer);
+    relayAbort();          // 还没探完的别再占着带宽跟下载抢
+    resolveDone();
+  };
+  const hardTimer = setTimeout(close, hard);
+  hardTimer.unref?.();
+  const worker = async () => {
+    for (;;) {
+      if (closed) return;
+      const index = cursor;
+      cursor += 1;
+      if (index >= head.length) return;
+      const row = await probeSource(head[index], { fetchImpl, signal: local.signal });
+      if (closed) return;
+      probes[index] = row;
+      if (row.ok && !graceTimer) {
+        graceTimer = setTimeout(close, grace);
+        graceTimer.unref?.();
+      }
+    }
+  };
+  Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, head.length)) }, worker)).then(close);
+  await done;
+  signal?.removeEventListener?.('abort', relayAbort);
+  const known = probes.filter(Boolean);
+  //By leewheel 2026年12月3日 排序依据改成**首字节延迟**，不再拿 128KB 的 KB/s 当真：
+  // 实测 gh-proxy 探 128KB 只有 300~800 KB/s 的“测速值”，实际 4 段并发下能跑到 11 MB/s。
+  // 探头太小，连接建立时间和预热占大头，按它排会把真正最快的源排到后面去。
+  // 首字节快 = 线路通、镜像响应快，这才是能反映实际下载体验的指标。
+  const good = known.filter(row => row.ok).sort((a, b) => a.firstByteMs - b.firstByteMs || b.kbps - a.kbps);
+  const dead = known.filter(row => !row.ok);
+  const missed = head.filter((url, index) => !probes[index]);
   return {
-    probes,
-    order: [...good.map(row => row.url), ...dead.map(row => row.url), ...tail],
+    probes: known,
+    good: good.map(row => row.url),
+    order: [...good.map(row => row.url), ...dead.map(row => row.url), ...missed, ...tail],
     fastest: good[0] || null,
   };
 }
@@ -500,7 +556,7 @@ async function rankSources(urls, { fetchImpl = fetch, signal, limit = 10 } = {})
  * 下载并校验新版启动器。目标文件是 <dir>\CoA-Launcher-<版本>.exe，旁边留 .part 支持续传。
  * 返回 { file, size, sha256, resumedFrom }
  */
-async function download(info, { dir, onProgress = () => {}, signal, mirrors = DEFAULT_MIRRORS, fetchImpl = fetch } = {}) {
+async function download(info, { dir, onProgress = () => {}, onSource = () => {}, signal, mirrors = DEFAULT_MIRRORS, fetchImpl = fetch } = {}) {
   if (!info?.version) throw new Error('没有可下载的版本信息');
   await fsp.mkdir(dir, { recursive: true });
   const name = `CoA-Launcher-${info.version}.exe`;
@@ -524,43 +580,80 @@ async function download(info, { dir, onProgress = () => {}, signal, mirrors = DE
     for (const candidate of mirrorCandidates(seed, mirrors)) if (!urls.includes(candidate)) urls.push(candidate);
   }
   if (!urls.length) throw new Error('这个版本没有下载地址');
+  const expectedSize = Number(info.size) || 0;
+
+  //By leewheel 2026年12月3日 只把「主力候选」拿去测速：最可信那种写法（COA-LAUNCHER-<版本>）的前 4 个镜像 + 直连，
+  // 再补上其余 tag 写法的「第一个镜像 + 直连」（latest 那条最常见能通，必须留）。
+  // 老代码把 3 种写法 × 11 个镜像全展开 = 33 个源，测速只覆盖前 10 个，剩下 23 个在下载阶段
+  // 逐个等 12 秒无响应超时 → 界面一动不动好几分钟（老大 2026-12-03 实弹截图就是这个）。
+  const primary = [];
+  const add = url => { if (url && !primary.includes(url)) primary.push(url); };
+  const firstSeed = mirrorCandidates(seeds[0], mirrors);
+  for (const candidate of firstSeed.slice(0, 4)) add(candidate);
+  add(firstSeed[firstSeed.length - 1]);
+  for (const seed of seeds.slice(1)) {
+    const candidates = mirrorCandidates(seed, mirrors);
+    add(candidates[0]);
+    add(candidates[candidates.length - 1]);
+  }
   //By leewheel 2026年11月12日 先花两三秒**并发测速**，再按实测速度下。
-  // 老做法是“按镜像列表顺序一个接一个试”，于是：开着代理、直连 GitHub 明明几百 KB/s 的人，
-  // 也要先等前面几个反代各自超时（每个 30 秒）才轮到他，界面就一直停在 0%（老大本轮实弹）。
-  // 现在所有候选同时探 128KB：能用的按速度排前面，挂掉的直接不试 —— 谁快用谁，跟顺序无关。
-  const order = await rankSources(urls, { fetchImpl, signal });
+  // 所有主力候选同时探 128KB：能用的按速度排前面，挂掉的直接不试 —— 谁快用谁，跟顺序无关。
+  const ranked = await rankSources(primary, { fetchImpl, signal });
   const failures = [];
   let lastSize = 0;
-  for (const url of order.order) {
+
+  // 下载成功后的统一判决：体积 → PE 头 → sha256，全过才改名落位
+  const finish = async source => {
+    const size = (await fsp.stat(part)).size;
+    lastSize = size;
+    // 体积先判（便宜），再算 sha256（贵）
+    if (info.size && size !== info.size) throw new Error(`体积不对：${size}/${info.size} 字节`);
+    if (!(await looksLikeExe(part))) throw new Error('下载到的不是 exe（镜像返回了错误页）');
+    if (info.sha256) {
+      const actual = await sha256File(part);
+      if (actual !== info.sha256) throw new Error(`sha256 不匹配（${actual.slice(0, 12)}…）`);
+    }
+    await fsp.rename(part, target);
+    return { file: target, size, sha256: info.sha256 || '', source };
+  };
+
+  //By leewheel 2026年12月3日 只用**一个**可用源，在它上面开 4 段并发（downloadOnce 内部做）。
+  // 试过多源分片（4 个镜像各 1 段）：木桶效应严重，最慢那个镜像（实测 30 KB/s）直接把整体拖到
+  // 285 KB/s，比单源 4 段的 11 MB/s 慢 20 多倍。所以「并发」指的是同一源上的 4 段并发，不是多源。
+  const queue = [];
+  const queued = new Set();
+  const push = (url, timeout) => { if (url && !queued.has(url)) { queued.add(url); queue.push({ url, timeout }); } };
+  for (const url of ranked.good) push(url, 12000);
+  for (const row of ranked.probes) if (!row.ok) push(row.url, 4000);
+  for (const url of urls) push(url, 6000);
+  for (let index = 0; index < queue.length; index += 1) {
+    const item = queue[index];
     if (signal?.aborted) throw new Error('已取消');
+    const host = hostOf(item.url);
+    onSource({ phase: 'try', index: index + 1, total: queue.length, host, url: item.url });
     try {
       //By leewheel 2026年11月30日 info.size 透传：全新下载时据此判断够不够大、要不要开分段并发
-      const result = await downloadOnce(url, part, { fetchImpl, signal, onProgress, expectedSize: Number(info.size) || 0 });
+      const result = await downloadOnce(item.url, part, { fetchImpl, signal, onProgress, expectedSize, timeout: item.timeout });
       lastSize = result.size;
-      // 体积先判（便宜），再算 sha256（贵）
-      if (info.size && result.size !== info.size) throw new Error(`体积不对：${result.size}/${info.size} 字节`);
-      if (!(await looksLikeExe(part))) throw new Error('下载到的不是 exe（镜像返回了错误页）');
-      if (info.sha256) {
-        const actual = await sha256File(part);
-        if (actual !== info.sha256) throw new Error(`sha256 不匹配（${actual.slice(0, 12)}…）`);
-      }
-      await fsp.rename(part, target);
-      return { file: target, size: result.size, sha256: info.sha256 || '', resumed: result.resumed };
+      const done = await finish(item.url);
+      return { ...done, resumed: result.resumed };
     } catch (error) {
       if (signal?.aborted) throw new Error('已取消');
-      failures.push(`${hostOf(url)}：${shortError(error)}`);
+      const reason = shortError(error);
+      failures.push(`${host}：${reason}`);
+      onSource({ phase: 'fail', index: index + 1, total: queue.length, host, url: item.url, reason });
       // 半截文件留着给下一个源续传；但如果是对端内容坏了（非 exe / sha 不符），删掉重来
-      if (/不是 exe|sha256 不匹配/.test(String(error.message))) await fsp.rm(part, { force: true }).catch(() => {});
+      if (/不是 exe|sha256 不匹配|体积不对/.test(String(error.message))) await fsp.rm(part, { force: true }).catch(() => {});
     }
   }
   const detail = failures.length > 4 ? [...failures.slice(0, 4), `等 ${failures.length} 个源`].join('；') : failures.join('；');
   //By leewheel 2026年11月12日 失败时把测速结果一起说清楚：玩家/老大一眼能看出是“全挂了”还是“某几个慢”。
-  const probeLine = order.probes.length
-    ? `；测速 ${order.probes.length} 个源，可用 ${order.probes.filter(row => row.ok).length} 个${order.fastest ? `（最快 ${order.fastest.kbps} KB/s，${hostOf(order.fastest.url)}）` : ''}`
+  const probeLine = ranked.probes.length
+    ? `；探测 ${ranked.probes.length} 个源，可用 ${ranked.good.length} 个${ranked.fastest ? `（响应最快 ${ranked.fastest.firstByteMs}ms，${hostOf(ranked.fastest.url)}）` : ''}`
     : '';
   const error = new Error(`下载失败，所有源都不可用（${detail}）${probeLine}${lastSize ? `；已下载 ${Math.round(lastSize / 1048576)} MB，重试会接着下` : ''}`);
   error.failures = failures;
-  error.probes = order.probes;
+  error.probes = ranked.probes;
   throw error;
 }
 

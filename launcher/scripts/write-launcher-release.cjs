@@ -106,7 +106,9 @@ const guide = `# COA 启动器 ${version} 发版操作
 启动器启动时会先读 https://cdn.jsdelivr.net/gh/leewheel/squidbots-launcher@main/launcher-release.json
 
 ## 3. 建 GitHub Release
-- Release title：COA-LAUNCHER-${version}　Tag：${version}
+- Release title：COA-LAUNCHER-${version}　Tag：**COA-LAUNCHER-${version}**
+  （tag 必须带 COA-LAUNCHER- 前缀，与 title 完全一致。只写版本号会让启动器按
+  /releases/download/${version}/ 下载时全部 404，9 个镜像白扔 8 个，只剩 latest 兜底能通）
 - 资产：只上传 \`${exeName}\`
 - **正文用 dist\\发版说明_${version}.md 的内容**（玩家向；末尾那行 sha256 是启动器二次校验用的，别删）
 

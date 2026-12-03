@@ -213,10 +213,13 @@ test('ready 之后没有“稍后再说”：忽略无效，装更新包照样�
 test('清单通道（主力）必须带下载地址：没有它每次真更新都会报“没有下载地址”', async () => {
   const info = await su.fromManifest({ repo: 'leewheel/squidbots-launcher', fetchImpl: net(fakeExe()) });
   assert.equal(info.version, NEXT);
-  assert.equal(info.urls.length, 3, '三种 tag 写法都要排上，tag 命名换了也还能下');
-  assert.match(info.urls[0], new RegExp(`/releases/download/${NEXT}/CoA-Launcher-${NEXT}\\.exe$`));
-  assert.match(info.urls[1], /\/releases\/download\/v1\.0\./);
-  assert.match(info.urls[2], new RegExp(`/releases/latest/download/CoA-Launcher-${NEXT}\\.exe$`));
+  //By leewheel 2026年12月3日 发版真实 tag 是 COA-LAUNCHER-<版本>，它必须排第一：
+  // 实测只有 latest 那条能命中，其他写法全 404，等于白扔 8 个镜像。四种写法都留作兜底。
+  assert.equal(info.urls.length, 4, '四种 tag 写法都要排上，tag 命名换了也还能下');
+  assert.match(info.urls[0], new RegExp(`/releases/download/COA-LAUNCHER-${NEXT}/CoA-Launcher-${NEXT}\\.exe$`));
+  assert.match(info.urls[1], new RegExp(`/releases/download/${NEXT}/CoA-Launcher-${NEXT}\\.exe$`));
+  assert.match(info.urls[2], /\/releases\/download\/v1\.0\./);
+  assert.match(info.urls[3], new RegExp(`/releases/latest/download/CoA-Launcher-${NEXT}\\.exe$`));
   assert.ok(info.url, '单地址字段也要有，老代码路径读的是它');
 });
 

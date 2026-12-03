@@ -1350,8 +1350,14 @@ function launcherBanner() {
     const restarting = update.phase === 'installing' && pct >= 100;
     const label = restarting ? '正在重启并安装新版启动器' : update.phase === 'installing' ? '正在校验并安装新版启动器' : '正在下载新版启动器';
     //By leewheel 2026年11月12日 还没收到任何字节时（下载前要先并发测速挑源），别只写 0% 让人以为卡死
-    const picking = update.phase === 'downloading' && pct === 0 && !update.done;
-    const tail = restarting ? ' · 启动器会自己关掉再打开，服务端进程不受影响' : picking ? ' · 正在挑选最快的下载源…' : ` · ${pct}%${esc(speed)}${esc(done)}`;
+    //By leewheel 2026年12月3日 再补一层：正在逐个试源时把“第几个源、哪个站”报出来，
+    // 老大实弹看到的就是一直停在“正在挑选最快的下载源…”—— 其实它在挨个等超时，界面却没变。
+    const picking = update.phase === 'downloading' && pct === 0 && !update.done && !update.attempt;
+    const at = update.attempt;
+    const trying = at ? ` · 正在尝试第 ${at.index || 1} 个源（${at.host || ''}）` : '';
+    const tail = restarting ? ' · 启动器会自己关掉再打开，服务端进程不受影响'
+      : pct > 0 ? ` · ${pct}%${esc(speed)}${esc(done)}`
+        : picking ? ' · 正在挑选最快的下载源…' : trying;
     return `<div class="update-banner launcher-banner" role="status">
       <i class="dot"></i>
       <span><strong>${label} ${esc(version)}</strong>${esc(tail)}</span>

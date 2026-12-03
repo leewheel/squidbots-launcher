@@ -65,17 +65,31 @@ function createLauncherUpdates(app, options = {}, notify = () => {}, canRestart 
     //By leewheel 2026年11月12日 下载前先并发测速选源，这一步要两三秒：
     // 不写这一行的话横幅会一直停在“0%”，看起来像卡死（老大本轮实弹截图）。
     if (!silent) set('downloading', `正在为新版启动器 ${info.version} 挑选最快的下载源…`, { version: info.version, percent: 0 });
+    //By leewheel 2026年12月3日 把“现在在试哪个源”如实推给界面。
+    // 以前没数据就不回调，界面永远停在“正在挑选最快的下载源…”—— 老大看到的就是“一直这样没办法更新”。
+    // 现在每次换源 / 换段都报一次，玩家能看出它还在动、在第几个源上。
+    let attempt = null;
     const file = await selfUpdate.download(info, {
       dir: downloadDir,
       mirrors,
       fetchImpl,
       signal: controller.signal,
+      onSource: row => {
+        attempt = row;
+        const percent = Number(status.percent) || 0;
+        const done = Number(status.done) || 0;
+        const total = Number(status.total) || 0;
+        const message = row.phase === 'fail'
+          ? `下载源 ${row.host} 不可用（${row.reason}），正在换下一个…`
+          : `正在从 ${row.host} 下载新版启动器 ${info.version}… ${percent}%`;
+        set('downloading', message, { version: info.version, percent, done, total, attempt, speed: status.speed });
+      },
       onProgress: (done, total) => {
         const percent = total ? Math.min(99, Math.floor((done / total) * 100)) : 0;
         // 每秒最多推 5 次：375MB 的包每 150ms 一次足够顺，再多界面会闪
         if (Date.now() - (fetchAndStage.lastAt || 0) < 200 && percent < 99) return;
         fetchAndStage.lastAt = Date.now();
-        set('downloading', `正在下载新版启动器 ${info.version}… ${percent}%`, { version: info.version, percent, done, total, speed: done && Date.now() > started ? Math.round(done / ((Date.now() - started) / 1000)) : 0 });
+        set('downloading', `正在下载新版启动器 ${info.version}… ${percent}%`, { version: info.version, percent, done, total, attempt, speed: done && Date.now() > started ? Math.round(done / ((Date.now() - started) / 1000)) : 0 });
       },
     });
     set('installing', `正在校验并安装 ${info.version}…`, { version: info.version, percent: 99 });
