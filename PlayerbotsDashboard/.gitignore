@@ -1,0 +1,33 @@
+# Your own settings: paths, ports, and where the public copy goes.
+dashboard.json
+
+# The Discord webhook, which is a secret.
+alerte-discord.txt
+
+# Written while it runs.
+baseline.json
+history.json
+xp-history.json
+*.log
+*.tmp
+levels.json
+kills.json
+# What the dashboard keeps per realm (performance, auction house history, GM journal), since 2.8.
+data/
+# Shipped with CoA Bots beside the dashboard, not part of this repository.
+coa-level-builds.json
+
+# Backups the Settings page takes before it writes a .conf.
+config-backups/
+
+# Maps extracted from your own client by tools/gen_art.py: Blizzard's, kept local, never committed
+# or published. ui/ is interface art from an earlier version, no longer used.
+maps/
+ui/
+# Item icons, taken from the client one by one as the armory shows them (webapp/icons.py).
+icons/
+
+__pycache__/
+pvp.json
+# Presets of our own machines for tools/pvp_build.py --db: local paths, never shipped.
+tools/pvp_machines.json

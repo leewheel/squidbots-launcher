@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquidBots – Conquest of Azeroth</title>
+<link rel="stylesheet" href="static/dashboard.css">
+</head>
+<body>
+<div class="app">
+
+<nav class="side" aria-label="Pages">
+  <a class="brand" href="#world">
+    <svg class="logo" viewBox="0 -8 360 148" role="img" aria-label="SquidBots"> <defs> <linearGradient id="lg-gold" x1="0" y1="0" x2="0" y2="1"> <stop offset="0" stop-color="#fff0c2" /><stop offset=".35" stop-color="#f2c264" /><stop offset=".7" stop-color="#b87a26" /><stop offset="1" stop-color="#7a4a12" /> </linearGradient> <linearGradient id="lg-arm" x1="0" y1="0" x2="1" y2="1"> <stop offset="0" stop-color="#ffe09a" /><stop offset=".6" stop-color="#d69a3e" /><stop offset="1" stop-color="#9a5a18" /> </linearGradient> <linearGradient id="lg-plate" x1="0" y1="0" x2="0" y2="1"> <stop offset="0" stop-color="#5a2410" /><stop offset=".55" stop-color="#2c1006" /><stop offset="1" stop-color="#160702" /> </linearGradient> <radialGradient id="lg-head" cx=".38" cy=".28" r=".85"> <stop offset="0" stop-color="#fff0c4" /><stop offset=".4" stop-color="#e9ae4e" /><stop offset=".8" stop-color="#a86522" /><stop offset="1" stop-color="#6e3d10" /> </radialGradient> <radialGradient id="lg-iris" cx=".5" cy=".5" r=".5"> <stop offset="0" stop-color="#fff3a8" /><stop offset=".6" stop-color="#ffb02e" /><stop offset="1" stop-color="#c2410c" /> </radialGradient> </defs> <path class="lg-rays" d="M150.3 41.8 L118.0 30.1 L151.9 35.4 Z M151.9 35.4 L137.2 24.2 L154.9 29.5 Z M154.9 29.5 L130.7 5.2 L159.1 24.5 Z M159.1 24.5 L150.6 8.1 L164.3 20.4 Z M164.3 20.4 L152.8 -11.9 L170.3 17.6 Z M170.3 17.6 L169.5 -0.8 L176.7 16.2 Z M176.7 16.2 L180.0 -18.0 L183.3 16.2 Z M183.3 16.2 L190.5 -0.8 L189.7 17.6 Z M189.7 17.6 L207.2 -11.9 L195.7 20.4 Z M195.7 20.4 L209.4 8.1 L200.9 24.5 Z M200.9 24.5 L229.3 5.2 L205.1 29.5 Z M205.1 29.5 L222.8 24.2 L208.1 35.4 Z M208.1 35.4 L242.0 30.1 L209.7 41.8 Z" /> <g class="lg-back"><path class="lg-rim" d="M160 64 C136 76 110 70 90 58 C70 46 50 52 48 66 C46 79 59 87 69 81 C77 76 74 66 66 68" /><path class="lg-arm" d="M160 64 C136 76 110 70 90 58 C70 46 50 52 48 66 C46 79 59 87 69 81 C77 76 74 66 66 68" /><path class="lg-rim" d="M164 72 C144 90 116 97 94 93 C78 90 68 99 72 109 C76 117 89 115 89 106" /><path class="lg-arm" d="M164 72 C144 90 116 97 94 93 C78 90 68 99 72 109 C76 117 89 115 89 106" /><circle class="lg-sucker" cx="117" cy="70" r="2.3" /><circle class="lg-sucker" cx="99" cy="62" r="2.1" /><circle class="lg-sucker" cx="80" cy="54" r="1.9" /><circle class="lg-sucker" cx="62" cy="58" r="1.6" /><circle class="lg-sucker" cx="120" cy="94" r="2.1" /><circle class="lg-sucker" cx="104" cy="94" r="1.9" /><circle class="lg-sucker" cx="86" cy="96" r="1.6" /><g transform="translate(360 0) scale(-1 1)"><path class="lg-rim" d="M160 64 C136 76 110 70 90 58 C70 46 50 52 48 66 C46 79 59 87 69 81 C77 76 74 66 66 68" /><path class="lg-arm" d="M160 64 C136 76 110 70 90 58 C70 46 50 52 48 66 C46 79 59 87 69 81 C77 76 74 66 66 68" /><path class="lg-rim" d="M164 72 C144 90 116 97 94 93 C78 90 68 99 72 109 C76 117 89 115 89 106" /><path class="lg-arm" d="M164 72 C144 90 116 97 94 93 C78 90 68 99 72 109 C76 117 89 115 89 106" /><circle class="lg-sucker" cx="117" cy="70" r="2.3" /><circle class="lg-sucker" cx="99" cy="62" r="2.1" /><circle class="lg-sucker" cx="80" cy="54" r="1.9" /><circle class="lg-sucker" cx="62" cy="58" r="1.6" /><circle class="lg-sucker" cx="120" cy="94" r="2.1" /><circle class="lg-sucker" cx="104" cy="94" r="1.9" /><circle class="lg-sucker" cx="86" cy="96" r="1.6" /></g></g> <path class="lg-plate" d="M40 78 L320 78 L346 96 L320 114 L40 114 L14 96 Z" /> <path class="lg-plate-line" d="M46 83 L316 83 L336 96 L316 109 L46 109 L26 96 Z" /> <path class="lg-gem" d="M14 96 L22 89 L30 96 L22 103 Z" /><path class="lg-gem" d="M346 96 L338 89 L330 96 L338 103 Z" /> <path class="lg-head" d="M180 0 C149 1 133 27 136 53 C138 68 151 78 166 80 L194 80 C209 78 222 68 224 53 C227 27 211 1 180 0 Z" /> <path class="lg-shine" d="M158 16 C166 9 179 7 188 10" /> <g class="lg-spots"><ellipse cx="170" cy="24" rx="3.2" ry="2.4" /><ellipse cx="193" cy="20" rx="2.6" ry="2" /><ellipse cx="203" cy="33" rx="2.2" ry="1.8" /><ellipse cx="157" cy="36" rx="2.4" ry="1.9" /><ellipse cx="184" cy="31" rx="1.8" ry="1.4" /></g> <path class="lg-brow" d="M153 43 Q164 37 174 45" /><path class="lg-brow" d="M207 43 Q196 37 186 45" /> <g class="lg-eye"><ellipse class="lg-socket" cx="165" cy="54" rx="9" ry="8.5" /><ellipse class="lg-iris" cx="165" cy="54" rx="6.5" ry="6.5" /><ellipse class="lg-pupil" cx="165" cy="54" rx="5.2" ry="1.7" /><circle class="lg-glint" cx="162.5" cy="51.5" r="1.4" /></g> <g class="lg-eye"><ellipse class="lg-socket" cx="195" cy="54" rx="9" ry="8.5" /><ellipse class="lg-iris" cx="195" cy="54" rx="6.5" ry="6.5" /><ellipse class="lg-pupil" cx="195" cy="54" rx="5.2" ry="1.7" /><circle class="lg-glint" cx="192.5" cy="51.5" r="1.4" /></g> <text class="lg-name" x="180" y="106" text-anchor="middle">SQUIDBOTS</text> <g class="lg-front"><path class="lg-rim" d="M170 110 C166 124 156 133 145 133 C135 133 131 123 139 119 C144 117 148 122 144 125" /><path class="lg-arm" d="M170 110 C166 124 156 133 145 133 C135 133 131 123 139 119 C144 117 148 122 144 125" /><g transform="translate(360 0) scale(-1 1)"><path class="lg-rim" d="M170 110 C166 124 156 133 145 133 C135 133 131 123 139 119 C144 117 148 122 144 125" /><path class="lg-arm" d="M170 110 C166 124 156 133 145 133 C135 133 131 123 139 119 C144 117 148 122 144 125" /></g></g> </svg>
+    <span class="crest" aria-hidden="true">🦑</span>
+    <span class="brand-words">
+      <span class="brand-name">Squid<b>Bots</b></span>
+      <span class="tagline" data-i18n="tagline"></span>
+    </span>
+  </a>
+  <div class="realm-switch" id="realmSwitch" hidden></div>
+  <a class="nav-link" href="#realms" hidden><i class="ico" data-icon="realms" aria-hidden="true"></i><span data-i18n="navRealms"></span></a>
+  <a class="nav-link" href="#world"><i class="ico" data-icon="world" aria-hidden="true"></i><span data-i18n="navWorld"></span></a>
+  <a class="nav-link nav-featured" href="#vivant"><i class="ico" data-icon="vivant" aria-hidden="true"></i><span data-i18n="navVivant"></span></a>
+  <a class="nav-link" href="#bots"><i class="ico" data-icon="bots" aria-hidden="true"></i><span data-i18n="navBots"></span></a>
+  <a class="nav-link" href="#stats"><i class="ico" data-icon="stats" aria-hidden="true"></i><span data-i18n="navStats"></span></a>
+  <a class="nav-link" href="#chat"><i class="ico" data-icon="chat" aria-hidden="true"></i><span data-i18n="navChat"></span></a>
+  <a class="nav-link" href="#pvp"><i class="ico" data-icon="pvp" aria-hidden="true"></i><span data-i18n="navPvp"></span></a>
+  <!-- private:start --><a class="nav-link" href="#server"><i class="ico" data-icon="server" aria-hidden="true"></i><span data-i18n="navServer"></span></a><!-- private:end -->
+  <!-- private:start --><a class="nav-link" href="#market"><i class="ico" data-icon="market" aria-hidden="true"></i><span data-i18n="navMarket"></span></a><!-- private:end -->
+  <!-- private:start --><a class="nav-link" href="#gm"><i class="ico" data-icon="gm" aria-hidden="true"></i><span data-i18n="navGm"></span></a><!-- private:end -->
+  <!-- private:start --><a class="nav-link" href="#minds"><i class="ico" data-icon="minds" aria-hidden="true"></i><span data-i18n="navMinds"></span></a><!-- private:end -->
+  <!-- private:start --><a class="nav-link" href="#armory"><i class="ico" data-icon="armory" aria-hidden="true"></i><span data-i18n="navArmory"></span></a><!-- private:end -->
+  <!-- private:start --><a class="nav-link" href="#settings" hidden><i class="ico" data-icon="settings" aria-hidden="true"></i><span data-i18n="navSettings"></span></a><!-- private:end -->
+</nav>
+
+<div class="content">
+  <header class="topbar">
+    <h1 id="pageTitle"></h1>
+    <span class="realm-chip" id="realmChip" hidden></span>
+    <div class="search">
+      <input id="search" type="search" autocomplete="off" data-i18n-placeholder="searchBot" data-i18n-aria="searchBot">
+      <div class="results" id="results" hidden></div>
+    </div>
+    <span class="pill"><span class="dot live" id="stateDot"></span><span id="stateText"></span></span>
+    <span class="pill quiet" id="updatedPill">-</span>
+    <button class="btn small" id="langButton" type="button">EN</button>
+  </header>
+
+  <div class="banner" id="offlineBanner" hidden></div>
+
+  <main class="page" data-page="realms" hidden>
+    <section class="card realms-intro">
+      <h2><span data-i18n="realmsTitle"></span> <span class="sub" data-i18n="realmsSub"></span></h2>
+    </section>
+    <div id="realmsBoard"></div>
+  </main>
+
+  <main class="page" data-page="world">
+    <div id="build" hidden></div>
+    <div class="figures" id="figures"></div>
+    <div class="world-layout">
+      <section class="card">
+        <h2><span data-i18n="mapTitle"></span> <span class="sub" id="mapSub"></span></h2>
+        <div class="tabs" role="tablist" id="mapTabs"></div>
+        <!-- private:start --><div class="art-prompt" id="artPrompt" hidden></div><!-- private:end -->
+        <div class="map-layout">
+          <div id="mapHolder"></div>
+          <div id="mapZones"></div>
+        </div>
+        <div id="mapElsewhere"></div>
+      </section>
+      <section class="card focus" id="focusPanel">
+        <h2><span data-i18n="focusTitle"></span> <span class="sub" data-focus-name></span></h2>
+        <div data-focus-card><p class="empty" data-i18n="focusNone"></p></div>
+      </section>
+    </div>
+    <!-- private:start -->
+    <section class="card" id="artCard">
+      <h2><span data-i18n="mapsCardTitle"></span> <span class="sub" id="artSub"></span></h2>
+      <div id="artPanel"></div>
+    </section>
+    <!-- private:end -->
+  </main>
+
+  <main class="page" data-page="bots" hidden>
+    <div class="bots-layout">
+    <section class="card">
+      <h2><span data-i18n="rosterTitle"></span> <span class="sub" id="rosterSub"></span></h2>
+      <div class="toolbar">
+        <input id="rosterFilter" type="search" autocomplete="off" data-i18n-placeholder="rosterFilter" data-i18n-aria="rosterFilter">
+        <div class="tabs" role="tablist" id="rosterSort">
+          <button role="tab" data-key="level" aria-selected="true" data-i18n="sortLevel"></button>
+          <button role="tab" data-key="name" aria-selected="false" data-i18n="sortName"></button>
+          <button role="tab" data-key="zone" aria-selected="false" data-i18n="sortZone"></button>
+          <button role="tab" data-key="ilvl" aria-selected="false" data-i18n="sortIlvl"></button>
+        </div>
+      </div>
+      <div class="scroll" id="roster"></div>
+    </section>
+    <section class="card focus">
+      <h2><span data-i18n="focusTitle"></span> <span class="sub" data-focus-name></span></h2>
+      <div data-focus-card><p class="empty" data-i18n="focusNone"></p></div>
+    </section>
+    </div>
+  </main>
+
+  <main class="page" data-page="stats" hidden>
+    <div class="grid wide">
+      <section class="card">
+        <h2><span data-i18n="paceTitle"></span> <span class="sub" id="paceSub"></span></h2>
+        <div class="chart" id="paceChart"></div>
+      </section>
+      <section class="card">
+        <h2><span data-i18n="factionsTitle"></span> <span class="sub" data-i18n="factionsSub"></span></h2>
+        <div class="splits" id="factions"></div>
+        <h2 class="later"><span data-i18n="rolesTitle"></span> <span class="sub" data-i18n="rolesSub"></span></h2>
+        <div class="splits" id="roles"></div>
+      </section>
+    </div>
+    <div class="grid two">
+      <section class="card">
+        <h2><span data-i18n="zonesTitle"></span> <span class="sub" data-i18n="zonesSub"></span></h2>
+        <div id="zones"></div>
+      </section>
+      <section class="card">
+        <h2><span data-i18n="compareTitle"></span> <span class="sub" data-i18n="compareSub"></span></h2>
+        <div id="compare"></div>
+        <h2 class="later"><span data-i18n="deadTitle"></span> <span class="sub" data-i18n="deadSub"></span></h2>
+        <div class="chart" id="deadChart"></div>
+      </section>
+    </div>
+    <div class="grid two">
+      <section class="card">
+        <h2><span data-i18n="progressTitle"></span> <span class="sub" id="progressSub"></span></h2>
+        <div class="chart" id="levelsChart"></div>
+      </section>
+      <section class="card">
+        <h2><span data-i18n="levelsTitle"></span> <span class="sub" data-i18n="levelsSub"></span></h2>
+        <div class="levels" id="levelBars"></div>
+      </section>
+    </div>
+    <div class="grid two">
+      <section class="card">
+        <h2><span data-i18n="xpTitle"></span> <span class="sub" id="xpSub"></span></h2>
+        <div id="xpRate"></div>
+      </section>
+      <section class="card">
+        <h2><span data-i18n="spellsTitle"></span> <span class="sub" id="actionsSub"></span></h2>
+        <div id="actions"></div>
+      </section>
+    </div>
+    <div class="grid two">
+      <section class="card">
+        <h2><span data-i18n="watchTitle"></span> <span class="sub" data-i18n="watchSub"></span></h2>
+        <div class="watch" id="watch"></div>
+        <div id="stuckNames"></div>
+        <ul class="events" id="incidents"></ul>
+      </section>
+      <section class="card">
+        <h2><span data-i18n="topTitle"></span> <span class="sub" data-i18n="topSub"></span></h2>
+        <div class="tabs" role="tablist" id="topTabs">
+          <button role="tab" data-key="xp" aria-selected="true" data-i18n="tabXp"></button>
+          <button role="tab" data-key="kills" aria-selected="false" data-i18n="tabKills"></button>
+          <button role="tab" data-key="quests" aria-selected="false" data-i18n="tabQuests"></button>
+        </div>
+        <div id="top"></div>
+      </section>
+    </div>
+    <section class="card">
+      <h2><span data-i18n="classesTitle"></span> <span class="sub" data-i18n="classesSub"></span></h2>
+      <div class="scroll" id="classes"></div>
+    </section>
+  </main>
+
+  <main class="page" data-page="chat" hidden>
+    <!-- private:start -->
+    <section class="card" id="logSetupChatCard" hidden>
+      <h2><span data-i18n="logsTitle"></span></h2>
+      <div id="logSetupChat"></div>
+    </section>
+    <section class="card" id="botLangCard">
+      <h2><span data-i18n="botLangTitle"></span></h2>
+      <div id="botLang"></div>
+    </section>
+    <section class="card" id="feedCard">
+      <h2><span data-i18n="feedTitle"></span> <span class="sub" id="feedSub"></span></h2>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" id="feedKinds">
+          <button role="tab" data-kind="" aria-selected="true" data-i18n="feedAll"></button>
+          <button role="tab" data-kind="say,yell" aria-selected="false" data-i18n="feedSay"></button>
+          <button role="tab" data-kind="whisper" aria-selected="false" data-i18n="feedWhisper"></button>
+          <button role="tab" data-kind="channel,party,guild" aria-selected="false" data-i18n="feedChannels"></button>
+        </div>
+        <input id="feedSearch" type="search" autocomplete="off" data-i18n-placeholder="feedSearch" data-i18n-aria="feedSearch">
+      </div>
+      <div class="feed" id="feed"></div>
+    </section>
+    <!-- private:end -->
+    <div class="grid wide">
+      <section class="card">
+        <h2><span data-i18n="chatTitle"></span> <span class="sub" id="chatSub"></span></h2>
+        <div id="chat"></div>
+      </section>
+      <section class="card" id="lootCard">
+        <h2><span data-i18n="lootTitle"></span> <span class="sub" id="lootSub"></span></h2>
+        <div id="loot"></div>
+      </section>
+    </div>
+  </main>
+
+  <main class="page" data-page="pvp" hidden>
+    <!-- private:start -->
+    <section class="card" id="arenaBotsCard">
+      <h2><span data-i18n="arenaBotsTitle"></span></h2>
+      <div id="arenaBots"></div>
+    </section>
+    <section class="card pvp-setup" id="pvpSetupCard" hidden>
+      <h2><span data-i18n="pvpSetupTitle"></span></h2>
+      <ul class="hints" id="pvpSetup"></ul>
+    </section>
+    <section class="card" id="logSetupPvpCard" hidden>
+      <h2><span data-i18n="logsTitle"></span></h2>
+      <div id="logSetupPvp"></div>
+    </section>
+    <!-- private:end -->
+    <div id="pvp"></div>
+  </main>
+
+  <main class="page" data-page="vivant" hidden><div id="vivantPage"></div></main>
+
+  <!-- private:start -->
+
+  <main class="page" data-page="armory" hidden><div id="armory"></div></main>
+
+  <main class="page" data-page="server" hidden><div id="serverPage"></div></main>
+
+  <main class="page" data-page="market" hidden><div id="marketPage"></div></main>
+
+  <main class="page" data-page="gm" hidden><div id="gmPage"></div></main>
+  <main class="page" data-page="minds" hidden><div id="mindsPage"></div></main>
+
+  <main class="page" data-page="settings" hidden>
+    <section class="card">
+      <h2><span data-i18n="settingsTitle"></span> <span class="sub" id="settingsSub"></span></h2>
+      <div id="settingsNotes"></div>
+      <div id="recipes"></div>
+      <div id="settings"></div>
+      <div class="settings-actions">
+        <button class="btn" type="button" id="settingsReload" data-i18n="reload"></button>
+        <button class="btn primary" type="button" id="settingsApply" disabled data-i18n="applyChanges"></button>
+        <span id="settingsStatus"></span>
+      </div>
+    </section>
+  </main>
+  <!-- private:end -->
+
+  <footer id="footer"></footer>
+</div>
+</div>
+
+<dialog id="sheet"><div class="sheet" id="sheetBody"></div></dialog>
+
+<script src="static/dashboard.js"></script>
+<!-- private:start --><script src="static/armory.js"></script><!-- private:end -->
+<!-- private:start --><script src="static/server.js"></script><!-- private:end -->
+<!-- private:start --><script src="static/minds.js"></script><!-- private:end -->
+<!-- By leewheel 20261205 3.4.2 起 IA 传奇与小号性格是独立脚本，上游 index.html 漏了引用；补上（小号性格需 CoA Bots 3.5 的表，缺表时页面自己会提示） -->
+<!-- private:start --><script src="static/legends.js"></script><!-- private:end -->
+<!-- private:start --><script src="static/alts.js"></script><!-- private:end -->
+<!-- End By leewheel -->
+<script src="static/vivant.js"></script>
+</body>
+</html>
