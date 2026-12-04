@@ -374,7 +374,8 @@ const WORDS = {
     tagline: "征服艾泽拉斯 · 机器人实时数据",
     searchBot: "搜索机器人", otherLang: "EN",
     navWorld: "COA世界", navBots: "机器人", navStats: "统计",
-    navChat: "聊天与掉落", navSettings: "设置", navArmory: "装备库",
+    //By leewheel 20261205 第 492 行会把 navChat 覆盖成 navChatOnly，中文块缺这个键会让「聊天」导航变成空值
+    navChat: "聊天与掉落", navChatOnly: "聊天", navSettings: "设置", navArmory: "装备库",
     navRealms: "国度", navServer: "服务器", navMarket: "拍卖行", navVivant: "鲜活世界", navGm: "游戏管理员", navMinds: "心智",
     pageTitles: { world: "COA世界", bots: "机器人", stats: "统计", realms: "国度", server: "服务器状态",
       vivant: "鲜活世界", minds: "心智：会说话的机器人",
