@@ -976,8 +976,9 @@ async function dropAddonBin(clientRoot, onLine) {
   try { delete globalThis.__coaAddonBin; } catch {}
 }
 
-async function copyTree(from, to, { onFile = () => {}, beforeOverwrite = null, skip = null } = {}) {
+async function copyTree(from, to, { onFile = () => {}, beforeOverwrite = null, skip = null, only = null } = {}) {
   let count = 0;
+  let skipped = 0;
   async function walk(source, target) {
     const entries = await fsp.readdir(source, { withFileTypes: true });
     for (const entry of entries) {
@@ -986,7 +987,26 @@ async function copyTree(from, to, { onFile = () => {}, beforeOverwrite = null, s
       //By leewheel 2026年11月4日 有些子树不归位（server\SQL 是要导入数据库的，不能原样拷进 Server\）
       if (skip && skip(path.relative(from, src).split(path.sep).join('/'))) continue;
       if (entry.isDirectory()) { await walk(src, dst); continue; }
+      //By leewheel 20261204 【修 bug】only 过滤之前是**声明缺失**的：1949 行整档 MPQ 分发传了
+      //  only: /\.mpq$/i 想只拷 *.mpq 整档，但 copyTree 签名没有这个参数，条件被静默丢弃，
+      //  mpq\ 目录下所有文件（含非 .mpq 的附属文件）都会被拷进 Client\Data。这里补上实现。
+      if (only && !only.test(entry.name)) continue;
       await fsp.mkdir(path.dirname(dst), { recursive: true });
+      //By leewheel 20261204 内容完全一致就跳过拷贝，只省磁盘 IO，不动包内任何东西：
+      //  累积包每版都会带上全部历史内容（coa-data 364MB、SQL 28MB 这些玩家早就有），
+      //  原来无条件 copyFile 会把 800MB+ 全部重写一遍。这里先比大小、再比 md5，
+      //  完全相同就不写盘。文件被玩家改坏时 md5 不同，照样覆盖修复，修复能力不减。
+      //  注意：跳过时不写快照 —— 快照是为了“能回退到更新前”，没被覆盖的文件本来就不用回退。
+      {
+        const srcStat = await fsp.stat(src).catch(() => null);
+        const dstStat = await fsp.stat(dst).catch(() => null);
+        if (srcStat && dstStat && srcStat.size === dstStat.size) {
+          let equal = false;
+          try { equal = (await fileMd5(src)) === (await fileMd5(dst)); } catch { equal = false; }
+          if (equal) { skipped++; count++; onFile(dst, src, true); continue; }
+        }
+      }
+      //End By leewheel
       //By leewheel 2026年11月9日 覆盖前留一份（单一目录，见 snapshotWriter）
       if (beforeOverwrite) await beforeOverwrite(dst);
       //By leewheel 2026年11月9日 文件被占用（世界服还没退干净、杀毒软件锁着）时必须说清是哪个文件：
@@ -1000,11 +1020,13 @@ async function copyTree(from, to, { onFile = () => {}, beforeOverwrite = null, s
         throw error;
       }
       count++;
-      onFile(dst, src);
+      onFile(dst, src, false);
     }
   }
   await fsp.mkdir(to, { recursive: true });
   await walk(from, to);
+  //By leewheel 20261204 保持返回数字（调用方都按“文件数”用），跳过数用 lastSkipped 取。
+  copyTree.lastSkipped = skipped;
   return count;
 }
 
