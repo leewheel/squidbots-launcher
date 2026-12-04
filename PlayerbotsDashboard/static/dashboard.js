@@ -481,7 +481,9 @@ const WORDS = {
 
 let lang = "zh";
 try {
-  const stored = localStorage.getItem("squidbots-lang");
+  //By leewheel 20261205 换键名：旧版默认英文，访问过的人 localStorage 里存着 "en"，
+  //  沿用旧键会让老玩家更新后仍是英文。新键从空开始 → 一律回到中文默认；玩家自己切英文后照常记住。
+  const stored = localStorage.getItem("squidbots-lang-zh");
   if (stored === "fr" || stored === "en" || stored === "zh") lang = stored;
 } catch (error) { /* 隐私窗口：用中文 */ }
 let W = WORDS[lang];
@@ -729,7 +731,7 @@ document.addEventListener("keydown", event => {
 document.getElementById("langButton").addEventListener("click", () => {
   //By leewheel 20261201 中文 ↔ English 切换（法语块保留，供临时排查时手动改 localStorage 使用）
   lang = lang === "zh" ? "en" : "zh";
-  try { localStorage.setItem("squidbots-lang", lang); } catch (error) { /* ignore */ }
+  try { localStorage.setItem("squidbots-lang-zh", lang); } catch (error) { /* ignore */ }
   applyWords();
   showPage();
   if (LAST) render(LAST);
