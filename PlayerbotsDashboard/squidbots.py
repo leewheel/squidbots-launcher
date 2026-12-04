@@ -121,7 +121,6 @@ CHAT_LOG = SETTINGS.get("chatLog") or os.path.join(os.path.dirname(COA_LOG), "Ch
 # where the verb (says, tells, whisper...) begins.
 CHAT_RE = re.compile(r"^(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s+)?Player (.+?) (?=(?:says|yells|emotes|whisper|tells|sends)\b)(.*)$")
 CHAT_TAIL = 16 * 1024 * 1024   # only the end of the file is read: a day of chat is far smaller
-
 def log_text(raw):
     """世界服务器的日志由中文 Windows 写出，编码是 GBK/cp936；也可能已被改成 UTF-8。
     先按 UTF-8 严解，失败再按 GBK，两者都不成才用替换字符。
@@ -134,6 +133,7 @@ def log_text(raw):
         except UnicodeDecodeError:
             continue
     return raw.decode("utf-8", "replace")
+
 
 SPELLS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) coa (interrupt|dispel) spells: (.*)$")
 COUNT_RE = re.compile(r"([a-z ]+?) (\d+)/(\d+)")
@@ -515,7 +515,7 @@ def live_status_body(ctx):
     age = max(0, round(time.time() - float(at)))
     if age > STATUS_STALE:
         return _answer({"bots": [], "missing": "status file is %d s old; is the server running?" % age})
-    return b'{"at": %d, "age": %d, "bots": ' % (int(at), age) + bots + b"}"
+    return _answer({"at": int(at), "age": age, "bots": zh_live_bots(bots)})  #By leewheel 20261203 机器人状态中文化
 
 
 # The public page's live view: live.json beside it, every LIVE_PUBLISH_EVERY seconds. Only the
@@ -524,6 +524,95 @@ def live_status_body(ctx):
 LIVE_PUBLISH_EVERY = 12
 PUBLIC_LIVE_FIELDS = ("n", "l", "hp", "pt", "pw", "m", "x", "y", "zone", "combat", "dead", "grp", "lead",
                       "task", "quests")
+
+
+#By leewheel 20261203 C++ 模块写死的行为短语（CoaStatusFile.cpp ActionTasks / AppendTask），
+#  后端逐条翻成中文；未列出的动作（如 "cast::Sunflare"）取动作名本身。
+TASK_ZH = {
+    "Choosing what to do": "正在决定做什么", "Questing": "正在做任务", "Visiting NPCs": "正在走访 NPC",
+    "Wandering": "正在闲逛", "Going to a flight master": "正在前往飞行点", "Going to grind": "正在前往刷怪点",
+    "Going back to camp": "正在返回营地", "Going to town": "正在进城", "Won a fight": "打赢了一场",
+    "Looking for a fight": "正在找怪打", "Attacking": "正在攻击", "Levelled up, sorting gear": "升级了，正在整理装备",
+    "Looting": "正在拾取", "Buffing": "正在加增益", "Drinking": "正在喝水", "Eating": "正在吃东西",
+    "Following": "正在跟随", "Mounting up": "正在上坐骑", "Reviving": "正在复活", "Releasing spirit": "正在释放灵魂",
+    "Idle": "空闲", "Dead": "已死亡", "Dead, running back": "已死亡，正在跑尸", "Flying": "飞行中",
+    "In combat": "战斗中", "Resting": "正在休息", "Outdoor PvP": "野外 PVP", "Fighting a player": "正在与玩家战斗",
+    #By leewheel 20261203 真实快照里出现的其余动作（未列进 C++ ActionTasks 的兜底动作名）
+    "Lfg leave": "正在离开随机本队列", "Check objective": "正在查看任务目标", "Accept duel": "正在接受决斗",
+    "Attack enemy player": "正在攻击敌对玩家", "Bg status": "正在查看战场状态", "Check flag": "正在检查旗帜",
+    "Reach melee": "正在接近近战距离", "Coa pvp recover": "正在从 PVP 中恢复",
+    "Attack enemy flag carrier": "正在攻击敌方旗手",
+    #End By leewheel
+}
+
+
+#By leewheel 20261203 少量客户端专属任务/生物名在服务端 locale 表里没有，
+#  这里放通行中文名兜底；键用归一化后的英文（小写、省略号统一、去标点）。
+TASK_NAME_ZH = {
+    "crystalstalker armor doesn't make itself...": "水晶追猎者护甲不会自己出现……",
+    "cryptstalker armor doesn't make itself...": "地穴追猎者护甲不会自己出现……",
+    "binding the dreadraught": "束缚无畏者",
+    "pale reacher's calling": "苍白之地的召唤",
+    "innkeeper": "旅店老板",
+}
+
+
+def _norm_name(name):
+    """英文名的归一化键：小写、弯/直撇号与省略号统一、压缩空白。"""
+    return (name.strip().lower().replace("’", "'").replace("…", "...")
+            .replace("  ", " ").strip())
+
+
+def _zh_name(name, kind):
+    """按原名查中文；先精确、再归一化匹配。kind 取 quests / creatures / objects。"""
+    if not name:
+        return name
+    exact = NAMES[kind].get(name)
+    if exact:
+        return exact
+    key = _norm_name(name)
+    indexed = NAMES[kind + "_norm"].get(key)
+    if indexed:
+        return indexed
+    return TASK_NAME_ZH.get(key, name)
+
+
+def zh_task(task):
+    """把 live 快照里 C++ 生成的英文 task 翻成中文，实体名（任务/生物/物件）走 locale 表。"""
+    if not task:
+        return task
+    if task in TASK_ZH:
+        return TASK_ZH[task]
+    for prefix, zh, kind in (("Fighting ", "正在攻击：", "creatures"),
+                             ("Questing: ", "正在做任务：", "quests"),
+                             ("Visiting ", "正在走访：", "creatures"),
+                             ("Casting ", "正在施放：", "objects")):
+        if task.startswith(prefix) and len(task) > len(prefix):
+            name = task[len(prefix):]
+            if kind == "creatures":
+                name = _zh_name(name, "creatures")
+                if name == task[len(prefix):]:
+                    name = _zh_name(name, "objects")
+            else:
+                name = _zh_name(name, kind)
+            return zh + name
+    return task
+
+
+def zh_live_bots(bots):
+    #By leewheel 20261203 C++ 写出的 task/quests 是英文 DBC 原名，这里按 zhCN locale 翻成中文再给面板
+    """live 快照里机器人 task 与任务列表的中文化，供私有面板与公开页共用。"""
+    load_names()
+    out = []
+    for bot in bots:
+        shown = dict(bot)
+        if shown.get("task"):
+            shown["task"] = zh_task(shown["task"])
+        if shown.get("quests"):
+            shown["quests"] = [_zh_name(q, "quests") for q in shown["quests"]]
+        out.append(shown)
+    return out
+
 
 
 def real_player_names(ctx):
@@ -556,8 +645,10 @@ def public_live_body(ctx):
     else:
         at, bots, _encoded = live
         age = max(0, round(time.time() - float(at)))
-        body = {"at": int(at), "age": age,
-                "bots": [] if age > STATUS_STALE else public_live(bots, real_player_names(ctx))}
+        #By leewheel 20261203 公开页的 live.json 同样把英文 task/quests 翻成中文
+        shown = [] if age > STATUS_STALE else public_live(bots, real_player_names(ctx))
+        body = {"at": int(at), "age": age, "bots": zh_live_bots(shown)}
+        #End By leewheel
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
@@ -703,13 +794,21 @@ NAMES_LOCK = threading.Lock()
 
 def load_names():
     with NAMES_LOCK:
+        #By leewheel 20261202 职业/专精中文对照（随面板发布）；数据库里的 client_name 与 builds 里的 spec 都是英文，
+        #  以前机器人面板直接显示 "Reaper · Domination"，现在按这张表翻成「收割者 · 统御」，缺翻译才回退英文。
+        try:
+            _zh = json.load(open(os.path.join(HERE, "class-spec-zh.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            _zh = {}
+        class_zh, spec_zh = _zh.get("classes", {}), _zh.get("specs", {})
         if not NAMES["specs"] and os.path.exists(BUILDS):
             # The CoA specialisations by class (shipped with CoA Bots); without it the spec columns stay empty.
             for key, build in json.load(open(BUILDS, encoding="utf-8")).items():
-                NAMES["specs"][key] = build["spec"]
+                NAMES["specs"][key] = spec_zh.get(build["spec"], build["spec"])
         if not NAMES["classes"]:
             for cls, name in mysql("SELECT class, client_name FROM %s.ascension_custom_class" % DB["world"]):
-                NAMES["classes"][int(cls)] = name
+                NAMES["classes"][int(cls)] = class_zh.get(str(int(cls))) or name
+        #End By leewheel
         if NAMES["zones"] is None:
             NAMES["zones"] = zone_names()
         if not NAMES["xp_levels"]:
@@ -720,6 +819,31 @@ def load_names():
                 total += int(needed)
             levels[max(levels) + 1] = total
             NAMES["xp_levels"] = levels
+        #By leewheel 20261203 英文→中文名称对照：live 快照里 C++ 用 DBC 英文原名写任务/生物/物件名，
+        #  面板要把它们翻成中文。整表读入内存（约 1.1 万/4.1 万/2.3 万条），只在首次加载。
+        if not NAMES["quests"]:
+            for en, zh in mysql("SELECT q.LogTitle, l.Title FROM {w}.quest_template q "
+                                "JOIN {w}.quest_template_locale l ON l.ID = q.ID AND l.locale = 'zhCN' "
+                                "WHERE q.LogTitle IS NOT NULL AND l.Title IS NOT NULL".format(w=DB["world"])):
+                if en and zh and en not in NAMES["quests"]:
+                    NAMES["quests"][en] = zh
+        if not NAMES["creatures"]:
+            for en, zh in mysql("SELECT c.name, l.Name FROM {w}.creature_template c "
+                                "JOIN {w}.creature_template_locale l ON l.entry = c.entry AND l.locale = 'zhCN' "
+                                "WHERE c.name IS NOT NULL AND l.Name IS NOT NULL".format(w=DB["world"])):
+                if en and zh and en not in NAMES["creatures"]:
+                    NAMES["creatures"][en] = zh
+        if not NAMES["objects"]:
+            for en, zh in mysql("SELECT g.name, l.Name FROM {w}.gameobject_template g "
+                                "JOIN {w}.gameobject_template_locale l ON l.entry = g.entry AND l.locale = 'zhCN' "
+                                "WHERE g.name IS NOT NULL AND l.Name IS NOT NULL".format(w=DB["world"])):
+                if en and zh and en not in NAMES["objects"]:
+                    NAMES["objects"][en] = zh
+        #By leewheel 20261203 归一化索引：客户端 DBC 与服务端的标点/省略号写法略有差异，逐条扫太慢，建一次哈希
+        for kind in ("quests", "creatures", "objects"):
+            if not NAMES[kind + "_norm"]:
+                NAMES[kind + "_norm"] = {_norm_name(en): zh for en, zh in NAMES[kind].items()}
+        #End By leewheel
 
 
 class Stats:
@@ -983,7 +1107,7 @@ class Stats:
                     stuck, key=lambda b: b["level"])[:8]],
                 "incidents": incidents() if ctx.realm.key == "coa" else None,
             },
-            "zones": [{"name": self.zones.get(zone, "Zone %d" % zone), "count": n,
+            "zones": [{"name": self.zones.get(zone, "区域 %d" % zone), "count": n,  #By leewheel 20261202 区域回退中文
                        "alliance": sum(1 for b in online if b["zone"] == zone and b["faction"] == "alliance")}
                       for zone, n in sorted(zone_counts.items(), key=lambda kv: kv[1], reverse=True)[:10]],
             "compare": compare,
@@ -1054,8 +1178,10 @@ class Pvp:
 # ---------------------------------------------------------------- realms
 # Classes of the original game: the world database names only CoA's own classes (12 and up). Class 10 is the
 # Wildcard realm's Hero.
-BASE_CLASSES = {1: "Warrior", 2: "Paladin", 3: "Hunter", 4: "Rogue", 5: "Priest", 6: "Death Knight", 7: "Shaman",
-                8: "Mage", 9: "Warlock", 10: "Hero", 11: "Druid"}
+#By leewheel 20261202 基础职业中文（机器人面板/机器人列表直接显示这些名字）
+BASE_CLASSES = {1: "战士", 2: "圣骑士", 3: "猎人", 4: "潜行者", 5: "牧师", 6: "死亡骑士", 7: "萨满祭司",
+                8: "法师", 9: "术士", 10: "英雄", 11: "德鲁伊"}
+#End By leewheel
 
 
 def _repack_settings():

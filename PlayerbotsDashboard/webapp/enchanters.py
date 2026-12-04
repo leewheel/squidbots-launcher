@@ -154,10 +154,12 @@ class Enchanters:
         db = self.ctx.db
         try:
             rows = self.query(
-                "SELECT f.at, c.name, f.team, f.spell, IFNULL(it.name, ''), f.quality, f.how, f.price, a.username LIKE '{bots}' "
+                #By leewheel 20261202 配方物品名用 zhCN（item_template_locale），英文再回退
+                "SELECT f.at, c.name, f.team, f.spell, COALESCE(NULLIF(l.Name, ''), it.name, ''), f.quality, f.how, f.price, a.username LIKE '{bots}' "
                 "FROM {characters}.{table} f JOIN {characters}.characters c ON c.guid = f.owner "
                 "JOIN {auth}.account a ON a.id = c.account LEFT JOIN {world}.item_template it ON it.entry = f.recipe "
-                "WHERE f.skill = {skill} AND f.quality >= {rare} ORDER BY f.id DESC LIMIT {keep}".format(
+                "LEFT JOIN {world}.item_template_locale l ON l.ID = f.recipe AND l.locale = 'zhCN' "
+                "WHERE f.skill = {skill} AND f.quality >= {rare} ORDER BY f.id DESC LIMIT {keep}".format(  #End By leewheel
                     table=FORMULA_TABLE, skill=ENCHANTING, rare=int(least), keep=int(keep), bots=getattr(self.ctx, "bot_like", "RNDBOT%"), **db))
         except Exception:  # noqa: BLE001  another shape: the feed waits for the schema
             return []
@@ -165,7 +167,7 @@ class Enchanters:
         for at, name, team, spell, recipe, quality, how, price, bot in rows:
             formula = rare.get(int(spell or 0), {})
             feed.append({"at": int(at), "name": name, "faction": "horde" if int(team or 0) == 1 else "alliance",
-                         "formula": recipe or formula.get("name") or "Spell #%d" % int(spell or 0),
+                         "formula": recipe or formula.get("name") or "法术 #%d" % int(spell or 0),
                          "quality": int(quality or 0), "how": how or "", "price": int(price or 0),
                          "bot": bool(int(bot or 0))})
         return feed
@@ -192,13 +194,19 @@ def sheet_part(query, ctx_db, guid, formulas, orders_table_there, dbc=None):
         part["rare"] = sorted((rare[s] for s in known if s in rare), key=lambda f: (-f["quality"], f["name"]))
     if orders_table_there:
         try:
-            part["orders"] = [{"at": int(at), "customer": customer or "", "name": name or "Item %d" % int(entry or 0),
+            #By leewheel 20261202 附魔师订单：装备名读 zhCN、附魔名读 DBC zhCN 槽（field 18）
+            part["orders"] = [{"at": int(at), "customer": customer or "", "name": name or "物品 %d" % int(entry or 0),
                                "quality": int(quality or 0), "fee": int(fee or 0),
-                               "enchant": (dbc.text("SpellItemEnchantment", int(enchant or 0), 14) if dbc else "") or "Enchantment #%d" % int(enchant or 0)}
+                               "enchant": ((dbc.text("SpellItemEnchantment", int(enchant or 0), 18)
+                                            or dbc.text("SpellItemEnchantment", int(enchant or 0), 14)) if dbc else "")
+                                          or "附魔 #%d" % int(enchant or 0)}
                               for at, customer, entry, name, quality, enchant, fee in query(
-                "SELECT o.at, c.name, o.entry, it.name, it.Quality, o.enchant, o.fee FROM {characters}.{table} o "
+                "SELECT o.at, c.name, o.entry, COALESCE(NULLIF(l.Name, ''), it.name, ''), it.Quality, o.enchant, o.fee "
+                "FROM {characters}.{table} o "
                 "LEFT JOIN {characters}.characters c ON c.guid = o.customer LEFT JOIN {world}.item_template it ON it.entry = o.entry "
+                "LEFT JOIN {world}.item_template_locale l ON l.ID = o.entry AND l.locale = 'zhCN' "
                 "WHERE o.enchanter = {guid} ORDER BY o.at DESC LIMIT 10".format(table=ORDER_TABLE, guid=int(guid), **ctx_db))]
+            #End By leewheel
         except Exception:  # noqa: BLE001  another shape: the orders wait for the schema
             part["orders"] = None
     return part

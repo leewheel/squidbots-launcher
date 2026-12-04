@@ -89,6 +89,56 @@ const ARMORY_WORDS = {
     slots: ["Tête", "Cou", "Épaules", "Chemise", "Torse", "Taille", "Jambes", "Pieds", "Poignets", "Mains", "Doigt", "Doigt",
             "Bijou", "Bijou", "Dos", "Main droite", "Main gauche", "À distance", "Tabard"],
   },
+  //By leewheel 20261201 简体中文语言包（与 en 键一一对应）
+  zh: {
+    fullPage: "整页显示",
+    hint: "输入角色名的开头（至少两个字）。", none: "没有叫这个名字的角色。",
+    bot: "机器人", hoursPlayed: h => "已游戏 " + h + " 小时", seeOnMap: "在地图上查看", guildNone: "无公会",
+    loading: "加载中……", failed: "仪表盘没有响应。", level: "等级",
+    backToSearch: "← 返回装备库搜索", copyLink: "复制链接", linkCopied: "链接已复制",
+    avgItemLevel: "平均装备等级", empty: "空", itemLevel: n => "物品等级 " + n,
+    origin: { self: "自制", crafted: "他人制造", unknown: "追踪前获得", loot: "拾取", quest: "任务奖励", vendor: "商人购买",
+      auction: "拍卖行", trade: "交易获得", mail: "邮寄获得", craft: "制造", start: "初始装备", dungeonsim: "副本掉落", dungeon: "副本掉落", raid: "团队副本掉落", guildbank: "公会银行", gift: "小号赠送", invasion: "入侵奖励", selfcraft: "自制" },
+    craftedBy: n => "由 " + n + " 制造", giftFrom: n => "来自 " + n + " 的赠送", enchantedBy: n => "由 " + n + " 附魔",
+    enchanting: "附魔师", enchSkill: n => "附魔 " + n, enchFormulas: "训练师不教的配方", enchNoFormula: "还没有：只有训练师教的配方。",
+    enchOrders: "最近服务的订单", enchNoOrder: "还没有服务过订单。", enchFor: (e, item, who) => "为 " + who + " 给 " + item + " 附上 " + e,
+    originHelp: "来源：CoA Bots 3.3 会在装备穿上时记录精良及以上物品的来历；更早穿上的显示「追踪前获得」。",
+    enchanted: (n, m) => m + " 件中有 " + n + " 件已附魔", enchantedMark: "已附魔",
+    requires: n => "需要等级 " + n, armorValue: n => n + " 点护甲", damageRange: (a, b) => a + " - " + b + " 伤害",
+    speed: n => "速度 " + n, dps: n => "（每秒 " + n + " 点伤害）",
+    statsTitle: "属性", statsSaved: "由服务器在角色上次存档时记录。",
+    statsGear: "由装备累加得出：服务器不保存这个角色的属性（详见「工作原理」）。",
+    professions: "专业", noProfessions: "还没有专业。",
+    achievements: "成就", earned: n => "已获得 " + n + " 个", points: n => n + " 点", noAchievements: "还没有。",
+    gold: "金币", goldNow: "角色身上，以上次存档为准",
+    goldCurve: n => "每天一个值，目前 " + n + " 天（保留 90 天）。",
+    goldNoCurve: "曲线从仪表盘当天第一次统计（每小时一次）开始积累。",
+    events: "最近变动", noEvents: "还没有记录。",
+    eventsOrigin: "CoA Bots 3.3 只记录当前仍持有的每件装备首次穿上的时间；CoA Bots 3.3.1 起还会记录附魔与每次变动。",
+    equip: "装备", enchantOn: (e, item) => "给 " + item + " 附上 " + e,
+    regear: n => "换装：" + n + " 件", autogear: "自动换装",
+    noNames: "没找到服务器的 DBC 文件（dashboard.json 里的 dbcDir）：部分名称显示为数字。",
+    noIcons: "没找到游戏客户端（dashboard.json 里的 gameClient）且网页图标已关闭：物品显示品质边框而非图标。",
+    howTitle: "工作原理",
+    how: {
+      search: "<p>搜索是在 <code>characters.name</code> 上按你输入的内容做前缀匹配：字母（最多一个空格，机器人的姓氏就是这样），"
+        + "以十六进制字面量发给数据库，因此这里输入的任何内容都无法改动查询本身。机器人是 "
+        + "<code>RNDBOT…</code> 账号下的角色（mod-playerbots）；机器人会显示所在地区，玩家不会。</p>",
+      sheet: "<p>装备：<code>character_inventory</code>（背包 0，槽位 0-18）→ <code>item_instance</code>（附魔、"
+        + "随机后缀）→ <code>world.item_template</code>。附魔与宝石名称来自 "
+        + "<code>SpellItemEnchantment.dbc</code>，后缀来自 <code>ItemRandomProperties.dbc</code> / "
+        + "<code>ItemRandomSuffix.dbc</code>。</p><p>属性来自 <code>character_stats</code>，只有 worldserver.conf 里 "
+        + "<code>PlayerSave.Stats.MinLevel</code> 大于 0 时服务器才会写它；否则这一页改为累加装备属性。专业："
+        + "<code>character_skills</code> 配合 <code>SkillLine.dbc</code>。成就：<code>character_achievement</code> 配合 "
+        + "<code>Achievement.dbc</code>（名称与点数）。</p>"
+        + "<p>图标：<code>item_template.displayid</code> → <code>world.itemdisplayinfo_dbc</code>（CoA 自己的外观），"
+        + "否则 <code>ItemDisplayInfo.dbc</code> → 图标名。图片来自本机游戏客户端"
+        + "（解包一次到 <code>icons/</code>，不随包发布），否则来自 <code>wow.zamimg.com</code>"
+        + "（dashboard.json 里 <code>\"webIcons\": false</code> 可关闭），再否则显示品质边框。</p>",
+    },
+    slots: ["头部", "颈部", "肩部", "衬衣", "胸部", "腰部", "腿部", "脚部", "手腕", "手部", "手指", "手指",
+            "饰品", "饰品", "背部", "主手", "副手", "远程", "战袍"],
+  },
 };
 const AW = () => ARMORY_WORDS[lang] || ARMORY_WORDS.en;
 const armoryHow = key => '<details class="how"><summary>' + esc(AW().howTitle) + "</summary>"
@@ -174,14 +224,16 @@ function shortDate(ts) {
   return two(d.getDate()) + "/" + two(d.getMonth() + 1) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
 }
 
+//By leewheel 20261202 事件类型/来源的中文兜底（后端出现新字段时不再露出英文）
+const EVENT_ZH = { equip: "装备", enchant: "附魔", regear: "换装", gift: "赠送", artisan: "工匠制作", autogear: "自动换装" };
 // "22/11 10:25 equip [Item] · Crafted", "23/11 11:00 enchant Crusader on [Item]".
 function eventLine(e, words) {
   const item = '<b class="gear-name q' + (e.quality || 0) + '">[' + esc(e.name) + "]</b>";
-  const source = e.source === "gift" && e.giver ? words.giftFrom(e.giver) : e.source ? (words.origin || {})[e.source] || e.source : e.kind === "equip" ? (words.origin || {}).unknown || "" : "";
+  const source = e.source === "gift" && e.giver ? words.giftFrom(e.giver) : e.source ? (words.origin || {})[e.source] || EVENT_ZH[e.source] || e.source : e.kind === "equip" ? (words.origin || {}).unknown || "" : "";
   if (e.kind === "regear") return '<span class="meta">' + esc(shortDate(e.at)) + "</span> " + esc(words.regear(e.count || 0))
     + ' <span class="meta">(' + esc(e.source === "autogear" ? words.autogear : e.source) + ")</span>";
   const what = e.kind === "enchant" ? words.enchantOn(esc(e.enchant || "?"), item) + (e.enchantedBy ? ' <span class="meta">· ' + esc(words.enchantedBy(e.enchantedBy)) + "</span>" : "")
-    : esc(e.kind === "equip" ? words.equip : e.kind) + " " + item + (source ? ' <span class="meta">· ' + esc(source) + "</span>" : "");
+    : esc(e.kind === "equip" ? words.equip : EVENT_ZH[e.kind] || e.kind) + " " + item + (source ? ' <span class="meta">· ' + esc(source) + "</span>" : "");
   return '<span class="meta">' + esc(shortDate(e.at)) + "</span> " + what;
 }
 
@@ -196,10 +248,13 @@ function goldCurve(days, words) {
     + '<p class="meta">' + coins(low) + " – " + coins(high) + " · " + esc(words.goldCurve(days.length)) + "</p>";
 }
 
+//By leewheel 20261202 中文界面用 zh-CN 日期格式（原来固定 en-GB，成就日期显示成英文月份）
 function sheetDate(ts) {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const locale = lang === "fr" ? "fr-FR" : lang === "zh" ? "zh-CN" : "en-GB";
+  return new Date(ts * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 }
+//End By leewheel
 
 // `popup`: the sheet goes in the window opened from the Bots page (openArmoryPopup) instead of the Armory page.
 async function renderCharacter(name, popup) {

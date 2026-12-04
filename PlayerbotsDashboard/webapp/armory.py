@@ -30,46 +30,82 @@ client, else from wow.zamimg.com in the browser ("webIcons": false turns that of
 """
 import time
 import re
+import json
+import os
 
 from . import enchanters
 from .dbc import Tables
 from .icons import Icons
 
-RACES = {1: "Human", 2: "Orc", 3: "Dwarf", 4: "Night Elf", 5: "Undead", 6: "Tauren", 7: "Gnome",
-         8: "Troll", 10: "Blood Elf", 11: "Draenei"}
+#By leewheel 20261202 机器人面板汉化：装备/成就/随机后缀的中文对照表随面板一起发布。
+#  服务端 DBC 或数据库缺中文时保留英文回退，不让页面开天窗。
+_DASHBOARD_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load_zh(file_name):
+    try:
+        with open(os.path.join(_DASHBOARD_DIR, file_name), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+ACHIEVEMENT_ZH = {**_load_zh("achievement-zh.json"), **_load_zh("achievement-extra-zh.json")}
+SUFFIX_ZH = _load_zh("random-suffix-zh.json")
+#End By leewheel
+
+RACES = {1: "人类", 2: "兽人", 3: "矮人", 4: "暗夜精灵", 5: "亡灵", 6: "牛头人", 7: "侏儒",
+         8: "巨魔", 10: "血精灵", 11: "德莱尼"}
 ALLIANCE = {1, 3, 4, 7, 11}
 BOT_ACCOUNTS = "RNDBOT%"          # mod-playerbots' random bots all live on RNDBOT<n> accounts
 # Letters, and one space between two words: CoA Bots gives its bots a surname ("Gangarna Bot", CoaBotSurname).
 NAME_RE = re.compile(r"^[^\W\d_]{2,20}(?: [^\W\d_]{1,20})?$")
 
-SLOTS = ["Head", "Neck", "Shoulder", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrist", "Hands",
-         "Finger", "Finger", "Trinket", "Trinket", "Back", "Main hand", "Off hand", "Ranged", "Tabard"]
+#By leewheel 20261202 装备槽位中文（前端词条也有一份，这里保证后端返回的数据本身是中文）
+SLOTS = ["头部", "颈部", "肩部", "衬衣", "胸部", "腰部", "腿部", "脚部", "手腕", "手部",
+         "手指", "手指", "饰品", "饰品", "背部", "主手", "副手", "远程", "战袍"]
+#End By leewheel
 NOT_IN_AVERAGE = {3, 18}          # the shirt and the tabard do not count in the average item level
 
 # ItemModType: what the stat_type columns of item_template mean.
+#By leewheel 20261202 属性名改成中文：截图里 HIT RATING / CRITICAL STRIKE RATING 等全大写英文就来自这张表
 STAT_NAMES = {
-    0: "Mana", 1: "Health", 3: "Agility", 4: "Strength", 5: "Intellect", 6: "Spirit", 7: "Stamina",
-    12: "Defense rating", 13: "Dodge rating", 14: "Parry rating", 15: "Block rating",
-    16: "Melee hit rating", 17: "Ranged hit rating", 18: "Spell hit rating",
-    19: "Melee critical strike rating", 20: "Ranged critical strike rating", 21: "Spell critical strike rating",
-    28: "Melee haste rating", 29: "Ranged haste rating", 30: "Spell haste rating",
-    31: "Hit rating", 32: "Critical strike rating", 35: "Resilience rating", 36: "Haste rating",
-    37: "Expertise rating", 38: "Attack power", 39: "Ranged attack power", 41: "Healing", 42: "Spell damage",
-    43: "Mana per 5 sec.", 44: "Armor penetration rating", 45: "Spell power", 46: "Health per 5 sec.",
-    47: "Spell penetration", 48: "Block value",
+    0: "法力值", 1: "生命值", 3: "敏捷", 4: "力量", 5: "智力", 6: "精神", 7: "耐力",
+    12: "防御等级", 13: "躲闪等级", 14: "招架等级", 15: "格挡等级",
+    16: "近战命中等级", 17: "远程命中等级", 18: "法术命中等级",
+    19: "近战暴击等级", 20: "远程暴击等级", 21: "法术暴击等级",
+    28: "近战急速等级", 29: "远程急速等级", 30: "法术急速等级",
+    31: "命中等级", 32: "暴击等级", 35: "韧性等级", 36: "急速等级",
+    37: "精准等级", 38: "攻击强度", 39: "远程攻击强度", 41: "治疗强度", 42: "法术伤害",
+    43: "每 5 秒法力值", 44: "护甲穿透等级", 45: "法术强度", 46: "每 5 秒生命值",
+    47: "法术穿透", 48: "格挡值",
 }
+#End By leewheel
 PRIMARY = (7, 4, 3, 5, 6)          # shown first, in the game's own order
 
 # The professions (True) and secondary skills (False) of 3.3.5, for a server without SkillLine.dbc.
-SKILLS = {171: ("Alchemy", True), 164: ("Blacksmithing", True), 333: ("Enchanting", True),
-          202: ("Engineering", True), 182: ("Herbalism", True), 773: ("Inscription", True),
-          755: ("Jewelcrafting", True), 165: ("Leatherworking", True), 186: ("Mining", True),
-          393: ("Skinning", True), 197: ("Tailoring", True), 185: ("Cooking", False),
-          129: ("First Aid", False), 356: ("Fishing", False), 762: ("Riding", False)}
+#By leewheel 20261202 专业/副业中文（缺 SkillLine.dbc 时的回退）
+SKILLS = {171: ("炼金术", True), 164: ("锻造", True), 333: ("附魔", True),
+          202: ("工程学", True), 182: ("草药学", True), 773: ("铭文", True),
+          755: ("珠宝加工", True), 165: ("制皮", True), 186: ("采矿", True),
+          393: ("剥皮", True), 197: ("裁缝", True), 185: ("烹饪", False),
+          129: ("急救", False), 356: ("钓鱼", False), 762: ("骑术", False)}
+#End By leewheel
 
+#By leewheel 20261202 SkillLine.dbc 里的英文专业名 → 中文（服务器有 DBC 时走这张表）
+SKILL_ZH = {"Alchemy": "炼金术", "Blacksmithing": "锻造", "Enchanting": "附魔", "Engineering": "工程学",
+            "Herbalism": "草药学", "Inscription": "铭文", "Jewelcrafting": "珠宝加工", "Leatherworking": "制皮",
+            "Mining": "采矿", "Skinning": "剥皮", "Tailoring": "裁缝", "Cooking": "烹饪",
+            "First Aid": "急救", "Fishing": "钓鱼", "Riding": "骑术"}
+#End By leewheel
+
+#By leewheel 20261202 末尾追加 zhCN 装备名（第 30 列）：item_template.name 是英文，
+#  中文在 item_template_locale（56 万条 zhCN），读不到才回落英文。前面字段顺序不动，避免打乱 displayid 的 29 号下标。
 ITEM_COLUMNS = ("it.name, it.Quality, it.ItemLevel, it.RequiredLevel, it.InventoryType, it.armor, "
                 "it.dmg_min1, it.dmg_max1, it.delay, "
-                + ", ".join("it.stat_type%d, it.stat_value%d" % (i, i) for i in range(1, 11)) + ", it.displayid")
+                + ", ".join("it.stat_type%d, it.stat_value%d" % (i, i) for i in range(1, 11))
+                + ", it.displayid, COALESCE(NULLIF(l.Name, ''), it.name)")
+#End By leewheel
 CHARACTER_COLUMNS = ("c.name, c.race, c.class, c.gender, c.level, c.zone, "
                      "TRIM(IFNULL(s.data, '0')), g.name, c.online, c.totaltime, a.username LIKE ")
 
@@ -182,13 +218,16 @@ class Armory:
             # piece's coa_item_origin source.
             origin = self._has("coa_item_origin")
             sql, kind = ("SELECT e.at, e.kind, e.entry, " + ("IF(e.source = '', IFNULL(o.source, ''), e.source)" if origin else "e.source")
-                         + ", e.detail, IFNULL(it.name, ''), IFNULL(it.Quality, 0) "
+                         + ", e.detail, COALESCE(NULLIF(l.Name, ''), it.name, ''), IFNULL(it.Quality, 0) "  #By leewheel 20261202 事件里的装备名也用中文
                          "FROM {c}.coa_item_event e LEFT JOIN {w}.item_template it ON it.entry = e.entry "
+                         "LEFT JOIN {w}.item_template_locale l ON l.ID = e.entry AND l.locale = 'zhCN' "
                          + ("LEFT JOIN {c}.coa_item_origin o ON o.item = e.item " if origin else "")
                          + "WHERE e.owner = %s ORDER BY e.id DESC LIMIT %s"), "event"
         elif self._has("coa_item_origin"):
-            sql, kind = ("SELECT o.at, 'equip', o.entry, o.source, o.detail, IFNULL(it.name, ''), IFNULL(it.Quality, 0) "
+            sql, kind = ("SELECT o.at, 'equip', o.entry, o.source, o.detail, "
+                         "COALESCE(NULLIF(l.Name, ''), it.name, ''), IFNULL(it.Quality, 0) "  #By leewheel 20261202 同上
                          "FROM {c}.coa_item_origin o LEFT JOIN {w}.item_template it ON it.entry = o.entry "
+                         "LEFT JOIN {w}.item_template_locale l ON l.ID = o.entry AND l.locale = 'zhCN' "
                          "WHERE o.owner = %s ORDER BY o.at DESC LIMIT %s"), "origin"
         else:
             return None
@@ -198,13 +237,17 @@ class Armory:
             return None
         out = []
         for at, what, entry, source, detail, name, quality in rows:
-            event = {"at": _int(at), "kind": _null(what) or "", "entry": _int(entry), "name": _null(name) or "Item %d" % _int(entry),
+            event = {"at": _int(at), "kind": _null(what) or "", "entry": _int(entry), "name": _null(name) or "物品 %d" % _int(entry),
                      "quality": _int(quality), "source": _null(source) or ""}
             if event["kind"] == "regear":          # one auto-gear pass of a bot: item 0, entry 0, detail = pieces changed
                 event.update(name="", count=_int(detail))
             elif event["kind"] == "enchant" and _int(detail):
                 event["enchantId"] = _int(detail)
-                event["enchant"] = self.dbc.text("SpellItemEnchantment", _int(detail), 14) or "Enchantment #%d" % _int(detail)
+                #By leewheel 20261202 附魔中文优先
+                event["enchant"] = (self.dbc.text("SpellItemEnchantment", _int(detail), 18)
+                                    or self.dbc.text("SpellItemEnchantment", _int(detail), 14)
+                                    or "附魔 #%d" % _int(detail))
+                #End By leewheel
             elif event["source"] == "gift" and _int(detail):
                 event["giverGuid"] = _int(detail)
             out.append(event)
@@ -291,7 +334,7 @@ class Armory:
         classes, specs, zones = self.names()
         name, race, cls, _gender, level, zone, spec, guild, online, played, is_bot = row[:11]
         race, cls, spec, is_bot = _int(race), _int(cls), _int(spec), _int(is_bot) == 1
-        out = {"name": name, "race": RACES.get(race, "Race %s" % race), "class": classes.get(cls, str(cls)),
+        out = {"name": name, "race": RACES.get(race, "种族 %s" % race), "class": classes.get(cls, str(cls)),
                "spec": specs.get("%d:%d" % (cls, spec), "") if spec else "", "level": _int(level),
                "faction": "alliance" if race in ALLIANCE else "horde", "guild": _null(guild) or "",
                "online": _int(online) == 1, "hours": round(_int(played) / 3600.0, 1), "bot": is_bot}
@@ -303,7 +346,7 @@ class Armory:
         """Characters whose name starts with `text`, the exact name first."""
         text = game_case(text)
         if not NAME_RE.match(text):
-            raise BadRequest("Type at least two letters of a character name.")
+            raise BadRequest("角色名至少输入两个字母。")
         rows = self.rows("SELECT " + CHARACTER_COLUMNS + "%s " + self._joins()
                          + "WHERE c.name LIKE %s ORDER BY c.name = %s DESC, c.level DESC LIMIT 25",
                          (self.bot_accounts, text + "%", text))
@@ -312,11 +355,11 @@ class Armory:
     def sheet(self, name):
         name = game_case(name)
         if not NAME_RE.match(name):
-            raise BadRequest("A character name is letters, with one space at most.")
+            raise BadRequest("角色名只能由字母组成，最多一个空格。")
         found = self.rows("SELECT c.guid, c.money, " + CHARACTER_COLUMNS + "%s " + self._joins() + "WHERE c.name = %s",
                           (self.bot_accounts, name))
         if not found:
-            raise NotFound("No character by that name.")
+            raise NotFound("没有叫这个名字的角色。")
         guid = _int(found[0][0])
         sheet = self._character(found[0][2:])
         # Gold: as of the character's last save (a few minutes behind for one online), and one value a day since the
@@ -332,6 +375,7 @@ class Armory:
             "ii.creatorGuid, IFNULL(maker.name, '') "
             "FROM {c}.character_inventory ci JOIN {c}.item_instance ii ON ii.guid = ci.item "
             "LEFT JOIN {w}.item_template it ON it.entry = ii.itemEntry "
+            "LEFT JOIN {w}.item_template_locale l ON l.ID = ii.itemEntry AND l.locale = 'zhCN' "  #By leewheel 20261202 装备中文名
             "LEFT JOIN {c}.characters maker ON maker.guid = ii.creatorGuid AND ii.creatorGuid <> 0 "
             "WHERE ci.guid = %s AND ci.bag = 0 AND ci.slot < 19 ORDER BY ci.slot"
             .format(c=self.chars, w=self.world), (guid,))
@@ -343,28 +387,38 @@ class Armory:
         for row in inventory:
             slot, entry, enchantments, random_id = _int(row[0]), _int(row[1]), row[2], _int(row[3])
             item = row[4:]
-            item_name = _null(item[0])
+            #By leewheel 20261202 优先用 item_template_locale 的 zhCN 名，没有中文才回退 item_template.name
+            item_name = _null(item[30]) or _null(item[0])
+            #End By leewheel
             quality, item_level, required, item_armour = (_int(v) for v in (item[1], item[2], item[3], item[5]))
             dmg_min, dmg_max, delay = _int(item[6]), _int(item[7]), _int(item[8])
             stats = []
             for i in range(10):
                 kind, value = _int(item[9 + 2 * i]), _int(item[10 + 2 * i])
                 if value:
-                    stats.append({"name": STAT_NAMES.get(kind, "Stat %d" % kind), "value": value})
+                    stats.append({"name": STAT_NAMES.get(kind, "属性 %d" % kind), "value": value})
                     totals[kind] = totals.get(kind, 0) + value
             armour += item_armour
+            #By leewheel 20261202 随机后缀走中文对照表（DBC 里是 "of Stamina" 这种英文）
             suffix = (dbc.text("ItemRandomProperties", random_id, 7) if random_id > 0
                       else dbc.text("ItemRandomSuffix", -random_id, 1) if random_id < 0 else "")
+            if suffix:
+                suffix = SUFFIX_ZH.get(suffix, suffix)
+            #End By leewheel
             enchant_ids = _enchant_ids(enchantments)
             piece = {
                 "slot": slot, "slotName": SLOTS[slot] if slot < len(SLOTS) else str(slot), "entry": entry,
-                "name": (item_name or "Item %d" % entry) + (" " + suffix if suffix else ""),
+                "name": (item_name or "物品 %d" % entry) + (" " + suffix if suffix else ""),
                 "quality": quality, "itemLevel": item_level, "requiredLevel": required,
                 "armor": item_armour, "stats": stats,
-                "enchant": (dbc.text("SpellItemEnchantment", enchant_ids[0], 14) or "Enchantment #%d" % enchant_ids[0])
-                if enchant_ids[0] else "",
+                #By leewheel 20261202 附魔/宝石先读 DBC 的 zhCN 槽（field 18），没有再回退英文 field 14
+                "enchant": (dbc.text("SpellItemEnchantment", enchant_ids[0], 18)
+                            or dbc.text("SpellItemEnchantment", enchant_ids[0], 14)
+                            or "附魔 #%d" % enchant_ids[0]) if enchant_ids[0] else "",
                 "enchantId": enchant_ids[0],       # matched with an enchanter's order (_enchanted_by), then dropped
-                "gems": [dbc.text("SpellItemEnchantment", g, 14) or "Gem" for g in enchant_ids[2:5] if g],
+                "gems": [(dbc.text("SpellItemEnchantment", g, 18)
+                          or dbc.text("SpellItemEnchantment", g, 14) or "宝石") for g in enchant_ids[2:5] if g],
+                #End By leewheel
                 # The icon's file name for the item's look; the page asks icons/<name>.png, then the web.
                 "icon": icon_names.get(_int(item[29]), ""),
             }
@@ -392,8 +446,10 @@ class Armory:
                           "spellPower, critPct, dodgePct, parryPct, blockPct, resilience "
                           "FROM {c}.character_stats WHERE guid = %s".format(c=self.chars), (guid,))
         if saved:
-            keys = ("Health", "Strength", "Agility", "Stamina", "Intellect", "Spirit", "Armor", "Attack power",
-                    "Spell power", "Critical strike %", "Dodge %", "Parry %", "Block %", "Resilience")
+            #By leewheel 20261202 服务器存档属性名汉化（前端直接显示这些字符串）
+            keys = ("生命值", "力量", "敏捷", "耐力", "智力", "精神", "护甲", "攻击强度",
+                    "法术强度", "暴击 %", "躲闪 %", "招架 %", "格挡 %", "韧性")
+            #End By leewheel
             values = []
             for key, value in zip(keys, saved[0]):
                 number = float(_null(value) or 0)
@@ -402,8 +458,8 @@ class Armory:
             sheet["stats"] = {"source": "saved", "values": values}
         else:
             order = list(PRIMARY) + sorted(k for k in totals if k not in PRIMARY)
-            values = [{"name": "Armor", "value": armour}] if armour else []
-            values += [{"name": STAT_NAMES.get(k, "Stat %d" % k), "value": totals[k]} for k in order if totals.get(k)]
+            values = [{"name": "护甲", "value": armour}] if armour else []  #By leewheel 20261202 面板属性中文
+            values += [{"name": STAT_NAMES.get(k, "属性 %d" % k), "value": totals[k]} for k in order if totals.get(k)]
             sheet["stats"] = {"source": "gear", "values": values}
 
         # ---- professions and secondary skills
@@ -415,12 +471,15 @@ class Armory:
                 category, skill_name = dbc.get("SkillLine", skill, 1), dbc.text("SkillLine", skill, 3)
                 if category not in (9, 11) or "Racial" in skill_name:
                     continue
+                #By leewheel 20261202 SkillLine.dbc 的英文名翻成中文
+                skill_name = SKILL_ZH.get(skill_name, skill_name)
+                #End By leewheel
                 profession = category == 11
             elif skill in SKILLS:
                 skill_name, profession = SKILLS[skill]
             else:
                 continue
-            skills.append({"name": skill_name or "Skill %d" % skill, "value": _int(value), "max": _int(maximum),
+            skills.append({"name": skill_name or "技能 %d" % skill, "value": _int(value), "max": _int(maximum),
                            "profession": profession})
         skills.sort(key=lambda s: (not s["profession"], s["name"]))
         sheet["skills"] = skills
@@ -433,8 +492,12 @@ class Armory:
             "count": len(earned),
             # Points live in Achievement.dbc only: without it they are unknown, not zero.
             "points": sum(dbc.get("Achievement", _int(a), 39) for a, _ in earned) if with_achievements else None,
-            "latest": [{"id": _int(a), "name": dbc.text("Achievement", _int(a), 4) or "Achievement #%d" % _int(a),
+            #By leewheel 20261202 成就名优先用面板自带中文对照（21962 条），DBC 英文作回退
+            "latest": [{"id": _int(a),
+                        "name": ACHIEVEMENT_ZH.get(str(_int(a)))
+                                or dbc.text("Achievement", _int(a), 4) or "成就 #%d" % _int(a),
                         "at": _int(d)} for a, d in earned[:8]],
+            #End By leewheel
         }
         events = self._events(guid)
         if events is not None:
