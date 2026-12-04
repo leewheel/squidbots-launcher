@@ -121,6 +121,20 @@ CHAT_LOG = SETTINGS.get("chatLog") or os.path.join(os.path.dirname(COA_LOG), "Ch
 # where the verb (says, tells, whisper...) begins.
 CHAT_RE = re.compile(r"^(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s+)?Player (.+?) (?=(?:says|yells|emotes|whisper|tells|sends)\b)(.*)$")
 CHAT_TAIL = 16 * 1024 * 1024   # only the end of the file is read: a day of chat is far smaller
+
+def log_text(raw):
+    """世界服务器的日志由中文 Windows 写出，编码是 GBK/cp936；也可能已被改成 UTF-8。
+    先按 UTF-8 严解，失败再按 GBK，两者都不成才用替换字符。
+    以前一律按 UTF-8 解，中文机器人名与中文聊天会变成 U+FFFD，页面上显示成一串菱形。
+    //By leewheel 20261205
+    """
+    for enc in ("utf-8", "gbk"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", "replace")
+
 SPELLS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) coa (interrupt|dispel) spells: (.*)$")
 COUNT_RE = re.compile(r"([a-z ]+?) (\d+)/(\d+)")
 SPELL_RE = re.compile(r"\s*([^,]+?) \((\d+)\) x(\d+)")  # entries are separated by ", "
@@ -198,7 +212,7 @@ def chat_stats(hours=24, limit=12, bots=None, path=None):
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - CHAT_TAIL))
-        raw = handle.read().decode("utf-8", "replace")
+        raw = log_text(handle.read())
     for line in raw.splitlines()[1:]:               # the first line may be cut in half
         match = CHAT_RE.match(line.strip())
         if not match:
@@ -326,7 +340,7 @@ def read_chat_tail(path, limit=100, keep=None, start=CHAT_FIRST_READ, cap=CHAT_T
         while True:
             window = min(window, size, cap)
             handle.seek(size - window)
-            lines = handle.read(window).decode("utf-8", "replace").splitlines()
+            lines = log_text(handle.read(window)).splitlines()
             if window < size:
                 lines = lines[1:]                  # the first line may be cut in half
             found = []
@@ -391,7 +405,7 @@ def loot_feed(limit=12, hours=48, path=None):
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 2 * 1024 * 1024))
-        raw = handle.read().decode("utf-8", "replace")
+        raw = log_text(handle.read())
     for line in raw.splitlines()[1:]:
         match = LOOT_RE.match(line.strip())
         if not match:

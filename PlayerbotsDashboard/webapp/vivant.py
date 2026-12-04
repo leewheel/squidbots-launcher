@@ -191,7 +191,7 @@ class Vivant:
         for attempt in (0, 1):
             try:
                 with open(path, "rb") as handle:
-                    doc = json.loads(handle.read().decode("utf-8", errors="replace"))
+                    doc = json.loads(_log_text(handle.read()))
                 break
             except PermissionError as error:
                 if attempt:
@@ -576,11 +576,24 @@ def gear_find(row):
     return int(row.get("ilvl") or 0) > 0 and int(row.get("quality") or 0) < COLLECTION
 
 
+def _log_text(raw):
+    """世界服务器的日志是中文 Windows 写的，编码为 GBK/cp936；也可能已被改成 UTF-8。
+    先按 UTF-8 严解，失败再按 GBK，两者都不成才用替换字符——以前一律按 UTF-8 解，
+    中文机器人名会变成 U+FFFD，面板上显示成一串菱形。//By leewheel 20261205
+    """
+    for enc in ("utf-8", "gbk"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
 def loot_lines(data):
     """The finds of a piece of BotLoot.log, oldest first ("where": dungeon, raid, world; a line without " map ..." is the
     world's, or an older module's)."""
     rows = []
-    for line in data.decode("utf-8", errors="replace").splitlines():
+    for line in _log_text(data).splitlines():
         row = loot_line(line) if " looted " in line else None
         if row and gear_find(row):
             row["where"] = row.get("kind") or "world"
@@ -674,7 +687,7 @@ def auction_buys(path, keep=40, span=2 * 1024 * 1024):
             handle.seek(0, os.SEEK_END)
             start = max(0, handle.tell() - span)
             handle.seek(start)
-            lines = handle.read().decode("utf-8", errors="replace").splitlines()
+            lines = _log_text(handle.read()).splitlines()
     except OSError:
         return None
     if start:
@@ -716,7 +729,7 @@ def hourly_lines(path, span=HOURLY_SPAN):
             handle.seek(0, os.SEEK_END)
             start = max(0, handle.tell() - span)
             handle.seek(start)
-            lines = handle.read().decode("utf-8", errors="replace").splitlines()
+            lines = _log_text(handle.read()).splitlines()
     except OSError:
         return None
     stamp = lambda text: round(time.mktime(time.strptime(text, "%Y-%m-%d %H:%M:%S")))  # noqa: E731
@@ -755,7 +768,7 @@ def tail_jsonl(path, keep, span=256 * 1024, kept=None):
             handle.seek(0, os.SEEK_END)
             start = max(0, handle.tell() - span)
             handle.seek(start)
-            lines = handle.read().decode("utf-8", errors="replace").splitlines()
+            lines = _log_text(handle.read()).splitlines()
     except OSError:
         return None
     if start:
@@ -780,7 +793,7 @@ def tail_text(path, keep, span=64 * 1024):
             handle.seek(0, os.SEEK_END)
             start = max(0, handle.tell() - span)
             handle.seek(start)
-            lines = handle.read().decode("utf-8", errors="replace").splitlines()
+            lines = _log_text(handle.read()).splitlines()
     except OSError:
         return None
     if start:

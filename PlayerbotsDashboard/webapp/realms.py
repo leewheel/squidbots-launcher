@@ -135,6 +135,15 @@ def discover(root, settings, here, coa):
 ROYAUMES_KEY = re.compile(r"[\\/]Royaumes[\\/]([a-z][a-z0-9_-]*)[\\/]", re.I)
 
 
+def royaumes_dir(root):
+    """<根>\\Royaumes，没有再找 <根>\\Server\\Royaumes：本整合包的启动器把国度建在 Server 下面。//By leewheel 20261205"""
+    folder = os.path.join(root or "", "Royaumes")
+    if os.path.isdir(folder):
+        return folder
+    beside_server = os.path.join(root or "", "Server", "Royaumes")
+    return beside_server if os.path.isdir(beside_server) else folder
+
+
 def bound_key(settings):
     """The launcher folder (Royaumes\\<key>) a bound instance shows: "realmKey" in dashboard.json, else the folder its
     logs are read from (coaLog, lootLog, chatLog under Royaumes\\<key>\\Logs). Never guessed from a port: two realms may
@@ -157,7 +166,7 @@ def bind_state(root, settings, here, coa):
     key = bound_key(settings)
     world, ra_port, pid_file = 0, 0, None
     if key:
-        place = os.path.join(root or "", "Royaumes", key)
+        place = os.path.join(royaumes_dir(root), key)
         conf = os.path.join(place, "configs", "worldserver.conf")
         world, ra_port = _port(conf_value(conf, "WorldServerPort")), _port(conf_value(conf, "Ra.Port"))
         pid_file = os.path.join(place, ".state.json")
@@ -176,7 +185,7 @@ def bind_state(root, settings, here, coa):
 def launcher_realms(root, here, coa):
     """The launcher's realms (Royaumes\\<key>), by id."""
     realms = []
-    folder = os.path.join(root or "", "Royaumes")
+    folder = royaumes_dir(root)
     try:
         keys = sorted(os.listdir(folder))
     except OSError:
@@ -219,14 +228,14 @@ def launcher_realms(root, here, coa):
 def own_settings(root, key):
     """Royaumes\\<key>\\settings.json: the keys the player changed for this realm, by settings file (the launcher's
     layer 2). {} when there is none."""
-    saved = read_json(os.path.join(root, "Royaumes", key, "settings.json"))
+    saved = read_json(os.path.join(royaumes_dir(root), key, "settings.json"))
     return saved if isinstance(saved, dict) else {}
 
 
 def write_own_settings(root, key, changes):
     """Put `changes` ({file: {key: value}}) into Royaumes\\<key>\\settings.json, the way the launcher writes it: the
     launcher builds the realm's .conf files from it at the next start. Returns the keys written."""
-    path = os.path.join(root, "Royaumes", key, "settings.json")
+    path = os.path.join(royaumes_dir(root), key, "settings.json")
     own = own_settings(root, key)
     written = []
     for name, keys in changes.items():
