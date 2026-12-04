@@ -91,7 +91,7 @@ class Dashboard {
   // 结果把全局 configDir 写成了别的国度，主服因此按 rndlv 之类的前缀找机器人，面板永远 0 个（bug_162）。
   // 仪表盘 2.8 起非主服国度自己会读 Royaumes\<key>\configs\modules，根本不需要这里替它算，已整个删掉。
 
-  syncSettings(root) {
+  syncSettings(root, options) {
     const { settings } = this.paths(root);
     let current = {};
     try { current = JSON.parse(fs.readFileSync(settings, 'utf8')); } catch {}
@@ -103,8 +103,20 @@ class Dashboard {
     // AiPlayerbot.RandomBotAccountPrefix（rndlv）去 acore_characters 里找机器人，一条都找不到
     // →「0 个机器人在线」。
     // 所以这里恒定写回主服那份；别的国度不依赖它。
-    const modules = path.join(root, 'Server', 'configs', 'modules');
-    if (fs.existsSync(modules)) next.configDir = modules;
+    //By leewheel 20261204 修复 bug_173：鲜活世界等国度「0 个机器人在线」
+    //  dashboard 2.8 起自己会按 Royaumes\<key> 给每个国度单独算 configs\modules 和 Logs\bot-status.json，
+    //  但只要全局 configDir 指在主服那份，主服以外的国度就会拿主服的 AiPlayerbot.RandomBotAccountPrefix
+    //  （rndbot）去自己那个 acore_characters_living 库里找机器人 —— 一条都找不到 → 0 个。
+    //  正确做法：全局 configDir 只在「这次要起的是主服面板」时才写；起多国度面板时不写死，
+    //  留给 realms.py 按国度自己取。configDir 由 start() 的 realmKey 决定（见下）。
+    const mainOnly = !options || !options.realmKey;
+    if (mainOnly) {
+      const modules = path.join(root, 'Server', 'configs', 'modules');
+      if (fs.existsSync(modules)) next.configDir = modules;
+    } else if (next.configDir && String(next.configDir).includes(`${path.sep}configs${path.sep}modules`)) {
+      // 非主服面板：别把主服那份留在全局里，避免它盖掉国度自己的配置
+      delete next.configDir;
+    }
     //End By leewheel
     const mysqlExe = path.join(root, 'Server', 'mysql', 'bin', 'mysql.exe');
     if (fs.existsSync(mysqlExe)) next.mysqlExe = mysqlExe;
