@@ -702,8 +702,8 @@ App.pages.coadata = {
         <span class="coadata-title">${icon('book')}${esc(t('coa.title', 'COA 数据信息'))}</span>
         <small>${esc(t('coa.credit', '整理 西瓜（QQ 87862345）· 数据来源 B站魔兽特工'))}</small>
         <span class="spacer"></span>
-        <button class="button ghost small" data-action="coa-reload">${icon('refresh')}${esc(t('coa.reload', '刷新'))}</button>
-        <button class="button ghost small" data-tab="home">${esc(t('coa.back', '返回主页'))}</button>
+        <button class="button ghost small" data-action="coa-reload" title="${esc(t('coa.reload', '刷新'))}">${icon('refresh')}<span class="btn-label">${esc(t('coa.reload', '刷新'))}</span></button>
+        <button class="button ghost small" data-tab="home" title="${esc(t('coa.back', '返回主页'))}">${icon('arrow')}<span class="btn-label">${esc(t('coa.back', '返回主页'))}</span></button>
       </header>
       <iframe class="coadata-frame" id="coa-data-frame" src="conquest://launcher/coa-data/index.html" title="${esc(t('coa.title', 'COA 数据信息'))}"></iframe>
     </div>`;
@@ -786,9 +786,9 @@ App.pages.dashboard = {
         <span class="coadata-title">${icon('layers')}${esc(t('dash.title', '机器人面板'))}</span>
         <small>${esc(t('dash.barHint', '本机面板，直接在启动器里查看（不开浏览器）'))}</small>
         <span class="spacer"></span>
-        <button class="button ghost small" data-action="dash-embed-reload">${icon('refresh')}${esc(t('dash.reload', '刷新'))}</button>
-        <button class="button ghost small" data-action="dash-embed-browser">${icon('external')}${esc(t('dash.browser', '用浏览器打开'))}</button>
-        <button class="button ghost small" data-tab="home">${esc(t('dash.back', '返回主页'))}</button>
+        <button class="button ghost small" data-action="dash-embed-reload" title="${esc(t('dash.reload', '刷新'))}">${icon('refresh')}<span class="btn-label">${esc(t('dash.reload', '刷新'))}</span></button>
+        <button class="button ghost small" data-action="dash-embed-browser" title="${esc(t('dash.browser', '用浏览器打开'))}">${icon('external')}<span class="btn-label">${esc(t('dash.browser', '用浏览器打开'))}</span></button>
+        <button class="button ghost small" data-tab="home" title="${esc(t('dash.back', '返回主页'))}">${icon('arrow')}<span class="btn-label">${esc(t('dash.back', '返回主页'))}</span></button>
         <span class="dash-chips">${serviceChips(App.state.server)}</span>
       </header>
       ${notice}

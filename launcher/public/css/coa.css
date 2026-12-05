@@ -384,10 +384,27 @@ body::after {
 .coadata-bar .coadata-title svg { width: 16px; height: 16px; color: var(--accent); }
 .coadata-bar small { font: 11.5px var(--body); color: var(--faint); }
 .coadata-bar .spacer { flex: 1; }
+/* By leewheel 20261205 顶栏按钮挤成两行（「刷新／用浏览器打开／返回主页」被撑开）：
+   按钮一律不收缩、不换行，文字部分允许被省略号截断；窄窗口下先牺牲说明文字，保住按钮和状态灯。 */
+.coadata-bar { flex-wrap: nowrap; overflow: hidden; }
+.coadata-bar > .button { flex: none; white-space: nowrap; }
+.coadata-bar > .button .btn-label { display: inline; }
+.coadata-bar > .button > svg { width: 14px; height: 14px; }
+/* 返回按钮的箭头朝左，视觉上和「刷新」区分开 */
+.coadata-bar > .button[data-tab="home"] > svg { transform: rotate(180deg); }
+.coadata-bar small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coadata-bar .spacer { flex: 1 1 auto; }
+@media (max-width: 1180px) {
+  /* 宽度不够时只留图标，文字收起（悬停仍能看到 title 提示） */
+  .coadata-bar > .button .btn-label { display: none; }
+  .coadata-bar > .button { padding-left: 8px; padding-right: 8px; }
+}
 /* By leewheel 20261202 机器人面板页：「返回主页」右边常驻三个服务的状态灯（老大要求，不用退回首页看）。
-   工具条是单行 flex，灯多了让它换行而不是把按钮挤出去。 */
-.dash-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-left: 6px; min-width: 0; }
-.dash-chips .mini-service { font-size: 12px; color: var(--faint); white-space: nowrap; }
+   改成一枚紧凑胶囊：默认只显示灯 + 数字，悬停才展开全名，免得把工具条撑成两行。 */
+.dash-chips { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; min-width: 0; flex: none;
+  padding: 3px 8px; border: 1px solid rgba(224, 160, 80, .18); border-radius: 999px; background: rgba(0, 0, 0, .28); }
+.dash-chips .mini-service { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+.dash-chips .mini-service .mem { color: var(--faint); opacity: .85; }
 .coa-data-card .cdc-side .dash-chips { margin-left: 0; }
 /* By leewheel 20261202 面板页顶部的「那个国度/服务器没在运行」提示条 */
 .dash-notice {
