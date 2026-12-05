@@ -174,14 +174,17 @@ def periodes(maintenant, depuis, titre_depuis, plancher):
     fin = maintenant.strftime(FMT)
     pl = plancher or ""
     d24 = (maintenant - timedelta(hours=24)).strftime(FMT)
-    out = [("24h", ["Last 24 h", "Dernières 24 h"], max(d24, pl), fin, pl > d24)]
+    out = [("24h", ["最近 24 小时", "Last 24 h", "Dernières 24 h"], max(d24, pl), fin, pl > d24)]
     if depuis:
         t = (titre_depuis or "").split("|")
+        #By leewheel 20261205 三种语言（中/英/法）：中文按默认自日期起，英文法文照旧
+        zh = "自 " + depuis[:16]
         en = t[0].strip() or "Since " + depuis[:16]
         fr = (t[1].strip() if len(t) > 1 else "") or "Depuis le " + depuis[:16]
-        out.append(("depuis", [en, fr], max(depuis, pl), fin, pl > depuis))
+        out.append(("depuis", [zh, en, fr], max(depuis, pl), fin, pl > depuis))
     else:
-        out.append(("depuis", ["All recorded games", "Tout l'historique"], pl, fin, bool(pl)))
+        out.append(("depuis", ["全部已记录对局", "All recorded games", "Tout l'historique"], pl, fin, bool(pl)))
+    #End By leewheel
     return out
 
 

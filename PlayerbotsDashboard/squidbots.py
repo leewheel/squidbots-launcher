@@ -511,11 +511,15 @@ def live_status_body(ctx):
     live = load_live(ctx)
     if isinstance(live, dict):
         return _answer(live)
-    at, _parsed, bots = live
+    at, parsed, _encoded = live
     age = max(0, round(time.time() - float(at)))
     if age > STATUS_STALE:
         return _answer({"bots": [], "missing": "status file is %d s old; is the server running?" % age})
-    return _answer({"at": int(at), "age": age, "bots": zh_live_bots(bots)})  #By leewheel 20261203 机器人状态中文化
+    #By leewheel 20261205 load_live 的第三个返回值是已经序列化好的 JSON 字节（给不需要改写的接口直接用），
+    #  中文化要改内容，必须拿第二个返回值 parsed（原始 list/dict）。以前误用了第三个，
+    #  zh_live_bots 去迭代 bytes 就是一个个 int → TypeError: 'int' object is not iterable → /api/live 500。
+    #End By leewheel
+    return _answer({"at": int(at), "age": age, "bots": zh_live_bots(parsed)})  #By leewheel 20261203 机器人状态中文化
 
 
 # The public page's live view: live.json beside it, every LIVE_PUBLISH_EVERY seconds. Only the
@@ -788,7 +792,13 @@ def _load(path, empty):
 
 
 # Names shared by every realm (the world database and the DBC files are the same): read once.
-NAMES = {"specs": {}, "classes": {}, "zones": None, "xp_levels": {}}
+#By leewheel 20261205 补回 quests / creatures / objects 与它们的 _norm 索引：
+#  这四类键是 20261203 加中文化时用的，字典定义漏了 → load_names() 一进 NAMES["quests"] 就 KeyError，
+#  /api/live 直接 500，面板整页空白。缺一个键就是整页挂掉，这里一次性写全。
+NAMES = {"specs": {}, "classes": {}, "zones": None, "xp_levels": {},
+         "quests": {}, "creatures": {}, "objects": {},
+         "quests_norm": {}, "creatures_norm": {}, "objects_norm": {}}
+#End By leewheel
 NAMES_LOCK = threading.Lock()
 
 
@@ -1911,7 +1921,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             self._json({"error": "writes are allowed from this machine only"}, 403)
             return False
-        if origin and origin not in {"http://" + host for host in self._allowed_hosts()}:
+        #By leewheel 20261205 面板会被启动器用 iframe 嵌进去（conquest://launcher 这个源），
+        #  以前只认 http://127.0.0.1:PORT 自己的源，于是「心智 / 小号 / 传奇」这些写接口在启动器里一律 403
+        #  （浏览器里打开是好的，所以很难发现）。启动器那个源只在本机、只装载自家页面，一并放行。
+        if origin and origin not in ({"http://" + host for host in self._allowed_hosts()}
+                                     | {"conquest://launcher", "null"}):
             self._json({"error": "writes are allowed from this dashboard's own page only"}, 403)
             return False
         if content_type != "application/json":
