@@ -38,7 +38,8 @@ const MODES = {
   reborn: {
     //By leewheel 20261118 bug136：名字不能含 Bronzebeard / Warcraft Reborn——Ascension 客户端把这两个词
     // 认成官方付费国度，点"选择服务器"会打开 ascension.gg/shop，导致 Reborn 无法进入。
-    id: 3, name: 'CoaReborn', prefix: 'rndwr', step: 2,
+    //By leewheel 20261206 老大要求改用官网简称 WCR（Warcraft Reborn），不含被拦截的两个词，可用。
+    id: 3, name: 'WCR', prefix: 'rndwr', step: 2,
     keys: {
       // Dungeon Clear stays on the CoA realm only (not made for these modes yet).
       'mod_dungeon_clear.conf': { 'DungeonClear.Enable': '0' },
@@ -187,7 +188,20 @@ async function copyDump(root, args, target) {
 const hasDatabase = async (root, name) => (await sql(root, `SHOW DATABASES LIKE '${name}'`)) === name;
 
 // ---------------------------------------------------------------- realm files
-async function realmFile(root, key) { return readJson(path.join(dirOf(root, key), 'realm.json')); }
+//By leewheel 20261206 展示名改用官网简称 WCR：老盘 realm.json 里存的 CoaReborn 一律迁移成 WCR，
+// 否则游戏内 realmlist 与国度列表仍显示旧名（saved.name 优先于 MODES 默认值）。玩家自己改过的其它名字不动。
+async function realmFile(root, key) {
+  const file = path.join(dirOf(root, key), 'realm.json');
+  const saved = await readJson(file);
+  if (key === 'reborn' && saved && saved.name === 'CoaReborn') {
+    saved.name = 'WCR';
+    try {
+      await fsp.writeFile(`${file}.tmp-ren`, JSON.stringify(saved, null, 2));
+      await fsp.rename(`${file}.tmp-ren`, file);
+    } catch { /* 目录只读时只改内存值，不阻断启动 */ }
+  }
+  return saved;
+}
 async function ownSettings(root, key) {
   const own = (await readJson(path.join(dirOf(root, key), 'settings.json'))) || {};
   // Realms made by the first beta kept their number of bots in realm.json.

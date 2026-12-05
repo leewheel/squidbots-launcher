@@ -35,7 +35,8 @@ const DESCRIPTIONS = [
 const EXPANSIONS = [0, 1, 2];
 //By leewheel 20261118 bug136：Ascension 客户端把图名/文本名 "Bronzebeard"、"Warcraft Reborn" 认成官方付费的
 // Warcraft Reborn 国度——玩家点"选择服务器"会被引导去 ascension.gg/shop（Reborn 因此进不去）。
-// 默认值改为不含这两个词的 CoaReborn + Thrall1（Thrall1 有卡面、不覆盖文本名）。
+// 默认值改为不含这两个词的 WCR + Thrall1（Thrall1 有卡面、不覆盖文本名）。
+//By leewheel 20261206 老大要求用官网简称 WCR 取代 CoaReborn。
 //By leewheel 20261118 bug138：真正触发商店的是 GameMode 12 —— 客户端把它当「需要购买的 Alpha 模式」
 // （GlueLocalization 的 ALPHA_PURCHASE_REQUIRED = "从 Ascension.gg/shop 商店购买"）
 // 默认改成 11（普通模式）；玩法仍由 Royaumes/reborn 的 worldserver.conf（CoA.ClassModel=wcr）决定。
@@ -45,7 +46,7 @@ const DEFAULTS = {
     coa: { mode: 11, image: 'Voljin', description: 13977864, name: '', subtitle: '' },
     //By leewheel 20261118 bug139：wildcard 原来是 6（Wildcard 官方付费模式）→ 客户端跳商店，改 11
     wildcard: { mode: 11, image: 'Darkmoon', description: 13977904, name: 'Darkmoon', subtitle: '' },
-    reborn: { mode: 11, image: 'Thrall1', description: 1397607, name: 'CoaReborn', subtitle: '' },
+    reborn: { mode: 11, image: 'Thrall1', description: 1397607, name: 'WCR', subtitle: '' },
     //By leewheel 20261118 bug139：dawnrise 原来是 9（Free-Pick 官方付费模式）→ 客户端跳商店，改 11
     dawnrise: { mode: 11, image: 'Dawnrise', description: 13977920, name: 'Dawnrise', subtitle: 'Free Pick' },
     //By leewheel 20261115 第 5 个国度：Malfurion（3.0 鲜活世界服），卡面用上游二版背景（不再是 Thrall1）
@@ -76,7 +77,9 @@ function clean(value) {
 //By leewheel 20261118 bug139：同时把磁盘上残留的所有非 11 的 GameMode（6 百搭 / 9 自由拍卖 / 12 Reborn 等
 // 官方付费模式）统一改成 11 —— 否则玩家点「选择服务器」照样被引导到 ascension.gg/shop。
 const OFFICIAL_REBORN = { image: 'Bronzebeard', name: 'Bronzebeard', subtitle: 'Warcraft Reborn' };
-const SAFE_REBORN = { image: 'Thrall1', name: 'CoaReborn', subtitle: '' };
+//By leewheel 20261206 展示名由 CoaReborn 改为官网简称 WCR；老盘里存的 CoaReborn 也一并迁移。
+const SAFE_REBORN = { image: 'Thrall1', name: 'WCR', subtitle: '' };
+const LEGACY_REBORN_NAMES = ['CoaReborn'];
 const CLIENT_MODE = 11;
 async function migrateCards(root, saved, cards) {
   const realms = { ...cards.realms };
@@ -87,7 +90,7 @@ async function migrateCards(root, saved, cards) {
   {
     const fixed = { ...reborn };
     if (fixed.image === OFFICIAL_REBORN.image) fixed.image = SAFE_REBORN.image;
-    if (fixed.name === OFFICIAL_REBORN.name) fixed.name = SAFE_REBORN.name;
+    if (fixed.name === OFFICIAL_REBORN.name || LEGACY_REBORN_NAMES.includes(fixed.name)) fixed.name = SAFE_REBORN.name;
     if (fixed.subtitle === OFFICIAL_REBORN.subtitle) fixed.subtitle = SAFE_REBORN.subtitle;
     if (fixed.image !== reborn.image || fixed.name !== reborn.name || fixed.subtitle !== reborn.subtitle)
     {

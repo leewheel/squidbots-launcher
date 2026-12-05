@@ -28,7 +28,7 @@ test('the defaults: Vanilla, and the official look of the three realms', () => {
   assert.equal(lines['RealmCards.Realm.3.GameMode'], '11');
   assert.equal(lines['RealmCards.Realm.2.Image'], '"Darkmoon"');
   assert.equal(lines['RealmCards.Realm.3.DescriptionSpell'], '1397607');
-  assert.equal(cards.listName(cards.DEFAULTS.realms.reborn), 'CoaReborn');
+  assert.equal(cards.listName(cards.DEFAULTS.realms.reborn), 'WCR');
 });
 
 test('an older core gets only the game modes and the expansion', () => {
