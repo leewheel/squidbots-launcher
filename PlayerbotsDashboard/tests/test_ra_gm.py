@@ -376,6 +376,27 @@ class DungeonLootTest(unittest.TestCase):
         rows = watch._dungeon_loot(0)["rows"]
         self.assertEqual((rows[1]["bossName"], rows[0]["bossName"], rows[1]["mapName"]), ("Antu'sul", None, None))
 
+    def test_simulated_dungeons_fill_the_dungeons_tab(self):
+        """The user, 05/12: simulated dungeons ran and the Dungeons tab said 0 (they give items without a loot)."""
+        from webapp import vivant
+        here = tempfile.mkdtemp()
+        realm = realms.Realm("coa", 1, "CoA", {"auth": "a", "characters": "c", "world": "w"}, here, here, [], here, "rndbot",
+                             here=here)
+        ctx = type("Ctx", (), {"realm": realm, "file": realm.file, "coa_log": os.path.join(here, "CoaBots.log"),
+                               "loot_log": os.path.join(here, "BotLoot.log"), "db": realm.db, "bot_like": "RNDBOT%"})()
+        asked = []
+
+        def query(sql):
+            asked.append(sql)
+            return [("1796480000", "Sewdi", "1", "60", "Helm of Tests", "4321", "4", "63", "289")] if "coa_item_origin" in sql else []
+        with open(ctx.loot_log, "w", encoding="utf-8") as out:
+            out.write("\n".join(self.LINES) + "\n")
+        rows = vivant.Vivant(ctx, query=query, squidbot_dir=here)._dungeon_loot(1796480100)["rows"]
+        sim = [r for r in rows if r.get("sim")]
+        self.assertEqual([(r["where"], r["item"], r["map"], r["quality"]) for r in sim], [("dungeon", "Helm of Tests", 289, 4)])
+        self.assertIn("LIKE 'RNDBOT%'", next(s for s in asked if "coa_item_origin" in s))      # bots only: players stay private
+        self.assertEqual(rows[0]["item"], "Helm of Tests")                                     # newest first, with the journal's
+
 
 class EnchantersTest(unittest.TestCase):
     """CoA Economy's enchanters (3.3.1): rare formulas, the ranking by faction, the feed, the armory's parts."""

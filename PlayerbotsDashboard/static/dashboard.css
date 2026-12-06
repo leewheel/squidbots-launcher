@@ -405,6 +405,24 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); backdrop-filter: blur(3px); }
 .tabs button[aria-selected="true"] { color: var(--gold-bright); border-color: var(--border);
   background: linear-gradient(180deg, rgba(14, 108, 99, .6), rgba(8, 60, 66, .6)); text-shadow: 0 1px 1px #000; }
 
+/* ---------- menu groups and the tabs of a page made of several ---------- */
+.nav-group { display: flex; flex-direction: column; gap: 4px; }
+.nav-group[hidden] { display: none; }
+.nav-title { margin: 12px 8px 2px; font-family: var(--display); font-size: 10.5px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--hairline); padding-bottom: 4px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; margin: 0 0 12px; width: fit-content; max-width: 100%;
+  background: rgba(2, 8, 12, .7); border: 1px solid var(--hairline); border-radius: 3px; }
+.subtabs[hidden], #gmPage > [hidden] { display: none !important; }
+.subtabs a { font-family: var(--display); font-weight: 600; font-size: 12px; letter-spacing: .03em; padding: 5px 13px; border-radius: 2px;
+  border: 1px solid transparent; color: var(--text-muted); text-decoration: none; }
+.subtabs a:hover { color: var(--text-primary); }
+.subtabs a[aria-current="page"] { color: var(--gold-bright); border-color: var(--border);
+  background: linear-gradient(180deg, rgba(14, 108, 99, .6), rgba(8, 60, 66, .6)); text-shadow: 0 1px 1px #000; }
+
+.part-title { margin: 26px 0 10px; font-family: var(--display); font-size: 15px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--gold-bright); border-bottom: 1px solid var(--hairline); padding-bottom: 6px; }
+.vivant-part:first-child .part-title { margin-top: 8px; }
+
 /* ---------- roster ---------- */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 6px; }
 .toolbar input { width: 240px; max-width: 100%; }
@@ -460,6 +478,9 @@ footer { color: var(--text-muted); font-size: 12px; text-align: center; padding:
     overflow: visible;
   }
   .brand { display: none; }
+  .nav-group { display: contents; }
+  .nav-group[hidden] { display: none; }
+  .nav-title { display: none; }
   .nav-link { flex-direction: column; gap: 3px; padding: 3px 2px; font-size: 9.5px; letter-spacing: 0; min-width: 0; flex: 1 1 0; text-align: center; }
   .nav-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .nav-link[aria-current="page"] { box-shadow: inset 0 3px 0 var(--gold-bright); }
@@ -716,6 +737,8 @@ h2 .state-badge { margin-left: 8px; vertical-align: 3px; }
   font: 13px var(--body); color: var(--text-primary); background: #03090d; border: 1px solid var(--border); border-radius: 3px; padding: 6px 9px; }
 .gm-console textarea { width: 100%; resize: vertical; }
 .gm-filter { width: 100%; margin-bottom: 10px; }
+.gm-plan { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 6px; }
+.gm-plan input[type="time"], .gm-plan select { padding: 4px 6px; }
 .gm-buttons, .gm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .gm-row input[type="number"] { width: 92px; }
 .gm-row input[type="text"] { flex: 1 1 120px; min-width: 0; }
@@ -782,6 +805,21 @@ a { color: var(--accent); }
 .ico { border-radius: 9px; border: 1px solid var(--hairline); background-color: rgba(6, 18, 26, .9);
   box-shadow: inset 0 0 8px rgba(0, 0, 0, .6); width: 30px; height: 30px; font-size: 15px; }
 .nav-link[aria-current="page"] .ico { border-color: rgba(63, 224, 197, .55); box-shadow: 0 0 12px rgba(63, 224, 197, .25); }
+/* A page waiting for its data (05/12). */
+.loading { display: flex; align-items: center; gap: 10px; padding: 18px 4px; color: var(--text-primary); font-size: 14px; }
+.loading i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(63, 224, 197, .25); border-top-color: var(--accent);
+  animation: spin .8s linear infinite; flex: none; }
+.first-load { padding: 10px 4px; }
+.first-load[hidden] { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading i { animation-duration: 3s; } }
+/* New tickets nobody answered: a red count on the Tickets link (05/12). */
+.nav-link { position: relative; }
+.nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #d8343f; color: #fff;
+  font: 700 11.5px/20px var(--body); letter-spacing: 0; text-align: center; box-shadow: 0 0 10px rgba(216, 52, 63, .55); }
+@media (max-width: 760px) {
+  .nav-badge { position: absolute; top: 0; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; margin: 0; }
+}
 
 /* ---- top bar ---- */
 .topbar h1 { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
@@ -875,9 +913,17 @@ tbody tr:hover td { background: var(--tint); }
 
 @media (max-width: 760px) {
   .side { background: rgba(3, 10, 15, .96); }
-  /* Eleven pages on a phone: the icons alone, the page title says where you are. */
+  /* Up to 18 pages on a phone: the icons alone, the page title says where you are. The bar scrolls sideways when they
+     do not fit (a game master's menu), each icon keeps a thumb's width. */
   .nav-link span { display: none; }
-  .nav-link { padding: 6px 0; }
+  .nav-link { padding: 6px 0; flex: 1 0 44px; }
+  .side { overflow-x: auto; overflow-y: hidden; justify-content: flex-start; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .side::-webkit-scrollbar { display: none; }
+  /* Wide tables outside a .scroll box (the alts, IA Legends) scroll inside their card, never widen the page. */
+  table.legends { display: block; overflow-x: auto; }
+  /* A grid's card may shrink below its content's width (a long name, a table): it scrolls inside, the page does not. */
+  .grid > *, .world-layout > *, .bots-layout > * { min-width: 0; }
+  .grid > .card { overflow-x: auto; }
 }
 
 /* the launcher's line icons in the menu */
@@ -973,3 +1019,62 @@ table.mind-memory td { vertical-align: top; }
 .bot-flag { display: inline-block; vertical-align: middle; margin-right: 6px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); flex: none; }
 .bot-lang-pick { display: flex; align-items: center; }
 .bot-lang-pick select { flex: 1; min-width: 0; }
+
+/* ---- shared page: GM sign-in (static/access.js) ---- */
+.access-box { display: flex; align-items: center; gap: 8px; }
+/* The sign-in at the bottom of the menu on a computer (05/12); the top bar's stays for phones. */
+.access-side { margin-top: auto; position: sticky; bottom: -18px; padding: 12px 10px 18px; display: flex; flex-direction: column; gap: 8px;
+  border-top: 1px solid var(--hairline); background: linear-gradient(180deg, rgba(3, 9, 14, 0), rgba(3, 9, 14, .96) 18%); }
+.access-side .nav-title { margin: 0; }
+.access-side .meta { margin: 0; font-size: 12px; line-height: 1.35; }
+.access-side .btn { width: 100%; }
+.access-who { display: flex; align-items: center; gap: 9px; margin: 0; }
+.access-who > span { display: flex; flex-direction: column; min-width: 0; }
+.access-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-who .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); flex: none; }
+@media (min-width: 761px) { .access-box { display: none; } }
+@media (max-width: 760px) { .access-side { display: none; } }
+.access-dialog { width: min(420px, calc(100vw - 32px)); padding: 22px; }
+.access-dialog h2 { margin: 0 0 8px; }
+.access-dialog label { display: grid; gap: 4px; margin: 12px 0; }
+.access-dialog input { width: 100%; min-height: 40px; }
+.access-error { min-height: 20px; color: var(--bad); }
+[data-page="market"] .card:has([data-ahbot]) { display: var(--ahbot, block); }
+body.shared { --ahbot: none; }
+@media (min-width: 761px) { body.shared .search input { width: 130px; } body.shared .topbar { gap: 8px; } }
+
+/* ---- tickets, restart (static/server.js) ---- */
+.gm-tickets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.gm-tickets li { padding: 12px 14px; border-radius: 10px; background: rgba(0, 0, 0, .28); }
+.gm-tickets textarea { width: 100%; margin-top: 8px; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 10px; color: var(--text-primary); background: var(--tint); border: 1px solid var(--border); }
+.gm-said { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gm-count { margin: 4px 0 0; font-size: 16px; }
+.gm-count b { color: var(--gold-bright); font-size: 22px; }
+.gm-said.gm { padding-left: 12px; border-left: 2px solid var(--accent); }
+
+/* View as (this machine's page): the select beside the language button, and a gold edge while it previews another menu. */
+select.view-as { width: auto; padding: 4px 8px; font-size: 12px; }
+body.viewing-as nav.side { box-shadow: inset -3px 0 0 var(--gold-bright); }
+
+/* The armory's front page: two top-10 columns, one card a line (rank, name and level, value). */
+.top-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.top-row { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 10px; text-decoration: none;
+  background: rgba(255, 255, 255, .035); border-left: 3px solid var(--hairline); color: var(--text-primary); }
+.top-row:hover { background: rgba(255, 255, 255, .07); }
+.top-row.alliance { border-left-color: var(--alliance); }
+.top-row.horde { border-left-color: var(--horde); }
+.top-rank { width: 1.4em; text-align: center; font-weight: 700; color: var(--text-muted, #999); font-variant-numeric: tabular-nums; }
+.top-1 .top-rank { color: #f2c264; } .top-2 .top-rank { color: #c9d1d9; } .top-3 .top-rank { color: #d08a4e; }
+.top-who { display: flex; flex-direction: column; min-width: 0; }
+.top-who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-who .badge { margin-left: 4px; font-size: 10px; }
+.top-value { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; flex: none; }
+.top-value b { color: var(--gold-bright, #f2c264); font-size: 1.1em; font-variant-numeric: tabular-nums; }
+.top-columns h2 { margin-top: 0; }
+
+/* Live chat (moderators) and the server's logs (Server control), 05/12 */
+.livechat .toolbar, .logs-zone .toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.livechat label.check, .logs-zone label.check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.livechat label.check input, .logs-zone label.check input { width: auto; min-width: 0; flex: none; margin: 0; padding: 0; }
+.logs-zone .logs-lines { max-height: 520px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
+.logs-zone .log-warn { color: #e0b040; }

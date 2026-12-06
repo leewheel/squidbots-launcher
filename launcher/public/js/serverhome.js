@@ -326,13 +326,11 @@ function launcherVersionLine() {
             : '';
   const warn = phase === 'error' || (phase === 'uptodate' && update.unknown);
   const tail = state ? `<span class="launcher-ver-sep">·</span><span class="launcher-ver-state${warn ? ' bad' : ''}">${esc(state)}</span>` : '';
-  // 下载/安装/已就绪时首页有横幅，这里不再重复给按钮；其余状态都留一个手动入口
-  //By leewheel 20261202 老大点明：这个按钮原先叫「检查更新」，和「检查」页那个更新包检查撞名，
-  // 玩家分不清是在查启动器还是在查服务端/客户端。这里改成「检查启动器更新」，再加一句悬停说明，
-  // 说清它只管启动器自己，服务端与客户端的更新包要去「检查」页。
-  const checkLabel = t('home.launcherCheck', '检查启动器更新');
-  const checkHint = t('home.launcherCheckHint', '只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页');
-  const check = busy ? '' : `<button class="launcher-ver-check" data-action="launcher-check" title="${esc(checkHint)}"${warn ? ' data-force="1"' : ''}>${esc(checkLabel)}</button>`;
+  //By leewheel 20261206 老大要求把「检查更新」做成主页按钮区的大按钮（见 homeUpdateButton）。
+  // 这里只留启动器自身的版本状态文字，不再放文字链按钮 —— 否则同一件事两个入口，玩家反而分不清该点哪个。
+  // 启动器自身有新版时仍留一个极小入口，因为它和下面的服务端/客户端更新是两回事。
+  const launcherNewer = phase === 'uptodate' && !!update.newer;
+  const check = busy || !launcherNewer ? '' : `<button class="launcher-ver-check" data-action="launcher-check" title="${esc(t('home.launcherCheckHint', '只检查启动器本身有没有新版本'))}">${esc(t('home.launcherCheckShort', '更新启动器'))}</button>`;
   return `<p class="launcher-ver" id="launcher-ver">${esc(t('home.launcherVersion', '启动器版本 v{version}', { version }))}${tail}${check}</p>`;
 }
 function homeView() {
@@ -420,14 +418,16 @@ function homeView() {
         ${startupFailView()}
         <div class="mini-services">${lights}</div>
         ${realmStrip(info)}
-        <div class="play-row"><div class="split-button ${button[3]}">
-          <button class="split-main" data-action="${button[2]}" ${button[2] ? '' : 'disabled'} title="${esc(info.bots?.installed || info.botsBuiltIn ? t('home.withBots', 'Database, login, world and bots') : t('home.withoutBots', 'Database, login and world'))}">${icon(button[0])}<span><strong>${esc(button[1])}</strong><small>${esc(info.bots?.installed || info.botsBuiltIn ? t('home.withBots', 'Database, login, world and bots') : t('home.withoutBots', 'Database, login and world'))}</small></span></button>
-          <button class="split-more" data-action="play-menu" aria-label="${esc(t('classic.more', 'More'))}">${icon('chevron')}</button>
-          <div class="split-menu" id="play-menu" hidden>${menu.map(([action, id, label]) => `<button data-action="${action}" ${id ? `data-id="${id}"` : ''}>${esc(label)}</button>`).join('')}</div>
-        </div>
-        ${playButton()}
-        ${registerButton()}
-      </div>${App.state.addon?.clientTooNew ? `<p class="client-old">${icon('warning')}<span>${esc(t('home.clientTooNew', 'Your Ascension client is newer than this server handles ({file}): {note}', { file: App.state.addon.clientTooNew.file, note: App.state.addon.clientTooNew.note?.[App.state.settings.language] || App.state.addon.clientTooNew.note?.en || '' }))}</span></p>` : ''}${App.state.addon?.clientOutdated ? `<p class="client-old">${icon('warning')}<span>${esc(t('home.clientOld', 'Your Ascension client is not up to date ({file} is missing or old): open the official Ascension launcher once to update it (Manastorm needs it).', { file: App.state.addon.clientOutdated }))}</span></p>` : ''}
+        <div class="play-row"><div class="action-group">
+          <div class="ag-split ${button[3]}">
+            <button class="ag-main" data-action="${button[2]}" ${button[2] ? '' : 'disabled'} title="${esc(info.bots?.installed || info.botsBuiltIn ? t('home.withBots', 'Database, login, world and bots') : t('home.withoutBots', 'Database, login and world'))}">${icon(button[0])}<span>${esc(button[1])}</span></button>
+            <button class="ag-more" data-action="play-menu" aria-label="${esc(t('classic.more', 'More'))}">${icon('chevron')}</button>
+            <div class="split-menu" id="play-menu" hidden>${menu.map(([action, id, label]) => `<button data-action="${action}" ${id ? `data-id="${id}"` : ''}>${esc(label)}</button>`).join('')}</div>
+          </div>
+          ${playButton()}
+          ${homeUpdateButton()}
+          ${registerButton()}
+        </div></div>${App.state.addon?.clientTooNew ? `<p class="client-old">${icon('warning')}<span>${esc(t('home.clientTooNew', 'Your Ascension client is newer than this server handles ({file}): {note}', { file: App.state.addon.clientTooNew.file, note: App.state.addon.clientTooNew.note?.[App.state.settings.language] || App.state.addon.clientTooNew.note?.en || '' }))}</span></p>` : ''}${App.state.addon?.clientOutdated ? `<p class="client-old">${icon('warning')}<span>${esc(t('home.clientOld', 'Your Ascension client is not up to date ({file} is missing or old): open the official Ascension launcher once to update it (Manastorm needs it).', { file: App.state.addon.clientOutdated }))}</span></p>` : ''}
         <span class="chip classic-folder" title="${esc(info.path)}">${icon('folder')}<span>${esc(info.path)}</span></span>
       </div>
       <aside class="classic-side">${updateCard()}${componentCards()}
@@ -902,7 +902,7 @@ function stopServerLog() { if (logTimer) { clearInterval(logTimer); logTimer = 0
 // Play: the game client of this PC. Dimmed while no game folder is known; a click then asks for it.
 function playButton() {
   const client = App.state.addon?.client;
-  return `<button class="play-game${client ? '' : ' unset'}" data-action="game-play" title="${esc(client ? t('home.playIn', 'Start the game: {path}', { path: client }) : t('home.playPick', 'Choose your game folder (the one with Ascension.exe), then play'))}">${icon('play')}<span>${esc(t('home.play', 'Play'))}</span></button>`;
+  return `<button class="ag-btn" data-action="game-play" title="${esc(client ? t('home.playIn', 'Start the game: {path}', { path: client }) : t('home.playPick', 'Choose your game folder (the one with Ascension.exe), then play'))}">${icon('play')}<span>${esc(t('home.play', 'Play'))}</span></button>`;
 }
 App.actions['game-play'] = button => guard(async () => {
   const info = App.state.server;
@@ -919,7 +919,30 @@ App.actions['game-play'] = button => guard(async () => {
 // 本机服务器的「注册」就是创建进游戏用的账号（世界控制台的 account create），
 // 所以做成弹窗：不用离开主页，也不用翻进「本机服务器 → 设置」里找那个表单。
 function registerButton() {
-  return `<button class="button ghost register-account" data-action="account-register" title="${esc(t('home.registerHint', 'Create the account you log in with'))}">${icon('user')}<span>${esc(t('home.register', 'Register'))}</span></button>`;
+  return `<button class="ag-btn" data-action="account-register" title="${esc(t('home.registerHint', 'Create the account you log in with'))}">${icon('user')}<span>${esc(t('home.register', 'Register'))}</span></button>`;
+}
+
+//By leewheel 20261206 老大要求：主页按钮区加「检查更新」，点开就是那个更新弹窗（直接能用）。
+// 以前要「检查」页 → 找按钮才看得到更新，步骤太绕。
+// 数据源用后台常驻推送的 App.state.releaseAvailable（首页横幅用的也是它），
+// 比只在开了弹窗才有值的 releaseInfo 可靠；"正在更新"看 releaseRun。
+function homeUpdateButton() {
+  const avail = App.state.releaseAvailable;
+  const run = App.state.releaseRun;
+  const running = !!(run && run.phase && !run.done && !run.error);
+  const count = Number(avail?.pendingCount || 0) || (avail?.version ? 1 : 0);
+  const newer = !running && count > 0;
+  const hint = running
+    ? t('home.updateRunning', '正在更新，点开看进度')
+    : newer
+      ? t('home.updateNew', '有 {n} 个新版本可以装，点开即可安装', { n: count })
+      : t('home.updateHint', '检查服务端与客户端有没有新版本，点开就能装');
+  const label = running
+    ? t('home.updateRunningShort', '更新中')
+    : newer
+      ? t('home.updateNewShort', '有新版本' + (count > 1 ? ` ${count}` : ''))
+      : t('home.update', '检查更新');
+  return `<button class="ag-btn${newer ? ' newer' : ''}" data-action="verify-update" title="${esc(hint)}">${icon(running ? 'refresh' : 'download')}<span>${esc(label)}</span>${newer ? '<i class="dot"></i>' : ''}</button>`;
 }
 
 // 注册页：账号名 + 密码 + 可选 GM。建号要写数据库，world 必须先在跑。

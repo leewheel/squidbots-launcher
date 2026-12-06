@@ -71,7 +71,7 @@ class Market:
                 entry["value"] += value
         priciest = self.query(
             "SELECT IFNULL(t.name, CONCAT('#', i.itemEntry)), i.itemEntry, IFNULL(t.Quality, 1), i.count, "
-            "h.buyoutprice, GREATEST(h.lastbid, h.startbid), h.time - UNIX_TIMESTAMP(), h.houseid, %s, "
+            "h.buyoutprice, GREATEST(h.lastbid, h.startbid), IF(h.time > UNIX_TIMESTAMP(), h.time - UNIX_TIMESTAMP(), 0), h.houseid, %s, "
             "IFNULL(t.ItemLevel, 0) %s WHERE h.buyoutprice > 0 ORDER BY h.buyoutprice DESC LIMIT 15" % (seller, joins))
         top = [{"name": name, "item": int(entry), "quality": int(quality), "count": int(count),
                 "buyout": int(buyout), "bid": int(bid), "left": max(0, int(left)), "house": _house(house),

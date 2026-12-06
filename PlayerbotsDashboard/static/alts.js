@@ -64,7 +64,6 @@ const ALTS_WORDS = {
     warn: { bot: "le mot « bot » est refusé en jeu : ces mots seraient ignorés, l’humeur seule resterait",
             sentence: "une phrase de plus de 110 caractères est refusée en jeu : coupe-la en deux" },
   },
-  //By leewheel 20261205 简体中文语言包（与 en 键一一对应）
   zh: {
     title: "小号性格",
     intro: "当你自己的角色作为机器人在队伍里时，每个角色都可以有自己的性格：一种脾气加几句话。"
@@ -96,7 +95,6 @@ const ALTS_WORDS = {
     warn: { bot: "游戏里不接受“机器人”这个词：这些话会被忽略，只留下脾气",
             sentence: "超过 110 个字的长句游戏里不接受：请拆成两句" },
   },
-  //End By leewheel
 };
 let ALTS = null, ALTS_NOTE = "";
 
@@ -152,7 +150,7 @@ async function altsChange(action, body) {
     result = { error: String(error) };
   }
   if (result.errors || result.error) {
-    ALTS_NOTE = result.error || Object.values(result.errors).map(v => w.errors[v] || v).join(" · ");
+    ALTS_NOTE = result.error || Object.values(result.errors).map(v => (lang === "fr" && w.errors[v]) || v).join(" · ");
   } else {
     ALTS = result;
     // the world reads the table again within a minute; with its console, at once

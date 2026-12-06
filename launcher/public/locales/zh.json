@@ -1908,7 +1908,14 @@
   "dash.browser": "用浏览器打开",
   "dash.back": "返回主页",
   "home.launcherCheck": "检查启动器更新",
-  "home.launcherCheckHint": "只检查启动器本身有没有新版本；服务端与客户端的新版本请到「检查」页",
+  "home.launcherCheckHint": "只检查启动器本身有没有新版本",
+  "home.launcherCheckShort": "更新启动器",
+  "home.update": "检查更新",
+  "home.updateNewShort": "有新版本",
+  "home.updateRunningShort": "更新中",
+  "home.updateHint": "检查服务端与客户端有没有新版本，点开就能装",
+  "home.updateNew": "有 {n} 个新版本可以装，点开即可安装",
+  "home.updateRunning": "正在更新，点开看进度",
   "dash.realmNotRunning": "{name} 现在没有运行：面板里会是空的。先在首页把它启动起来。",
   "dash.serverNotRunning": "服务器现在没有运行：面板里会是空的。先在首页启动服务器。"
 }

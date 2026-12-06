@@ -48,7 +48,7 @@ const WORDS = {
     logsDone: "Done: worldserver.conf now writes the journals. Restart the game server; the cards fill as the bots play.",
     logsNoFile: "worldserver.conf was not found next to the module configs.",
     navPvp: "PvP",
-    pvpLoading: "Reading the battlegrounds and arenas…",
+    pvpLoading: "Reading the battlegrounds and arenas…", loading: "Loading…",
     pvpError: "The PvP figures could not be read: ",
     pvpBgTitle: "Battlegrounds", pvpBgSub: "games and wins per side",
     pvpArenaTitle: "Arenas", pvpArenaSub: "rated fights, skirmishes not counted",
@@ -77,11 +77,16 @@ const WORDS = {
     botLangSavedStopped: "Saved in playerbots.conf (backed up first). It applies when the server starts.",
     locale: "en-GB",
     tagline: "Conquest of Azeroth · bots, live",
-    searchBot: "Search a bot", otherLang: "中文",
-    navWorld: "World", navBots: "Bots", navStats: "Stats",
+    searchBot: "Search a bot", otherLang: "FR",
+    navWorld: "World", navBots: "Bots", navStats: "Stats", navEconomy: "Economy", navLoot: "Loot", navGroups: "Groups & dungeons",
     navChat: "Chat & Loot", navChatOnly: "Chat", navSettings: "Settings", navArmory: "Armory",
+    groupPublic: "Public", groupModerator: "Moderator", groupGm: "Game master", groupAdmin: "Admin",
+    navOverview: "Overview", navRankings: "Rankings", navTickets: "Tickets", navReports: "Reports", navOnline: "Who is online", navLiveChat: "Live chat",
+    navAccounts: "Create account", navActivity: "GM activity", navControl: "Server control", navHealth: "Health", navBotsHealth: "Bots health",
     navRealms: "Realms", navServer: "Server", navMarket: "Auction house", navVivant: "Living world", navGm: "Game master", navMinds: "Minds",
-    pageTitles: { world: "World", bots: "Bots", stats: "Stats", realms: "Realms", server: "Server health", vivant: "Living world",
+    pageTitles: { economy: "Economy", loot: "General loot", groups: "Groups & dungeons", tickets: "Tickets", reports: "Reports from the game", online: "Who is online", livechat: "Live chat", accounts: "Create an account", activity: "GM activity",
+      control: "Server control", "vivant/health": "Bots health",
+      world: "World", bots: "Bots", stats: "Stats", realms: "Realms", server: "Server health", vivant: "Living world",
       market: "Auction house", gm: "Game master tools", minds: "Minds: bots that talk (CoA Mind)",
       chat: "Chat & Loot", pvp: "PvP", settings: "Settings", armory: "Armory" },
     realmModes: { coa: "Conquest of Azeroth", wildcard: "Wildcard", reborn: "Warcraft Reborn", dawnrise: "Dawnrise", living: "Squid World" },
@@ -93,19 +98,7 @@ const WORDS = {
     realmTotalBots: n => n + " bots in all", realmNoFigures: "No figures yet: the database did not answer.",
     realmSpark: "bots online, last hours", realmTickHelp: "time the world takes for one update: under 100 ms is smooth",
     realmUptime: "Up for ",
-    mapTitle: "Map",
-    mapsCardTitle: "Maps", focusTitle: "Watching", focusNone: "Pick a bot on the map or in the Bots list to follow it here.",
-    mapZoneBots: (t, n) => t + ": " + n + " bot(s)", mapBotsOf: (h, o) => h + " of " + o + " online bots",
-    mapClickHint: "Click a zone to open its map. Hover a bot for its status.",
-    mapAway: n => n + " bot(s) in instances or on maps with no world outline",
-    mapStale: m => "Positions are from the last save, not live: " + m,
-    mapLive: s => "Live positions, " + s + " s old", mapSaved: "Positions are from the last character save",
-    serverDownTitle: "The game server is not reachable.", serverDownBody: " Live figures are unavailable",
-    serverDownSettings: ", but bot settings can still be changed: the configuration files are read when the server starts, so edits made now apply at the next start.",
-    mapArtCount: n => n + " maps on this machine", mapArtNotYet: "not extracted yet",
-    mapArtPrompt: "This map has no background yet. The dashboard can take the continent and zone maps from your own game client. It takes about two minutes and needs nothing installed.",
-    mapArtHelp: "Takes the continent and zone maps from your own game client. About two minutes, nothing to install. About 70 MB, copied to the public page too when one is set up. Run it again after a client patch.",
-    mapArtExtracting: "Extracting…", mapArtAgain: "Extract again", mapArtGo: "Extract maps",
+    mapTitle: "Map", focusTitle: "Watching", focusNone: "Pick a bot on the map or in the Bots list to follow it here.",
     rosterTitle: "Every bot online", rosterFilter: "Filter by name, zone or class",
     sortLevel: "Level", sortName: "Name", sortZone: "Zone", sortIlvl: "Item level",
     ilvlHelp: "Average item level worn, from the hourly equipment survey",
@@ -170,13 +163,6 @@ const WORDS = {
       attack: "Attack", aoe: "Area spells", heal: "Heal", "group heal": "Group heal", hot: "Heal over time",
       taunt: "Taunt", defensive: "Defensive", dispel: "Dispel", interrupt: "Interrupt", buff: "Buff",
     },
-    //By leewheel 20261203 bot card / roster labels that were hard-coded English
-    bcHealth: "Health", bcMana: "Mana", bcRage: "Rage", bcFocus: "Focus", bcEnergy: "Energy",
-    bcRunic: "Runic", bcPower: "Power", bcIdle: "Idle", bcDead: "Dead", bcOnline: "Online",
-    bcOffline: "Offline", bcQuests: "Quests", bcKills: "kills", bcGold: "g", bcDoing: "Doing",
-    bcNoLive: "No live status: ", bcGroup: "Group of ", bcLead: ", led by ",
-    bcMore: n => n + " more: narrow the filter.",
-    //End By leewheel
   },
   fr: {
     arenaBotsTitle: "Arènes des bots",
@@ -194,7 +180,7 @@ const WORDS = {
     logsDone: "C'est fait : worldserver.conf écrit maintenant les journaux. Redémarrez le serveur de jeu ; les cartes se rempliront à mesure que les bots jouent.",
     logsNoFile: "worldserver.conf est introuvable à côté des configs des modules.",
     navPvp: "JcJ",
-    pvpLoading: "Lecture des champs de bataille et des arènes…",
+    pvpLoading: "Lecture des champs de bataille et des arènes…", loading: "Chargement…",
     pvpError: "Les chiffres JcJ n'ont pas pu être lus : ",
     pvpBgTitle: "Champs de bataille", pvpBgSub: "parties et victoires par camp",
     pvpArenaTitle: "Arènes", pvpArenaSub: "combats cotés, escarmouches non comptées",
@@ -224,10 +210,15 @@ const WORDS = {
     locale: "fr-FR",
     tagline: "Conquest of Azeroth · bots en direct",
     searchBot: "Chercher un bot", otherLang: "EN",
-    navWorld: "Monde", navBots: "Bots", navStats: "Statistiques",
+    navWorld: "Monde", navBots: "Bots", navStats: "Statistiques", navEconomy: "Économie", navLoot: "Butin", navGroups: "Groupes et donjons",
     navChat: "Chat et butin", navChatOnly: "Chat", navSettings: "Réglages", navArmory: "Armurerie",
+    groupPublic: "Public", groupModerator: "Modérateur", groupGm: "Maître de jeu", groupAdmin: "Admin",
+    navOverview: "Vue d'ensemble", navRankings: "Classements", navTickets: "Tickets", navReports: "Rapports", navOnline: "Qui est en ligne", navLiveChat: "Chat en direct",
+    navAccounts: "Créer un compte", navActivity: "Activité des GM", navControl: "Contrôle du serveur", navHealth: "Santé", navBotsHealth: "Santé des bots",
     navRealms: "Royaumes", navServer: "Serveur", navMarket: "Hôtel des ventes", navVivant: "Monde vivant", navGm: "Maître de jeu", navMinds: "Minds",
-    pageTitles: { world: "Monde", bots: "Bots", stats: "Statistiques", realms: "Royaumes", server: "Santé du serveur", vivant: "Monde vivant",
+    pageTitles: { economy: "Économie", loot: "Butin général", groups: "Groupes et donjons", tickets: "Tickets", reports: "Rapports du jeu", online: "Qui est en ligne", livechat: "Chat en direct", accounts: "Créer un compte", activity: "Activité des GM",
+      control: "Contrôle du serveur", "vivant/health": "Santé des bots",
+      world: "Monde", bots: "Bots", stats: "Statistiques", realms: "Royaumes", server: "Santé du serveur", vivant: "Monde vivant",
       market: "Hôtel des ventes", gm: "Outils de maître de jeu", minds: "Minds : des bots qui parlent (CoA Mind)",
       chat: "Chat et butin", pvp: "JcJ", settings: "Réglages", armory: "Armurerie" },
     realmModes: { coa: "Conquest of Azeroth", wildcard: "Wildcard", reborn: "Warcraft Reborn", dawnrise: "Dawnrise", living: "Squid World" },
@@ -239,19 +230,7 @@ const WORDS = {
     realmTotalBots: n => n + " bots en tout", realmNoFigures: "Pas encore de chiffres : la base n'a pas répondu.",
     realmSpark: "bots en ligne, dernières heures", realmTickHelp: "temps d'une mise à jour du monde : sous 100 ms, c'est fluide",
     realmUptime: "En ligne depuis ",
-    mapTitle: "Carte",
-    mapsCardTitle: "Cartes", focusTitle: "Suivi", focusNone: "Choisissez un bot sur la carte ou dans la liste des bots pour le suivre ici.",
-    mapZoneBots: (t, n) => t + " : " + n + " bot(s)", mapBotsOf: (h, o) => h + " sur " + o + " bots en ligne",
-    mapClickHint: "Cliquez une zone pour ouvrir sa carte. Survolez un bot pour son état.",
-    mapAway: n => n + " bot(s) en instance ou sur une carte sans contour",
-    mapStale: m => "Positions de la dernière sauvegarde, pas en direct : " + m,
-    mapLive: s => "Positions en direct, il y a " + s + " s", mapSaved: "Positions de la dernière sauvegarde du personnage",
-    serverDownTitle: "Le serveur de jeu est injoignable.", serverDownBody: " Les chiffres en direct sont indisponibles",
-    serverDownSettings: ", mais les réglages des bots restent modifiables : les fichiers sont lus au démarrage du serveur, les changements faits maintenant s’appliquent au prochain démarrage.",
-    mapArtCount: n => n + " cartes sur cette machine", mapArtNotYet: "pas encore extraites",
-    mapArtPrompt: "Cette carte n’a pas encore de fond. Le tableau de bord peut prendre les cartes de continents et de zones de votre propre client de jeu. Cela prend environ deux minutes et n’installe rien.",
-    mapArtHelp: "Prend les cartes de continents et de zones de votre propre client de jeu. Environ deux minutes, rien à installer. Environ 70 Mo, copiés aussi vers la page publique quand il y en a une. À relancer après un patch du client.",
-    mapArtExtracting: "Extraction…", mapArtAgain: "Extraire encore", mapArtGo: "Extraire les cartes",
+    mapTitle: "Carte", focusTitle: "Suivi", focusNone: "Choisissez un bot sur la carte ou dans la liste des bots pour le suivre ici.",
     rosterTitle: "Tous les bots en ligne", rosterFilter: "Filtrer par nom, zone ou classe",
     sortLevel: "Niveau", sortName: "Nom", sortZone: "Zone", sortIlvl: "Niveau d’objet",
     ilvlHelp: "Niveau d’objet moyen porté, d’après le relevé horaire de l’équipement",
@@ -319,13 +298,6 @@ const WORDS = {
       hot: "Soin sur la durée", taunt: "Provocation", defensive: "Défensif", dispel: "Dissipation",
       interrupt: "Interruption", buff: "Amélioration",
     },
-    //By leewheel 20261203 libellés de la fiche bot / liste, auparavant en dur en anglais
-    bcHealth: "Santé", bcMana: "Mana", bcRage: "Rage", bcFocus: "Concentration", bcEnergy: "Énergie",
-    bcRunic: "Runique", bcPower: "Énergie", bcIdle: "Inactif", bcDead: "Mort", bcOnline: "En ligne",
-    bcOffline: "Hors ligne", bcQuests: "Quêtes", bcKills: "tués", bcGold: "or", bcDoing: "En cours",
-    bcNoLive: "Pas d'état en direct : ", bcGroup: "Groupe de ", bcLead: ", dirigé par ",
-    bcMore: n => n + " de plus : affinez le filtre.",
-    //End By leewheel
   },
   zh: {
     arenaBotsTitle: "机器人竞技场",
@@ -477,16 +449,17 @@ const WORDS = {
       attack: "普通攻击", aoe: "范围法术", heal: "治疗", "group heal": "群体治疗", hot: "持续治疗",
       taunt: "嘲讽", defensive: "防御", dispel: "驱散", interrupt: "打断", buff: "增益",
     },
-  },
+  
+    groupPublic: "公开",
+    navAccounts: "创建账号",
+    navOverview: "总览",},
 };
 
-let lang = "zh";
+let lang = "en";
 try {
-  //By leewheel 20261205 换键名：旧版默认英文，访问过的人 localStorage 里存着 "en"，
-  //  沿用旧键会让老玩家更新后仍是英文。新键从空开始 → 一律回到中文默认；玩家自己切英文后照常记住。
-  const stored = localStorage.getItem("squidbots-lang-zh");
-  if (stored === "fr" || stored === "en" || stored === "zh") lang = stored;
-} catch (error) { /* 隐私窗口：用中文 */ }
+  const stored = localStorage.getItem("squidbots-lang");
+  if (stored === "fr" || stored === "en") lang = stored;
+} catch (error) { /* private window: English it is */ }
 let W = WORDS[lang];
 // All the loot in one place, Living world > General loot (the user, 24/11): the Chat page keeps the chat only,
 // in the public copy too (Living world is public since the same day, read only).
@@ -548,6 +521,13 @@ const NAV_ICONS = {
   "vivant": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>",
   "gm": "<path d=\"M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z\"/><path d=\"m9 12 2 2 4-4\"/>",
   "minds": "<path d=\"M5 6h14v9H10l-5 4z\"/><path d=\"M9 10h.01M12 10h.01M15 10h.01\"/>",
+  "tickets": "<path d=\"M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4Z\"/><path d=\"M14 7v10\"/>",
+  "reports": "<path d=\"M6 3h9l3 3v15H6Z\"/><path d=\"M9 10h6M9 14h6M9 18h4\"/>",
+  "online": "<circle cx=\"9\" cy=\"9\" r=\"3\"/><path d=\"M3 19c1-3 3.5-4.5 6-4.5s5 1.5 6 4.5\"/><circle cx=\"18\" cy=\"8\" r=\"2\"/>",
+  "accounts": "<circle cx=\"10\" cy=\"8\" r=\"4\"/><path d=\"M3 20c1.3-3.5 4-5 7-5s5.7 1.5 7 5M19 8v6M16 11h6\"/>",
+  "activity": "<path d=\"M4 12h4l2-5 4 10 2-5h4\"/>",
+  "loot": "<path d=\"M6 9h12l-1 11H7Z\"/><path d=\"M9 9V7a3 3 0 0 1 6 0v2\"/><path d=\"M12 13v3\"/>",
+  "groups": "<circle cx=\"8\" cy=\"9\" r=\"3\"/><circle cx=\"16\" cy=\"9\" r=\"3\"/><path d=\"M3 19c0-3 2.5-5 5-5s5 2 5 5M11 19c0-3 2.5-5 5-5s5 2 5 5\"/>",
   "armory": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6\"/>",
   "settings": "<path d=\"M18.88 9.87L21.41 10.09L21.41 13.91L18.88 14.13L18.37 15.36L18.37 15.36L20.00 17.30L17.30 20.00L15.36 18.37L14.13 18.88L14.13 18.88L13.91 21.41L10.09 21.41L9.87 18.88L8.64 18.37L8.64 18.37L6.70 20.00L4.00 17.30L5.63 15.36L5.12 14.13L5.12 14.13L2.59 13.91L2.59 10.09L5.12 9.87L5.63 8.64L5.63 8.64L4.00 6.70L6.70 4.00L8.64 5.63L9.87 5.12L9.87 5.12L10.09 2.59L13.91 2.59L14.13 5.12L15.36 5.63L15.36 5.63L17.30 4.00L20.00 6.70L18.37 8.64L18.88 9.87Z\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>"
 };
@@ -558,9 +538,17 @@ for (const node of document.querySelectorAll(".ico[data-icon]")) {
 
 /* ---------------- pages ---------------- */
 // The public copy is read-only: no settings, and no armory (it asks the game database, see static/armory.js).
-const PRIVATE_PAGES = ["settings", "armory", "server", "market", "gm"];
+const PRIVATE_PAGES = ["settings", "armory", "server", "market", "gm", "tickets", "reports", "online", "accounts", "activity", "control"];
+// Views of one page: the GM page shows one part at a time, each its own entry in the menu.
+// economy and groups: Living world parts with a menu entry of their own (the user, 05/12); the auction house sits under economy.
+const VIEWS = { economy: "vivant", loot: "vivant", groups: "vivant", tickets: "gm", reports: "gm", online: "gm", livechat: "gm", accounts: "gm", activity: "gm", control: "gm" };
+// Server control is one page since 05/12 (the user: the control, Health and Bots health had too much in common, and the
+// tabs hid them): the GM page's control part, then the server's health (page "server"), then the bots' (Living world's).
+const ALSO = { control: ["server", "vivant"] };
+// Pages that read as one, with tabs at their top: [hash, words of the tab].
+const SUBTABS = { overview: [["world", "navWorld"], ["realms", "navRealms"]], rankings: [["stats", "navStats"]] };
 const PAGES = ["realms", "world", "bots", "stats", "chat", "pvp", "server", "vivant", "market", "gm", "minds", "settings", "armory"]
-  .filter(page => !PUBLIC || !PRIVATE_PAGES.includes(page));
+  .concat(Object.keys(VIEWS)).filter(page => !PUBLIC || !PRIVATE_PAGES.includes(page));
 if (PUBLIC) {
   for (const page of PRIVATE_PAGES) {
     for (const node of document.querySelectorAll('.nav-link[href="#' + page + '"]')) node.remove();
@@ -572,27 +560,74 @@ function hashParts() {
   try { hash = decodeURIComponent(hash); } catch (error) { /* a malformed link: take it as it is */ }
   return hash.split("/");
 }
-let PAGE = "world";
+let PAGE = "world", VIEW = "world";
+function renderSubTabs() {
+  for (const nav of document.querySelectorAll(".subtabs")) {
+    const tabs = (SUBTABS[nav.dataset.set] || []).filter(([hash]) => PAGES.includes(hash.split("/")[0]) &&
+      !(hash === "realms" && (!REALMS || REALMS.length < 2)));
+    const mine = tabs.some(([hash]) => hash === VIEW);
+    nav.hidden = tabs.length < 2 || !mine;
+    nav.innerHTML = nav.hidden ? "" : tabs.map(([hash, words]) => '<a href="#' + hash + '"' + (hash === VIEW ? ' aria-current="page"' : "") + ">" + esc(W[words]) + "</a>").join("");
+  }
+}
 function showPage() {
   const wanted = hashParts()[0];
   // Old links to the loot (and a short "#loot") open Living world > General loot.
-  if (wanted === "loot") { location.replace("#vivant/loot"); return; }
-  PAGE = PAGES.includes(wanted) && !(wanted === "realms" && REALMS && REALMS.length < 2) ? wanted : "world";
-  for (const page of document.querySelectorAll(".page")) page.hidden = page.dataset.page !== PAGE;
+  // General loot has its own entry since 05/12 (the user): "#loot", and the old "#vivant/loot".
+  if (wanted === "vivant" && hashParts()[1] === "loot") { location.replace("#loot"); return; }
+  // Living world's old tabs, and the auction house (now under Economy).
+  const part = hashParts()[1];
+  if (wanted === "market" || (wanted === "vivant" && ["economy", "enchanters"].includes(part))) { location.replace("#economy"); return; }
+  if (wanted === "vivant" && part === "groups") { location.replace("#groups"); return; }
+  // Health and Bots health are in Server control now.
+  if ((wanted === "server" || (wanted === "vivant" && part === "health")) && document.querySelector('.nav-link[href="#control"]')) { location.replace("#control"); return; }
+  // The Chat page is gone: the staff's Live chat replaced it (the user, 05/12); elsewhere its old link opens Living world.
+  if (wanted === "chat") { location.replace(document.querySelector('.nav-link[href="#livechat"]') ? "#livechat" : "#vivant"); return; }
+  VIEW = PAGES.includes(wanted) && !(wanted === "realms" && REALMS && REALMS.length < 2) ? wanted : "world";
+  if (VIEW === "vivant" && hashParts()[1] === "health") VIEW = "vivant/health";
+  PAGE = VIEWS[VIEW] || VIEW.split("/")[0];
+  // Economy shows the auction house under the bots' economy, where the page has one (the server's own and the shared page).
+  // On the shared page (access.js's ME), Server control's health parts are an administrator's: below, the sign-in banner alone.
+  const also = typeof ME === "object" && ME && (ME.level || 0) < 3 ? [] : ALSO[VIEW] || [];
+  for (const page of document.querySelectorAll(".page")) page.hidden = page.dataset.page !== PAGE && !(VIEW === "economy" && page.dataset.page === "market") && !also.includes(page.dataset.page);
+  if (also.length) {                     // in the order the page reads: the control first
+    const first = document.querySelector('.page[data-page="' + PAGE + '"]');
+    let after = first;
+    for (const name of also) { const page = document.querySelector('.page[data-page="' + name + '"]'); if (page && first) { after.after(page); after = page; } }
+  }
   for (const link of document.querySelectorAll(".nav-link")) {
-    if (link.getAttribute("href") === "#" + PAGE) link.setAttribute("aria-current", "page");
+    const also = (link.dataset.tabs || "").split(" ").concat(VIEW === "vivant/health" && link.getAttribute("href") === "#control" ? ["vivant/health"] : []);
+    if (link.getAttribute("href") === "#" + VIEW || also.includes(VIEW)) {
+      link.setAttribute("aria-current", "page");
+      // On a phone the menu is a bar that may scroll sideways: keep the current page's icon in sight.
+      if (link.offsetParent && link.parentElement.closest(".side").scrollWidth > innerWidth) link.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     else link.removeAttribute("aria-current");
   }
-  document.getElementById("pageTitle").textContent = W.pageTitles[PAGE];
+  document.getElementById("pageTitle").textContent = W.pageTitles[VIEW] || W.pageTitles[PAGE];
+  renderSubTabs();
   renderRealmChip();
   if (PAGE === "pvp") loadPvp();
   if (PAGE === "realms") renderRealms();
-  /* private:start */if (PAGE === "chat") { loadFeed(); renderBotLang(); renderLogSetup("logSetupChat"); }
+  /* private:start */if (PAGE === "settings") { renderBotLang(); renderLogSetup("logSetupChat"); }
   if (PAGE === "pvp") { renderLogSetup("logSetupPvp"); renderArenaBots(); renderPvpSetup(); }
   if (PAGE === "armory" && typeof renderArmory === "function") renderArmory();
-  if (typeof showServerPage === "function") showServerPage(PAGE);
+  if (typeof showServerPage === "function") showServerPage(VIEW === "economy" ? "market" : PAGE);
   if (typeof showMindsPage === "function") showMindsPage(PAGE);/* private:end */
   if (typeof showVivantPage === "function") showVivantPage(PAGE);
+  showLoading();
+}
+// A page waiting for its data says so (the user, 05/12: a page blank for 3 s looked broken). The page's own drawing
+// replaces it when the data comes.
+const loadingHtml = text => '<div class="loading" role="status"><i aria-hidden="true"></i>' + esc(text || W.loading) + "</div>";
+function showLoading() {
+  for (const id of ["vivantPage", "gmPage", "serverPage", "marketPage", "mindsPage", "armory", "pvp"]) {
+    const host = document.getElementById(id);
+    if (host && !host.closest(".page[hidden]") && !host.childElementCount && !host.textContent.trim()) host.innerHTML = loadingHtml();
+  }
+  // The first figures of all (Overview, Bots, Rankings): one line above the page until they come.
+  const first = document.getElementById("firstLoad");
+  if (first) first.hidden = !!LAST;
 }
 window.addEventListener("hashchange", showPage);
 
@@ -630,7 +665,7 @@ async function loadRealms() {
   }
   renderRealmSwitch();
   renderRealmChip();
-  for (const node of document.querySelectorAll('.nav-link[href="#realms"]')) node.hidden = REALMS.length < 2;
+  renderSubTabs();
   for (const node of document.querySelectorAll('.nav-link[href="#settings"]')) node.hidden = !CONFIG_EDIT;
   for (const id of ["arenaBotsCard", "botLangCard", "logSetupChatCard", "logSetupPvpCard"]) {
     const card = document.getElementById(id);
@@ -695,20 +730,15 @@ function renderRealms() {
     const players = PUBLIC ? realm.players : live.players != null ? live.players : counts.playersOnline;
     total.bots += bots || 0; total.players += players || 0; total.ram += live.ramMo || 0;
     if (state === "running") total.up++;
-    const tick = live.tickMean != null ? live.tickMean : live.tick;
     const tiles = [[W.realmBots, bots == null ? "–" : num(bots), counts.bots != null ? W.realmTotalBots(num(counts.bots)) : ""],
       [W.realmPlayers, players == null ? "–" : num(players), ""]];
-    if (!PUBLIC) {
-      tiles.push([W.realmLevel, counts.avgLevel ? one(counts.avgLevel) : "–", counts.maxLevel ? "max " + counts.maxLevel : ""],
-        [W.realmTick, tick == null ? "–" : num(tick) + " ms", "", tickClass(tick)],
-        [W.realmRam, live.ramMo == null ? "–" : gigabytes(live.ramMo), ""],
-        [W.realmCrashes, num(realm.crashes || 0), "", realm.crashes ? "bad" : ""]);
-    }
+    // The tick, the memory, the crashes and the uptime are Server control's (one place each, with their curves).
+    if (!PUBLIC) tiles.push([W.realmLevel, counts.avgLevel ? one(counts.avgLevel) : "–", counts.maxLevel ? "max " + counts.maxLevel : ""]);
     const spark = PUBLIC ? "" : sparkline((realm.spark || []).map(p => p.bots), "var(--realm)");
     return '<article class="realm-card mode-' + esc(realm.mode) + " " + state + (realm.key === REALM ? " current" : "") +
       '" data-realm="' + esc(realm.key) + '" tabindex="0">' +
       '<header><span class="gem big" aria-hidden="true"></span><div><h3>' + esc(realm.name) + "</h3>" +
-      '<span class="meta">' + esc(W.realmModes[realm.mode] || realm.mode) + (live.uptime ? " · " + esc(W.realmUptime + live.uptime) : "") + "</span></div>" +
+      '<span class="meta">' + esc(W.realmModes[realm.mode] || realm.mode) + "</span></div>" +
       '<span class="state-badge ' + state + '">' + esc(W.realmState[state]) + "</span></header>" +
       '<div class="realm-tiles">' + tiles.map(t => '<div class="rt ' + (t[3] || "") + '"><span class="label">' + esc(t[0]) +
         '</span><b class="num">' + esc(t[1]) + "</b>" + (t[2] ? '<span class="meta">' + esc(t[2]) + "</span>" : "") + "</div>").join("") + "</div>" +
@@ -718,7 +748,6 @@ function renderRealms() {
   }).join("");
   host.innerHTML = '<div class="figures realm-totals">' +
     [[W.realmsTotal, total.up + " / " + REALMS.length, ""], [W.realmBots, num(total.bots), ""], [W.realmPlayers, num(total.players), ""]]
-      .concat(PUBLIC ? [] : [[W.realmRam, total.ram ? gigabytes(total.ram) : "–", ""]])
       .map(f => '<div class="figure"><div class="label">' + esc(f[0]) + '</div><div class="value num">' + esc(f[1]) + "</div></div>").join("") +
     '</div><div class="realm-grid">' + cards + "</div>";
 }
@@ -730,13 +759,11 @@ document.addEventListener("keydown", event => {
 
 /* ---------------- language ---------------- */
 document.getElementById("langButton").addEventListener("click", () => {
-  //By leewheel 20261201 中文 ↔ English 切换（法语块保留，供临时排查时手动改 localStorage 使用）
-  lang = lang === "zh" ? "en" : "zh";
-  try { localStorage.setItem("squidbots-lang-zh", lang); } catch (error) { /* ignore */ }
+  lang = lang === "en" ? "fr" : "en";
+  try { localStorage.setItem("squidbots-lang", lang); } catch (error) { /* ignore */ }
   applyWords();
   showPage();
   if (LAST) render(LAST);
-  renderFeed();
   renderRealmSwitch();
 });
 
@@ -870,7 +897,7 @@ function renderFigures(data) {
     [W.figLevels, num(session.levels), [session.levelHours ? W.figLevelsFoot(one(session.levelHours)) : "",
       session.cap ? W.figAtCap(num(session.atCap || 0), session.cap) : ""].filter(Boolean).join(" · ")],
     [W.figServer, one((data.uptime || {}).runHours != null ? data.uptime.runHours : (data.uptime || {}).hours) + " h",
-      [PUBLIC ? W.figServerRunning : W.figServerMemory(num((data.server || {}).ramMo)),
+      [W.figServerRunning,
         (data.uptime || {}).runHours != null ? W.figServerTotal(one(data.uptime.hours)) : ""].filter(Boolean).join(" · ")],
   ];
   for (const figure of figures) {
@@ -1006,7 +1033,6 @@ function renderWatch(data) {
     [W.watchDead, watch.deadNow, watch.deadNow > 30],
     [W.watchStuck, missing ? "-" : watch.stuck,
       !missing && watch.stuck > ((data.totals || {}).online || 1000) * 0.1],
-    [W.watchCrashes, PUBLIC ? "-" : server.crashes24h, server.crashes24h > 0],
   ];
   for (const cell of cells) {
     host.append(el("div", {}, '<div class="k">' + esc(cell[0]) + '</div><div class="n' + (cell[2] ? " alert" : "") +
@@ -1113,13 +1139,18 @@ function renderXpRate(data) {
   });
 }
 
+// Most talkative sits in Living world, under Where they are (the user, 05/12: no menu link of its own).
+// Living world redraws its cards on its own timer, so it calls renderChat() again with the last tally.
+let CHAT_TALLY = null;
 function renderChat(data) {
+  if (data) CHAT_TALLY = data.chat || null;
   const host = document.getElementById("chat");
-  const chat = data.chat;
+  const chat = CHAT_TALLY;
   const sub = document.getElementById("chatSub");
+  if (!host || !sub) return;
   if (!chat) { sub.textContent = ""; host.innerHTML = '<p class="empty">' + esc(W.chatNone) + "</p>"; return; }
   sub.textContent = W.chatSub(num(chat.messages), num(chat.talkers));
-  rankedList(host, chat.top, {
+  rankedList(host, (chat.top || []).slice(0, 5), {          // in small: the five chattiest
     value: t => t.messages, unit: W.chatUnit,
     line2: t => t.channel ? W.chatChannel(num(t.channel)) : W.chatOther,
   });
@@ -1134,7 +1165,7 @@ let PVP = null, PVP_AT = 0, PVP_WINDOW = "24h";
 async function loadPvp() {
   const host = document.getElementById("pvp");
   if (PVP && !PVP.error && Date.now() - PVP_AT < 60000) { renderPvp(); return; }
-  if (!PVP) host.innerHTML = '<p class="empty">' + esc(W.pvpLoading) + "</p>";
+  if (!PVP) host.innerHTML = loadingHtml(W.pvpLoading);
   try {
     PVP = await (await fetch(realmFile(PVP_API), { cache: "no-store" })).json();
     PVP_AT = Date.now();
@@ -1347,28 +1378,7 @@ document.addEventListener("click", async event => {
 // (channels, say, whispers), from the translations in ai_playerbot_texts. No AI involved.
 const BOT_LANG_KEY = "AiPlayerbot.BotTextLocale";
 
-// -1 (the server's default, "the game client") is English: the client exists in English only (user, 02/12)
-const botLangShown = value => (value === "-1" ? "0" : String(value));
-// Small flags drawn here (no image pack): BotTextLocale values, and the alts' en / fr / es
-const BOT_FLAGS = {
-  // English: the United States flag (user, 02/12 16:28), drawn here: 13 stripes, the canton with dots for the stars
-  "0": '<rect width="60" height="40" fill="#b22234"/><path d="M0 4.62H60M0 10.8H60M0 16.9H60M0 23.1H60M0 29.2H60M0 35.4H60" stroke="#fff" stroke-width="3.08"/>'
-    + '<rect width="24" height="21.54" fill="#3c3b6e"/><g fill="#fff"><circle cx="2.4" cy="2.2" r="1"/><circle cx="7.2" cy="2.2" r="1"/><circle cx="12" cy="2.2" r="1"/><circle cx="16.8" cy="2.2" r="1"/><circle cx="21.6" cy="2.2" r="1"/><circle cx="4.8" cy="5.6" r="1"/><circle cx="9.6" cy="5.6" r="1"/><circle cx="14.4" cy="5.6" r="1"/><circle cx="19.2" cy="5.6" r="1"/><circle cx="2.4" cy="9" r="1"/><circle cx="7.2" cy="9" r="1"/><circle cx="12" cy="9" r="1"/><circle cx="16.8" cy="9" r="1"/><circle cx="21.6" cy="9" r="1"/><circle cx="4.8" cy="12.4" r="1"/><circle cx="9.6" cy="12.4" r="1"/><circle cx="14.4" cy="12.4" r="1"/><circle cx="19.2" cy="12.4" r="1"/><circle cx="2.4" cy="15.8" r="1"/><circle cx="7.2" cy="15.8" r="1"/><circle cx="12" cy="15.8" r="1"/><circle cx="16.8" cy="15.8" r="1"/><circle cx="21.6" cy="15.8" r="1"/><circle cx="4.8" cy="19.2" r="1"/><circle cx="9.6" cy="19.2" r="1"/><circle cx="14.4" cy="19.2" r="1"/><circle cx="19.2" cy="19.2" r="1"/></g>',
-  "2": '<rect width="20" height="40" fill="#0055a4"/><rect x="20" width="20" height="40" fill="#fff"/><rect x="40" width="20" height="40" fill="#ef4135"/>',
-  "6": '<rect width="60" height="40" fill="#aa151b"/><rect y="10" width="60" height="20" fill="#f1bf00"/>',
-};
-const FLAG_OF_LANG = { en: "0", fr: "2", es: "6" };
-function botFlag(value) {
-  const art = BOT_FLAGS[FLAG_OF_LANG[value] || value];
-  return '<svg class="bot-flag" viewBox="0 0 60 40" width="18" height="12" aria-hidden="true"' + (art ? "" : ' style="visibility:hidden"') + ">" + (art || "") + "</svg>";
-}
-// a select marked data-bot-flag keeps the flag just before it in step with its value
-document.addEventListener("change", event => {
-  const select = event.target;
-  if (!select.matches || !select.matches("select[data-bot-flag]")) return;
-  const flag = select.previousElementSibling;
-  if (flag && flag.classList.contains("bot-flag")) flag.outerHTML = botFlag(select.value);
-});
+// botLangShown, botFlag and the flags: in minds.js (the shared page's Minds needs them too).
 
 async function renderBotLang() {
   const host = document.getElementById("botLang");
@@ -1399,71 +1409,9 @@ async function renderBotLang() {
   });
 }
 
-/* ---------------- live chat feed ---------------- */
-// Read from GET /api/chat every 5 s while the Chat page is open. The public copy has no
-// API behind it, so the feed is left out there.
-let FEED_KIND = "";
-let FEED_LINES = null;     // the last answer, redrawn on a language switch
-let FEED_KEY = "";         // skip the redraw when nothing changed, so a hover or a scroll survives
-let FEED_ASKED = 0;        // drop answers that arrive after a newer request
-let feedTimer = null;
-
 // One chat line in the log's own words: "HH:MM:SS", the kind (or the channel's name) and "to X".
 const chatTime = at => (at ? at.slice(11, 19) : "");
 const chatKindLabel = line => line.channel || W.chatKinds[line.kind] || line.kind;
-
-function renderFeed() {
-  const host = document.getElementById("feed");
-  const sub = document.getElementById("feedSub");
-  if (!FEED_LINES) return;
-  sub.textContent = W.feedSub(num(FEED_LINES.length));
-  if (!FEED_LINES.length) {
-    const filtered = FEED_KIND || document.getElementById("feedSearch").value.trim();
-    host.innerHTML = '<p class="empty">' + esc(filtered ? W.feedQuiet : W.feedNone) + "</p>";
-    return;
-  }
-  host.innerHTML = "<table><tbody>" + FEED_LINES.map(line =>
-    '<tr class="chat-' + esc(line.kind) + '">'
-    + '<td class="meta num feed-time" title="' + esc(line.at || "") + '">' + esc(chatTime(line.at)) + "</td>"
-    + '<td class="feed-who"><span class="name">' + esc(line.speaker) + "</span></td>"
-    + '<td class="feed-kind">' + esc(chatKindLabel(line)) + "</td>"
-    + '<td class="feed-text">' + (line.target ? '<span class="meta">' + esc(W.feedTo(line.target)) + "</span> " : "")
-    + esc(line.text) + "</td></tr>").join("") + "</tbody></table>";
-}
-
-async function loadFeed() {
-  if (PUBLIC) return;
-  const asked = ++FEED_ASKED;
-  const params = new URLSearchParams({ limit: "100" });
-  if (FEED_KIND) params.set("kind", FEED_KIND);
-  const wanted = document.getElementById("feedSearch").value.trim();
-  if (wanted) params.set("q", wanted);
-  let answer;
-  try { answer = await (await fetch("/api/chat?" + params, { cache: "no-store" })).json(); } catch (error) { return; }
-  if (asked !== FEED_ASKED || !answer || !Array.isArray(answer.lines)) return;
-  const key = JSON.stringify(answer.lines);
-  if (key === FEED_KEY && FEED_LINES) return;
-  FEED_KEY = key;
-  FEED_LINES = answer.lines;
-  renderFeed();
-}
-
-if (PUBLIC) document.getElementById("feedCard").remove();
-else {
-  document.getElementById("feedKinds").addEventListener("click", event => {
-    const button = event.target.closest("button[data-kind]");
-    if (!button) return;
-    FEED_KIND = button.dataset.kind;
-    for (const other of document.querySelectorAll("#feedKinds button")) {
-      other.setAttribute("aria-selected", String(other === button));
-    }
-    loadFeed();
-  });
-  document.getElementById("feedSearch").addEventListener("input", () => {
-    clearTimeout(feedTimer);
-    feedTimer = setTimeout(loadFeed, 300);
-  });
-}
 
 /* ---------------- one bot's recent chat ---------------- */
 // Fetched when a bot's card opens (clicked on the map, in the roster or from the search),
@@ -1787,7 +1735,7 @@ function renderMap(data) {
     tabs.setAttribute("role", "tablist");
     tabs.innerHTML = Object.keys(WORLD.continents).map(id =>
       '<button type="button" data-map="' + id + '" role="tab" aria-selected="'
-      + (id === MAP_ID) + '">' + esc(WORLD.continents[id].title || WORLD.continents[id].name) + "</button>").join("");
+      + (id === MAP_ID) + '">' + esc(WORLD.continents[id].name) + "</button>").join("");
   }
 
   const continent = WORLD.continents[MAP_ID];
@@ -1802,8 +1750,7 @@ function renderMap(data) {
   // the fallback for a bot whose zone is not one of this tab's.
   const zoneOfBot = p => {
     const live = LIVE.byName[p.b.n];
-    //By leewheel 20261201 zoneTitle 现在返回中文 title，而 b.z 是服务器给的英文 name，两者都要认
-    return zones.find(z => (live && live.zone === z.areaId) || (!live && p.b.z && (p.b.z === z.name || p.b.z === z.title)));
+    return zones.find(z => (live && live.zone === z.areaId) || (!live && p.b.z && p.b.z === zoneTitle(z)));
   };
   const counts = {};
   for (const z of zones) counts[z.name] = 0;
@@ -1819,10 +1766,7 @@ function renderMap(data) {
 
   // The continent and zone maps extracted from the player's own client (tools/gen_art.py), served
   // by the local server and copied beside the public page (publish_maps in squidbots.py).
-  //By leewheel 20261201 这里原来叫 W/H，把全局词条对象 W 遮蔽成了数字：
-  //  W.mapBotsOf(...) 就成了 (1002).mapBotsOf，抛 "not a function"，整个 refresh 进 catch，
-  //  于是页面明明读得到库却显示"服务器已停止"+红条、地图也画不出来。改名 MW/MH 即可。
-  const MW = 1002, MH = 668;
+  const W = 1002, H = 668;
   let view, image = null, dots, hits = "";
 
   if (zoom) {
@@ -1837,37 +1781,37 @@ function renderMap(data) {
       .filter(p => inBox(p.spot, 0.02));
     hits = continent.zones.map(z => {
       const n = counts[z.name] || 0;
-      return '<rect class="map-hit" data-zone="' + esc(z.name) + '" x="' + (z.x * MW) + '" y="'
-        + (z.y * MH) + '" width="' + (z.w * MW) + '" height="' + (z.h * MH) + '"><title>'
+      return '<rect class="map-hit" data-zone="' + esc(z.name) + '" x="' + (z.x * W) + '" y="'
+        + (z.y * H) + '" width="' + (z.w * W) + '" height="' + (z.h * H) + '"><title>'
         + esc(zoneTitle(z)) + (n ? " – " + n + " bot" + (n === 1 ? "" : "s") : " – no bots")
         + "</title></rect>";
     }).join("");
   }
 
   sub.textContent = zoom
-    ? W.mapZoneBots(zoneTitle(zoom), counts[zoom.name] || 0)
-    : W.mapBotsOf(here.length, online.length);
+    ? zoneTitle(zoom) + ": " + (counts[zoom.name] || 0) + " bot(s)"
+    : here.length + " of " + online.length + " online bots";
 
   // Dots stay the same size on screen whether the view is a continent or a zone.
-  const radius = zoom ? 6.5 : (view.w * MW) / 190;
+  const radius = zoom ? 6.5 : (view.w * W) / 190;
   const dotMarks = dots.map(p =>
     '<circle class="map-bot ' + (p.b.f === "alliance" ? "alliance" : "horde")
     + (p.live ? "" : " stale") + (p.b.n === FOCUS ? " focused" : "") + '" data-name="' + esc(p.b.n) + '" tabindex="0" role="button" aria-label="'
-    + esc(p.b.n) + '" cx="' + (p.spot[0] * MW).toFixed(1) + '" cy="' + (p.spot[1] * MH).toFixed(1)
+    + esc(p.b.n) + '" cx="' + (p.spot[0] * W).toFixed(1) + '" cy="' + (p.spot[1] * H).toFixed(1)
     + '" r="' + radius.toFixed(2) + '" stroke-width="' + (radius / 3).toFixed(2) + '"></circle>').join("");
 
-  const vbW = view.w * MW, vbH = view.h * MH;
+  const vbW = view.w * W, vbH = view.h * H;
   holder.innerHTML = '<svg class="map-svg' + (image ? "" : " no-art") + '" style="aspect-ratio:' + vbW.toFixed(2) + "/"
-    + vbH.toFixed(2) + '" viewBox="' + (view.x * MW) + " " + (view.y * MH)
+    + vbH.toFixed(2) + '" viewBox="' + (view.x * W) + " " + (view.y * H)
     + " " + vbW + " " + vbH + '" preserveAspectRatio="xMidYMid meet" '
-    + 'role="img" aria-label="Bot positions on ' + esc(zoom ? zoneTitle(zoom) : (continent.title || continent.name)) + '">'
-    + (image ? '<image href="' + image + '" x="0" y="0" width="' + MW
-      + '" height="' + MH + '" preserveAspectRatio="none"></image>' : "")
+    + 'role="img" aria-label="Bot positions on ' + esc(zoom ? zoneTitle(zoom) : continent.name) + '">'
+    + (image ? '<image href="' + image + '" x="0" y="0" width="' + W
+      + '" height="' + H + '" preserveAspectRatio="none"></image>' : "")
     + hits + dotMarks + "</svg>"
     + '<div class="bot-card" id="botCard" hidden></div>'
     + (zoom ? '<div class="map-crumb"><button class="ghost" type="button" id="mapBack">'
-        + "← " + esc(continent.title || continent.name) + "</button><span>" + esc(zoneTitle(zoom)) + "</span></div>"
-      : '<div class="map-crumb"><span>' + esc(W.mapClickHint) + '</span></div>');
+        + "← " + esc(continent.name) + "</button><span>" + esc(zoneTitle(zoom)) + "</span></div>"
+      : '<div class="map-crumb"><span>Click a zone to open its map. Hover a bot for its status.</span></div>');
   const picture = holder.querySelector(".map-svg image");
   if (picture) {
     picture.addEventListener("error", () => {
@@ -1889,10 +1833,10 @@ function renderMap(data) {
     }).join("");
 
   const bits = [];
-  if (away.length) bits.push(W.mapAway(away.length));
-  if (LIVE.missing) bits.push(W.mapStale(LIVE.missing));
-  else if (LIVE.age !== null) bits.push(W.mapLive(LIVE.age));
-  else bits.push(W.mapSaved);
+  if (away.length) bits.push(away.length + " bot(s) in instances or on maps with no world outline");
+  if (LIVE.missing) bits.push("Positions are from the last save, not live: " + LIVE.missing);
+  else if (LIVE.age !== null) bits.push("Live positions, " + LIVE.age + " s old");
+  else bits.push("Positions are from the last character save");
   elsewhere.textContent = bits.join(". ");
 }
 
@@ -1905,14 +1849,12 @@ function botCardHtml(bot, withChat) {
   const bar = (label, pct, kind) =>
     '<div class="bc-meter"><span>' + esc(label) + '</span><span class="bc-track"><i class="' + kind
     + '" style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span><b>' + pct + "%</b></div>";
-  //By leewheel 20261203 卡片上的资源/状态标签全部走词条，不再硬编码英文
-  const power = live ? ({ 0: W.bcMana, 1: W.bcRage, 2: W.bcFocus, 3: W.bcEnergy, 6: W.bcRunic }[live.pt] || W.bcPower) : "";
+  const power = live ? ({ 0: "Mana", 1: "Rage", 2: "Focus", 3: "Energy", 6: "Runic" }[live.pt] || "Power") : "";
   let task;
   // Without a live snapshot (no module writes one on a stock repack), say what the last save knows.
-  if (live) task = live.task || W.bcIdle;
-  else if (LIVE.missing) task = W.bcNoLive + LIVE.missing;
-  else task = bot.d ? W.bcDead : bot.o ? W.bcOnline : W.bcOffline;
-  //End By leewheel
+  if (live) task = live.task || "Idle";
+  else if (LIVE.missing) task = "No live status: " + LIVE.missing;
+  else task = bot.d ? "Dead" : bot.o ? "Online" : "Offline";
   const rows = [];
   rows.push('<div class="bc-head">' + (bot.f ? factionDot(bot.f) : "") + "<b>" + esc(bot.n) + "</b>"
     + '<span class="bc-lvl">' + esc(String(live ? live.l : bot.l)) + "</span></div>");
@@ -1921,25 +1863,21 @@ function botCardHtml(bot, withChat) {
   rows.push('<div class="bc-task' + (live && live.combat ? " combat" : "") + ((live ? live.dead : bot.d) ? " dead" : "")
     + '">' + esc(task) + "</div>");
   if (live) {
-    //By leewheel 20261203 生命条/队伍/任务列表标签走词条
-    rows.push(bar(W.bcHealth, live.hp, "hp"));
+    rows.push(bar("Health", live.hp, "hp"));
     if (live.pt !== undefined && live.pt !== 1 && live.pt !== 6) rows.push(bar(power, live.pw, "pw"));
     if (live.grp) {
-      rows.push('<div class="bc-line">' + W.bcGroup + live.grp + (live.lead ? W.bcLead + esc(live.lead) : "")
+      rows.push('<div class="bc-line">Group of ' + live.grp + (live.lead ? ", led by " + esc(live.lead) : "")
         + "</div>");
     }
     if ((live.quests || []).length) {
-      rows.push('<div class="bc-quests"><span>' + esc(W.bcQuests) + "</span><ul>"
+      rows.push('<div class="bc-quests"><span>Quests</span><ul>'
         + live.quests.map(q => "<li>" + esc(q) + "</li>").join("") + "</ul></div>");
     }
   }
   /* private:start */if (withChat && !PUBLIC) rows.push(botChatHtml(bot.n));/* private:end */
   const zoneName = zoneNameOf(bot);
-  //By leewheel 20261203 卡片底栏计数标签走词条
   rows.push('<div class="bc-foot">' + esc(zoneName) + (zoneName ? " · " : "")
-    + num(bot.k) + " " + esc(W.bcKills) + " · " + num(bot.q) + " " + esc(W.bcQuests)
-    + " · " + one(bot.g) + esc(W.bcGold) + "</div>");
-  //End By leewheel
+    + num(bot.k) + " kills · " + num(bot.q) + " quests · " + one(bot.g) + "g</div>");
   return rows.join("");
 }
 
@@ -2057,7 +1995,7 @@ function classIdOf(name) {
 
 function setFocus(name) {
   FOCUS = name;
-  loadBotChat(name);
+  if (typeof loadBotChat === "function") loadBotChat(name);     // private page only: the public copy has no chat of a bot
   try { sessionStorage.setItem("squidbots-focus", name); } catch (error) { /* ignore */ }
   // Show the continent the bot is on, if the map has a tab for it.
   const bot = LAST ? (LAST.bots || []).find(b => b.n === name) : null;
@@ -2112,8 +2050,7 @@ function rosterRows() {
   const wanted = document.getElementById("rosterFilter").value.trim().toLowerCase();
   const rows = ((LAST && LAST.bots) || []).filter(b => b.o).map(b => {
     const live = LIVE.byName[b.n];
-    //By leewheel 20261203 列表里的空闲占位走词条
-    return { bot: b, live: live, level: live ? live.l : b.l, zone: zoneNameOf(b), task: live ? (live.task || W.bcIdle) : "" };
+    return { bot: b, live: live, level: live ? live.l : b.l, zone: zoneNameOf(b), task: live ? (live.task || "Idle") : "" };
   }).filter(r => !wanted || (r.bot.n + " " + r.zone + " " + r.bot.c).toLowerCase().includes(wanted));
   const byName = (a, b) => a.bot.n.localeCompare(b.bot.n);
   const flip = ROSTER_DIR ? -1 : 1;
@@ -2149,9 +2086,7 @@ function renderRoster() {
       : (ROSTER_FIRST_HIGH[key] ? !ROSTER_DIR : ROSTER_DIR) ? "descending" : "ascending") + '">' + esc(label)
     + (ROSTER_SORT === key ? ((ROSTER_FIRST_HIGH[key] ? !ROSTER_DIR : ROSTER_DIR) ? " ▼" : " ▲") : "") + "</th>";
   host.innerHTML = "<table><thead><tr>" + head("name", W.sortName) + "<th>" + esc(W.colClass) + "</th>"
-    //By leewheel 20261203 表头 Doing/Health 走词条
-    + head("level", W.sortLevel, "r") + head("ilvl", W.sortIlvl, "r", W.ilvlHelp) + head("zone", W.sortZone)
-    + "<th>" + esc(W.bcDoing) + "</th><th>" + esc(W.bcHealth) + "</th>" + (armory ? "<th></th>" : "") + "</tr></thead><tbody>"
+    + head("level", W.sortLevel, "r") + head("ilvl", W.sortIlvl, "r", W.ilvlHelp) + head("zone", W.sortZone) + "<th>Doing</th><th>Health</th>" + (armory ? "<th></th>" : "") + "</tr></thead><tbody>"
     + shown.map(r => '<tr data-bot="' + esc(r.bot.n) + '"' + (r.bot.n === FOCUS ? ' class="focused"' : "") + ">"
       + "<td>" + factionDot(r.bot.f) + "<b>" + esc(r.bot.n) + "</b></td>"
       + '<td class="meta">' + esc(r.bot.c) + (r.bot.s ? " · " + esc(r.bot.s) : "") + "</td>"
@@ -2163,8 +2098,7 @@ function renderRoster() {
       + (armory ? '<td class="r"><button class="btn small armory-btn" type="button" data-armory="' + esc(r.bot.n) + '">'
         + esc(W.pageTitles.armory) + "</button></td>" : "") + "</tr>").join("")
     + "</tbody></table>"
-    //By leewheel 20261203 截断提示走词条
-    + (rows.length > shown.length ? '<p class="empty">' + esc(W.bcMore(rows.length - shown.length)) + "</p>" : "");
+    + (rows.length > shown.length ? '<p class="empty">' + (rows.length - shown.length) + " more: narrow the filter.</p>" : "");
 }
 
 // Sort from the tabs above the roster or from its column heads; the same one again reverses the order.
@@ -2233,20 +2167,22 @@ function renderArt() {
   const prompt = document.getElementById("artPrompt");
   prompt.hidden = state.maps > 0 && !job.running;
   document.getElementById("artSub").textContent = have
-    ? W.mapArtCount(state.maps)
-    : W.mapArtNotYet;
+    ? state.maps + " maps on this machine"
+    : "not extracted yet";
   for (const host of artHosts()) {
     if (host.hidden) continue;
     artSkeleton(host);
     host.querySelector("[data-art-text]").textContent = host === prompt
-      ? W.mapArtPrompt
-      : W.mapArtHelp;
+      ? "This map has no background yet. The dashboard can take the continent and zone maps from your own "
+        + "game client. It takes about two minutes and needs nothing installed."
+      : "Takes the continent and zone maps from your own game client. About two minutes, nothing to install. "
+        + "About 70 MB, copied to the public page too when one is set up. Run it again after a client patch.";
     const field = host.querySelector("[data-art-client]");
     if (!field.value && (job.client || state.suggestedClient)) field.value = job.client || state.suggestedClient;
     field.disabled = !!job.running;
     const button = host.querySelector("[data-art-go]");
     button.disabled = !!job.running;
-    button.textContent = job.running ? W.mapArtExtracting : have ? W.mapArtAgain : W.mapArtGo;
+    button.textContent = job.running ? "Extracting…" : have ? "Extract again" : "Extract maps";
     const progress = host.querySelector("[data-art-progress]");
     progress.hidden = !job.running;
     if (job.running) {
@@ -2558,8 +2494,9 @@ document.getElementById("recipes").addEventListener("click", event => {
 function renderOffline(data) {
   const banner = document.getElementById("offlineBanner");
   banner.hidden = false;
-  banner.innerHTML = "<strong>" + esc(W.serverDownTitle) + "</strong>" + esc(W.serverDownBody)
-    + (PUBLIC ? "." : esc(W.serverDownSettings));
+  banner.innerHTML = "<strong>The game server is not reachable.</strong> Live figures are unavailable"
+    + (PUBLIC ? "." : ", but bot settings can still be changed: the configuration files are "
+      + "read when the server starts, so edits made now apply at the next start.");
   document.getElementById("stateText").textContent = W.stopped;
   document.getElementById("stateDot").className = "dot off";
   document.getElementById("updatedPill").textContent = W.updated("-");
@@ -2576,17 +2513,14 @@ async function refresh() {
   try {
     const answer = await fetch(realmFile(API) + (PUBLIC ? "?t=" + Date.now() : ""), { cache: "no-store" });
     const data = await answer.json();
-    if (data && data.error) { renderOffline(data); return; }
+    if (data && data.error) { renderOffline(data); document.getElementById("firstLoad").hidden = true; return; }
     document.getElementById("offlineBanner").hidden = true;
     render(data);
-    //By leewheel 20261201 地图单画：地图出错（缺数据、图片坏）不该把整页判成“服务器连不上”。
-    //  数据已经渲染出来了，就说明数据库是通的；地图失败只丢地图。曾经 renderMap 抛错 → catch → renderOffline，
-    //  于是明明在线却显示“服务器已停止”+红条。
-    try { renderMap(data); } catch (mapError) { if (window.console) console.error("map:", mapError); }
-    //End By leewheel
+    renderMap(data);
   } catch (error) {
     renderOffline({});
   }
+  document.getElementById("firstLoad").hidden = true;
 }
 applyWords();
 REALMS_READY = loadRealms();
@@ -2599,5 +2533,3 @@ setInterval(refreshLiveMap, LIVE_EVERY);
 window.addEventListener("hashchange", refreshLiveMap);
 document.addEventListener("visibilitychange", refreshLiveMap);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-// The chat feed follows the log only while its page is open.
-/* private:start */setInterval(() => { if (PAGE === "chat" && !document.hidden) loadFeed(); }, 5000);/* private:end */

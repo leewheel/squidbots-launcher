@@ -160,6 +160,16 @@ whispers, paths or crash details. Settings are still changed on the server PC it
 `localhost:8088`. Windows Firewall asks once whether Python may accept connections: allow it for
 private networks only. `"lanListen": "<this-pc-address>"` limits the port to one network card.
 
+### Shared page with game master accounts (3.4.3)
+
+`"access": {"port": 8090, "listen": "0.0.0.0"}` opens a second page for the PCs of your network, where staff sign in
+with their game account (GM level 1 moderator, 2 game master, 3 administrator). Without `port` it is off; without `listen`
+it only answers on this PC. `dashboard.json` is read at start: restart the dashboard after a change. Optional keys:
+`"tickets"`, `"moderate"`, `"accounts"` (the level each needs), `"players": false` (the armory hides the players) and
+`"whispers": 1|2|3|4` (staff can read whispers to act on abuse; requires chat logging to be turned on. The level that
+reads them in Live chat: 1, every staff member, by default; 4, nobody). The page on
+`localhost:8088` is never opened to the network.
+
 ## Logs some cards need
 
 Add these to `worldserver.conf` and restart; until then the cards stay empty and say so.
@@ -281,6 +291,9 @@ update, and the disk write runs on a thread of its own. A file older than 60 s i
 
 `watch-and-restart.ps1` checks the worldserver every minute and restarts it after a crash or a
 freeze (a log untouched for five minutes), capturing thread stacks before killing a frozen one.
+A world stopped on purpose (no crash report, no crash in Windows' journal: the launcher, an update, a GM's stop) is
+left stopped, so an update is never blocked. On the repack, give the world's log folder and crash folder:
+`-Server <repack>\CoA-Bots\Core -LogDir <repack>\Core\Logs -CrashDir <its crash folder>`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File watch-and-restart.ps1 -Server C:\my-server\server

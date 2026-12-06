@@ -12,9 +12,11 @@ import datetime
 import glob
 import hashlib
 import http.server
+import ipaddress
 import json
 import os
 import re
+import socket
 import struct
 import subprocess
 import threading
@@ -73,7 +75,7 @@ import sys
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import botconfig
-from webapp import altrp, gm, legends, market, minds, monitor, procinfo, ra, realms, vivant
+from webapp import access, accounts, altrp, countdown, gm, legends, market, minds, monitor, procinfo, ra, realms, reports, schedule, vivant
 
 
 def find_config_dir():
@@ -121,20 +123,6 @@ CHAT_LOG = SETTINGS.get("chatLog") or os.path.join(os.path.dirname(COA_LOG), "Ch
 # where the verb (says, tells, whisper...) begins.
 CHAT_RE = re.compile(r"^(?:(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s+)?Player (.+?) (?=(?:says|yells|emotes|whisper|tells|sends)\b)(.*)$")
 CHAT_TAIL = 16 * 1024 * 1024   # only the end of the file is read: a day of chat is far smaller
-def log_text(raw):
-    """世界服务器的日志由中文 Windows 写出，编码是 GBK/cp936；也可能已被改成 UTF-8。
-    先按 UTF-8 严解，失败再按 GBK，两者都不成才用替换字符。
-    以前一律按 UTF-8 解，中文机器人名与中文聊天会变成 U+FFFD，页面上显示成一串菱形。
-    //By leewheel 20261205
-    """
-    for enc in ("utf-8", "gbk"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return raw.decode("utf-8", "replace")
-
-
 SPELLS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) coa (interrupt|dispel) spells: (.*)$")
 COUNT_RE = re.compile(r"([a-z ]+?) (\d+)/(\d+)")
 SPELL_RE = re.compile(r"\s*([^,]+?) \((\d+)\) x(\d+)")  # entries are separated by ", "
@@ -212,7 +200,7 @@ def chat_stats(hours=24, limit=12, bots=None, path=None):
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - CHAT_TAIL))
-        raw = log_text(handle.read())
+        raw = handle.read().decode("utf-8", "replace")
     for line in raw.splitlines()[1:]:               # the first line may be cut in half
         match = CHAT_RE.match(line.strip())
         if not match:
@@ -272,6 +260,7 @@ CHAT_FORMS = [
     (re.compile(r"^tells (party|raid|bg) with leader [^:]+?: (.*)$"), "party", lambda m: m.group(1)),
     (re.compile(r"^sends raid warning raid with leader [^:]+?: (.*)$"), "party", "raid warning"),
     (re.compile(r'^tells guild "(.*?)": (.*)$'), "guild", lambda m: m.group(1)),
+    (re.compile(r"^says in guild: (.*)$"), "guild", None),        # the bots' own guild lines (CoA Bots)
     (re.compile(r'^tells guild\.officer "(.*?)": (.*)$'), "guild", lambda m: m.group(1) + " officers"),
     (re.compile(r"^tells channel ([^:]+): (.*)$"), "channel", lambda m: m.group(1)),
     (re.compile(r"^tells ([^:]+?): (.*)$"), "whisper", None),     # older cores' whisper form
@@ -340,7 +329,7 @@ def read_chat_tail(path, limit=100, keep=None, start=CHAT_FIRST_READ, cap=CHAT_T
         while True:
             window = min(window, size, cap)
             handle.seek(size - window)
-            lines = log_text(handle.read(window)).splitlines()
+            lines = handle.read(window).decode("utf-8", "replace").splitlines()
             if window < size:
                 lines = lines[1:]                  # the first line may be cut in half
             found = []
@@ -355,14 +344,123 @@ def read_chat_tail(path, limit=100, keep=None, start=CHAT_FIRST_READ, cap=CHAT_T
             window *= 2
 
 
-def chat_feed(limit=100, kind=None, q=None, bot=None, path=None):
-    """GET /api/chat: the newest chat lines, filtered, at most 500."""
+def chat_feed(limit=100, kind=None, q=None, bot=None, path=None, hide=None, private=False):
+    """GET /api/chat: the newest chat lines, filtered, at most 500. `hide`: names whose lines are left out (the bots, for
+    "players only"); `private`: the whispers are kept (below an administrator the shared page leaves them out)."""
     try:
         limit = int(limit)
     except (TypeError, ValueError):
         limit = 100
     limit = max(1, min(500, limit))
-    return {"lines": read_chat_tail(path or CHAT_LOG, limit, chat_filter(kind, q, bot))}
+    test = chat_filter(kind, q, bot)
+    hidden = {name.lower() for name in hide or ()}
+    keep = lambda entry: (test(entry) and (private or entry["kind"] != "whisper")  # noqa: E731
+                          and entry["speaker"].lower() not in hidden)
+    return {"lines": read_chat_tail(path or CHAT_LOG, limit, keep), "whispers": bool(private)}
+
+
+BOT_NAMES_EVERY = 600      # seconds: the bots' names, for the chat's "players only"
+
+
+def bot_names(ctx):
+    """The names of the realm's bot characters (random bots and the auction house's), read every 10 minutes."""
+    cached = getattr(ctx, "_bot_names", None)
+    if cached and time.time() - cached[0] < BOT_NAMES_EVERY:
+        return cached[1]
+    rows = mysql("SELECT c.name FROM {characters}.characters c JOIN {auth}.account a ON a.id = c.account "
+                 "WHERE a.username LIKE '{bots}' OR a.username LIKE 'AHBOT%'".format(bots=ctx.bot_like, **ctx.db))
+    names = {row[0] for row in rows if row}
+    ctx._bot_names = (time.time(), names)
+    return names
+
+
+def chat_answer(ctx, query, private):
+    """/api/chat for a query string: ?limit, kind, q, bot, players=1 (no bot's line)."""
+    first = lambda key: (query.get(key) or [None])[0]  # noqa: E731
+    hide = bot_names(ctx) if first("players") == "1" else None
+    return chat_feed(first("limit") or 100, first("kind"), first("q"), first("bot"), path=ctx.chat_log, hide=hide, private=private)
+
+
+BAD_LINE = re.compile(r"error|warn|fail|crash|assert|exception", re.I)
+# The journals the Logs zone may read: a closed list, matched on the name only. Never Chat.log (the players' whispers),
+# Auth.log (their addresses) nor bot-accounts.log (the bots' passwords).
+SERVER_LOG_NAMES = re.compile(r"^(?:Server|Errors|DBErrors|CoaBots|Playerbots|BotLoot|GM|ALE|world-console|auth-console|supervisor"
+                              r"|update-[\w.-]+)\.log$", re.I)
+# What a line may hide: masked before it is searched or sent.
+SECRETS = [
+    (re.compile(r"\x1b\[[0-9;]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]"), ""),                                   # ANSI codes, control characters
+    # The console's account commands, as a game master or the console types them (GM.log, world-console.log, Server.log):
+    # every argument that may be a password, a 2FA secret or a mail. "account set gmlevel" and "account set addon" keep theirs.
+    (re.compile(r"(\.?\baccount\s+(?:create\s+\S+|password|2fa\s+\S+|set\s+(?:password|2fa)\s+\S+|set\s+sec\S*\s+\S+))\s+\S.*$", re.I), r"\1 ***"),
+    (re.compile(r"(\.?\baccount\s+set\s+(?!gmlevel\b|addon\b)\S+)\s+\S.*$", re.I), r"\1 ***"),
+    (re.compile(r"((?:password|passwd|pwd|pass|secret|token|key|apikey|api_key)\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)", re.I), r"\1***"),
+    (re.compile(r"((?:Bearer|Basic)\s+)\S+", re.I), r"\1***"),
+    (re.compile(r"(\s-p)(?!\s)\S+"), r"\1***"),                                                               # mysql -pPASSWORD
+    (re.compile(r"([^\s;\"']+;\d+;[^\s;\"']+;)[^\s;\"']*(;[^\s;\"']+)"), r"\1***\2"),                           # host;port;user;pass;base
+    (re.compile(r"(\w+://)[^/\s:@]+:[^/\s@]+@"), r"\1***@"),                                                    # user:pass@ in a URL
+    (re.compile(r"https://(?:discord(?:app)?\.com/api/webhooks|hooks\.slack\.com)/\S+", re.I), "https://***"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "***@***"),                                                         # e-mails
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "*.*.*.*"),                                                       # IPv4
+    (re.compile(r"(?<![\w:])(?=[0-9a-fA-F:]*[a-fA-F])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])"), "*:*"),  # IPv6 (a time has no letter)
+    (re.compile(r"\b(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[A-Za-z])[A-Za-z0-9+/_-]{32,}={0,2}"), "***"),        # keys, tokens
+]
+
+
+def masked(line):
+    for pattern, by in SECRETS:
+        line = pattern.sub(by, line)
+    return line[:2000]
+
+
+SERVER_LOG_LINES = 1000    # the most lines one answer gives
+SERVER_LOG_TAIL = 4 * 1024 * 1024
+
+
+def server_logs(ctx, query):
+    """GET /api/serverlogs: the realm's journals (SERVER_LOG_NAMES in its log folder) and the end of one, masked, newest first.
+    ?file=<a name of that list>, q (a case-insensitive search), limit. No other path can be asked: only the listed names."""
+    folder = ctx.realm.logs
+    files = []
+    try:
+        for name in sorted(os.listdir(folder), key=str.lower):
+            path = os.path.join(folder, name)
+            if SERVER_LOG_NAMES.match(name) and os.path.isfile(path) and not os.path.islink(path):
+                stat = os.stat(path)
+                files.append({"name": name, "size": stat.st_size, "at": int(stat.st_mtime)})
+    except OSError:
+        return {"files": [], "error": "The log folder cannot be read."}
+    first = lambda key: (query.get(key) or [None])[0]  # noqa: E731
+    wanted = first("file") or ("Server.log" if any(f["name"] == "Server.log" for f in files) else files[0]["name"] if files else None)
+    out = {"files": files, "file": None, "lines": []}
+    if not wanted or wanted not in {f["name"] for f in files}:
+        return out
+    try:
+        limit = max(1, min(SERVER_LOG_LINES, int(first("limit") or 300)))
+    except ValueError:
+        limit = 300
+    search = (first("q") or "").strip().lower()
+    bad = first("only") == "bad"                   # errors and warnings only
+    with open(os.path.join(folder, wanted), "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        size = handle.tell()
+        handle.seek(max(0, size - SERVER_LOG_TAIL))
+        raw = handle.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", "replace")
+    lines = text.splitlines()
+    if size > SERVER_LOG_TAIL:
+        lines = lines[1:]                          # the first line may be cut in half
+    found = []
+    for line in reversed(lines):
+        line = masked(line)                        # searched once masked: a search cannot guess a hidden value
+        if line.strip() and (not search or search in line.lower()) and (not bad or BAD_LINE.search(line)):
+            found.append(line)
+            if len(found) >= limit:
+                break
+    out.update(file=wanted, lines=found)
+    return out
 
 
 # Zone names, from the worldserver's own AreaTable.dbc: characters.zone holds an area id.
@@ -405,7 +503,7 @@ def loot_feed(limit=12, hours=48, path=None):
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 2 * 1024 * 1024))
-        raw = log_text(handle.read())
+        raw = handle.read().decode("utf-8", "replace")
     for line in raw.splitlines()[1:]:
         match = LOOT_RE.match(line.strip())
         if not match:
@@ -515,11 +613,10 @@ def live_status_body(ctx):
     age = max(0, round(time.time() - float(at)))
     if age > STATUS_STALE:
         return _answer({"bots": [], "missing": "status file is %d s old; is the server running?" % age})
-    #By leewheel 20261205 load_live 的第三个返回值是已经序列化好的 JSON 字节（给不需要改写的接口直接用），
-    #  中文化要改内容，必须拿第二个返回值 parsed（原始 list/dict）。以前误用了第三个，
-    #  zh_live_bots 去迭代 bytes 就是一个个 int → TypeError: 'int' object is not iterable → /api/live 500。
+    #By leewheel 20261206 私有页 /api/live 的 task/quests 按 zhCN 中文化
+    body = {"at": int(at), "age": age, "bots": zh_live_bots(parsed)}
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     #End By leewheel
-    return _answer({"at": int(at), "age": age, "bots": zh_live_bots(parsed)})  #By leewheel 20261203 机器人状态中文化
 
 
 # The public page's live view: live.json beside it, every LIVE_PUBLISH_EVERY seconds. Only the
@@ -619,6 +716,7 @@ def zh_live_bots(bots):
 
 
 
+
 def real_player_names(ctx):
     """Names of the realm's characters that are not bots, read again every five minutes."""
     players = ctx.players
@@ -649,7 +747,7 @@ def public_live_body(ctx):
     else:
         at, bots, _encoded = live
         age = max(0, round(time.time() - float(at)))
-        #By leewheel 20261203 公开页的 live.json 同样把英文 task/quests 翻成中文
+        #By leewheel 20261206 公开页 live.json 同样中文化
         shown = [] if age > STATUS_STALE else public_live(bots, real_player_names(ctx))
         body = {"at": int(at), "age": age, "bots": zh_live_bots(shown)}
         #End By leewheel
@@ -792,9 +890,6 @@ def _load(path, empty):
 
 
 # Names shared by every realm (the world database and the DBC files are the same): read once.
-#By leewheel 20261205 补回 quests / creatures / objects 与它们的 _norm 索引：
-#  这四类键是 20261203 加中文化时用的，字典定义漏了 → load_names() 一进 NAMES["quests"] 就 KeyError，
-#  /api/live 直接 500，面板整页空白。缺一个键就是整页挂掉，这里一次性写全。
 NAMES = {"specs": {}, "classes": {}, "zones": None, "xp_levels": {},
          "quests": {}, "creatures": {}, "objects": {},
          "quests_norm": {}, "creatures_norm": {}, "objects_norm": {}}
@@ -1117,7 +1212,7 @@ class Stats:
                     stuck, key=lambda b: b["level"])[:8]],
                 "incidents": incidents() if ctx.realm.key == "coa" else None,
             },
-            "zones": [{"name": self.zones.get(zone, "区域 %d" % zone), "count": n,  #By leewheel 20261202 区域回退中文
+            "zones": [{"name": self.zones.get(zone, "区域 %d" % zone), "count": n,
                        "alliance": sum(1 for b in online if b["zone"] == zone and b["faction"] == "alliance")}
                       for zone, n in sorted(zone_counts.items(), key=lambda kv: kv[1], reverse=True)[:10]],
             "compare": compare,
@@ -1188,10 +1283,8 @@ class Pvp:
 # ---------------------------------------------------------------- realms
 # Classes of the original game: the world database names only CoA's own classes (12 and up). Class 10 is the
 # Wildcard realm's Hero.
-#By leewheel 20261202 基础职业中文（机器人面板/机器人列表直接显示这些名字）
-BASE_CLASSES = {1: "战士", 2: "圣骑士", 3: "猎人", 4: "潜行者", 5: "牧师", 6: "死亡骑士", 7: "萨满祭司",
-                8: "法师", 9: "术士", 10: "英雄", 11: "德鲁伊"}
-#End By leewheel
+BASE_CLASSES = {1: "Warrior", 2: "Paladin", 3: "Hunter", 4: "Rogue", 5: "Priest", 6: "Death Knight", 7: "Shaman",
+                8: "Mage", 9: "Warlock", 10: "Hero", 11: "Druid"}
 
 
 def _repack_settings():
@@ -1281,6 +1374,9 @@ MONITOR = monitor.Monitor(REALMS, ROOT, lambda key: live_count(context(key)),
                           live=lambda key: context(key).vivant.live_figures(),
                           refresh=lambda: refresh_realms())
 GM = gm.Gm(ROOT, mysql, os.path.join(HERE, "data", "gm-actions.jsonl"))
+REPORTS = reports.Reports(ROOT, mysql)
+SCHEDULE = schedule.Schedule(os.path.join(HERE, "data", "schedule.json"))
+ACCOUNTS = accounts.Accounts(mysql, lambda: [ra.account(ROOT)[0], "LOCAL", "AHBOT%", "RNDBOT%"] + [ctx.bot_like for ctx in CONTEXTS])
 # The server's settings belong to the launcher, which builds every .conf file again at each start: the dashboard
 # only reads them, unless dashboard.json asks for its own Settings page (a server run without the launcher).
 CONFIG_EDIT = SETTINGS.get("settingsPage") is True
@@ -1517,15 +1613,18 @@ def public_files():
     def read(*parts):
         return open(os.path.join(HERE, *parts), "rb").read()
 
-    script = PRIVATE_JS.sub("", read("static", "dashboard.js").decode("utf-8"))
+    def text(*parts):          # the package ships CRLF files: the patterns below are written with LF
+        return read(*parts).decode("utf-8").replace("\r\n", "\n")
+
+    script = PRIVATE_JS.sub("", text("static", "dashboard.js"))
     script = script.replace('const API = "/api/stats";', 'const API = "stats.json";', 1)                    .replace('const PVP_API = "/api/pvp";', 'const PVP_API = "pvp.json";', 1)                    .replace("const PUBLIC = false;", "const PUBLIC = true;", 1)                    .replace('const REALMS_API = "/api/realms";', 'const REALMS_API = "realms.json";', 1)
     style = read("static", "dashboard.css")
-    helpers = SERVER_HELPERS.search(read("static", "server.js").decode("utf-8"))
+    helpers = SERVER_HELPERS.search(text("static", "server.js"))
     if not helpers:
         raise RuntimeError("the helpers of server.js were not found for the public vivant.js")
     living = "/* Helpers of the server pages, for Living world. */\n" + helpers.group(1) + "\n" \
-        + PRIVATE_JS.sub("", read("static", "vivant.js").decode("utf-8"))
-    page = PRIVATE_HTML.sub("", read("index.html").decode("utf-8"))
+        + PRIVATE_JS.sub("", text("static", "vivant.js"))
+    page = PRIVATE_HTML.sub("", text("index.html"))
     # A visitor's browser keeps the old script and style otherwise: name each by its content.
     for name, body in (("dashboard.js", script.encode("utf-8")), ("dashboard.css", style), ("vivant.js", living.encode("utf-8"))):
         page = page.replace('"static/%s"' % name,
@@ -1831,6 +1930,39 @@ def minds_payload(ctx, player="", offset=0):
     return out
 
 
+def minds_run(ctx, action, body, by=None):
+    """(status, payload) of the Minds page's buttons: write the settings, and two console lines (reload, forget). The
+    shared page's administrators (by: their account) are written in the GM journal, like their other actions."""
+    if action == "settings":
+        written, backup, errors = minds_write(ctx, body.get("changes"))
+        if by:
+            GM.write(ctx.realm.key, "minds", "settings: " + ", ".join(sorted(written or {}))[:300], not errors,
+                     "; ".join(str(e) for e in errors)[:300] if errors else "written", by)
+        return (400, {"errors": errors}) if errors else (200, {"written": written, "backup": os.path.basename(backup) if backup else None})
+    if action not in ("reload", "forget"):
+        return 404, {"error": "unknown action"}
+    if not GM_ENABLED:
+        return 403, {"error": "The world console is turned off in dashboard.json (gmTools, console)."}
+    try:
+        line = ".coamind reload" if action == "reload" else minds.forget_line(body.get("player"), body.get("bot"))
+    except ValueError as error:
+        return 400, {"error": str(error)}
+    # {"config": true}: the bots' default language (AiPlayerbot.BotTextLocale) changed, read by ".reload config"
+    lines = [".reload config", line] if action == "reload" and body.get("config") is True else [line]
+    answers = []
+    try:
+        for one in lines:
+            answers.append((ra.command(ROOT, MONITOR._ra_port(ctx.realm), one, timeout=8) or "").strip())
+    except ra.RaError as error:
+        if by:
+            GM.write(ctx.realm.key, "minds", " ; ".join(lines), False, str(error), by)
+        return 502, {"error": str(error)}
+    answer = " ".join(a for a in answers if a)[:500]
+    if by:
+        GM.write(ctx.realm.key, "minds", " ; ".join(lines), True, answer, by)
+    return 200, {"line": " ; ".join(lines), "answer": answer}
+
+
 def legends_store(ctx):
     """IA Legends of a realm: the module's table in its playerbots database (shipped and player's rows, by state)."""
     return legends.Legends(mysql, dict(ctx.db, playerbots=ctx.db.get("playerbots") or DB.get("playerbots") or "acore_playerbots"))
@@ -1866,6 +1998,8 @@ def armory_answer(ctx, path, query):
     try:
         if path == "/api/armory/status":
             return 200, armory.status()
+        if path == "/api/armory/top":
+            return 200, armory.tops()
         if path == "/api/armory/character":
             return 200, armory.sheet(name)
         return 200, armory.search(name)
@@ -1876,6 +2010,167 @@ def armory_answer(ctx, path, query):
     except Exception as error:  # noqa: BLE001  database down or refusing: say so, keep running
         text = (str(error).splitlines() or [""])[0][:200]
         return 503, {"error": text if text.startswith("The database") else "The game database did not answer: " + text}
+
+
+COUNTDOWNS = {}
+
+
+def start_command(ctx):
+    """The repack's own start of the CoA realm's world, as the running one was started (with bots or without); None when
+    it is not this dashboard's to start: no "restartWorld" in dashboard.json (the launcher or a service does it: one
+    program only), another realm, a showcase bound to one realm, a server without the repack."""
+    if SETTINGS.get("restartWorld") is not True or ctx.realm.key != "coa" or realms.bound(SETTINGS) or not ROOT:
+        return None
+    python = os.path.join(ROOT, "Runtime", "python", "python.exe")
+    bots, plain = os.path.join(ROOT, "CoA-Bots", "coa_bots.py"), os.path.join(ROOT, "Scripts", "manage.py")
+    exe = os.path.normcase(procinfo.path_of(MONITOR.world_pid(ctx.realm)) or "")
+    script = bots if exe.startswith(os.path.normcase(os.path.join(ROOT, "CoA-Bots"))) else plain
+    return [python, "-B", script, "start-world"] if exe and os.path.exists(python) and os.path.exists(script) else None
+
+
+def start_again(command, log):
+    """Start the world; the previous one's supervisor may need a minute to end, so a refusal is tried again. The log
+    keeps every start (one older file past 1 MB)."""
+    try:
+        if os.path.getsize(log) > 1 << 20:
+            os.replace(log, log + ".1")
+    except OSError:
+        pass
+    for attempt in range(8):
+        with open(log, "a", encoding="utf-8") as out:
+            out.write("\n==== %s - start-world, attempt %d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), attempt + 1))
+            out.flush()
+            done = subprocess.call(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if done == 0:
+            return True, "The world is running again."
+        time.sleep(15)
+    return False, "The world did not start again: see data/restart.log."
+
+
+def world_action(ctx, body, by=None):
+    """Restart, stop, cancel: webapp/countdown.py, one countdown per realm."""
+    action, key = str(body.get("action")), ctx.realm.key
+    port = MONITOR._ra_port(ctx.realm)
+    try:
+        if action == "cancelstop":
+            answer = COUNTDOWNS[key].cancel() if key in COUNTDOWNS else None
+            if not answer:
+                raise ValueError("There is no countdown to cancel.")
+        else:
+            command = start_command(ctx)
+            if not (COUNTDOWNS.get(key) and COUNTDOWNS[key].state()):
+                def note(done, text, action=action):
+                    GM.write(key, action, "server " + ("restart" if action == "restart" else "shutdown"), done, text, by)
+
+                def console(line):
+                    if line.startswith("server "):
+                        MONITOR.asked[key] = time.time()             # a stop asked for is not a crash
+                    return ra.command(ROOT, port, line, timeout=12)
+                COUNTDOWNS[key] = countdown.Countdown(
+                    ctx.realm.name, console, lambda: MONITOR.world_pid(ctx.realm),
+                    command and (lambda: start_again(command, os.path.join(HERE, "data", "restart.log"))), note)
+            answer = COUNTDOWNS[key].begin(action, int(body.get("minutes") or 0), body.get("lang") == "fr")
+        ok = True
+    except (ValueError, ra.RaError) as error:
+        ok, answer = False, str(error)
+    GM.write(key, action, action, ok, answer, by)
+    return {"ok": ok, "command": action, "answer": answer}
+
+
+def account_action(ctx, body, by=None):
+    try:
+        ok, what, answer = ACCOUNTS.create(ctx.db["auth"], lambda line: ra.command(ROOT, MONITOR._ra_port(ctx.realm), line, timeout=12), body)
+    except ra.RaError as error:
+        ok, what, answer = False, "account create", str(error)
+    GM.write(ctx.realm.key, "newaccount", what, ok, answer, by)
+    return {"ok": ok, "command": what, "answer": answer}
+
+
+def schedule_action(ctx, body, by=None):
+    try:
+        plan, ok = SCHEDULE.set(ctx.realm.key, body), True
+        answer = ("Planned restart: %s at %s, players warned %s before." % (
+            ",".join("Mon Tue Wed Thu Fri Sat Sun".split()[d] for d in plan["days"]), plan["time"],
+            "10 s" if not plan["warn"] else "%d min" % plan["warn"])) if plan["on"] else "Planned restarts turned off."
+    except ValueError as error:
+        ok, answer = False, str(error)
+    GM.write(ctx.realm.key, "schedule", "planned restart", ok, answer, by)
+    return {"ok": ok, "command": "schedule", "answer": answer}
+
+
+def schedule_loop():
+    """Every 20 s, each realm's planned restart: its countdown begins at the hour minus the warning."""
+    while not SURVEY_STOP.wait(20):
+        for ctx in CONTEXTS:
+            try:
+                due = SCHEDULE.due(ctx.realm.key)
+                if not due:
+                    continue
+                key = ctx.realm.key
+                if COUNTDOWNS.get(key) and COUNTDOWNS[key].state():
+                    GM.write(key, "schedule", "planned restart", False, "Skipped: a countdown was already running.", "schedule")
+                elif not MONITOR.state(key).get("running"):
+                    GM.write(key, "schedule", "planned restart", False, "Skipped: the world was not running.", "schedule")
+                else:
+                    world_action(ctx, {"action": "restart", "minutes": due["warn"], "lang": SETTINGS.get("restartLang", "en")}, "schedule")
+            except Exception as error:  # noqa: BLE001  one realm's trouble never stops the others
+                print("Planned restart of %s failed:" % ctx.realm.key, error, flush=True)
+
+
+def gm_run(ctx, body, by=None):
+    if body.get("action") == "schedule":
+        return schedule_action(ctx, body, by)
+    if body.get("action") == "newaccount":
+        result = account_action(ctx, body, by)
+    elif body.get("action") in ("restart", "stop", "cancelstop"):
+        result = world_action(ctx, body, by)
+    else:
+        result = GM.run(ctx, MONITOR._ra_port(ctx.realm), body, by=by)
+    if not result.get("ok") and "did not answer in time" in str(result.get("answer") or ""):
+        MONITOR.state(ctx.realm.key)["ra"] = False      # the page greys its buttons now, not at the next minute
+    return result
+
+
+def gm_overview(ctx):
+    data = GM.overview(ctx, MONITOR._ra_port(ctx.realm), bool(MONITOR.state(ctx.realm.key).get("running")))
+    zones = _armory_names()[2]
+    for row in data["players"] + data["tickets"]:
+        row["zoneName"] = zones.get(row["zone"], "")
+    # The world's console may not answer for minutes after a start (its bots log in): every action goes through it,
+    # so the page says so before a click. The monitor asks it every minute; a world without the monitor's console
+    # (dashboard.json "console": false) is taken as ready.
+    state = MONITOR.state(ctx.realm.key)
+    if data["console"] and MONITOR.use_ra and "ra" not in state:
+        # Not asked yet (a world that just opened its port): ask now, briefly, rather than call it ready.
+        try:
+            ra.command(ROOT, MONITOR._ra_port(ctx.realm), "server info", timeout=4)
+            state["ra"] = True
+        except ra.RaError:
+            state["ra"] = False
+    data["consoleReady"] = bool(data["console"]) and state.get("ra") is not False
+    data["consoleSince"] = state.get("at") if data["console"] and not data["consoleReady"] else None
+    data["reports"] = REPORTS.overview(ctx, spool=ctx.realm.key == "coa" and not realms.bound(SETTINGS))
+    running = COUNTDOWNS.get(ctx.realm.key)
+    data["world"] = {"countdown": running.state() if running else None, "delays": countdown.DELAYS, "schedule": SCHEDULE.get(ctx.realm.key),
+                     "ready": bool(MONITOR.state(ctx.realm.key).get("running") and (os.name != "nt" or MONITOR.world_pid(ctx.realm))),
+                     # who starts the world again: this dashboard, the launcher or a service, or nobody ("restartWorld": "nobody")
+                     "starts": "dashboard" if start_command(ctx) else "nobody" if SETTINGS.get("restartWorld") == "nobody" else "other"}
+    return data
+
+
+def gm_for(data, level):
+    """What a GM of this level reads of the GM page; the page hides the rest too, but this is the rule. A moderator (1):
+    the tickets, the reports from the game, who is online. A game master (2): the players and their tools, not their
+    accounts. An administrator (3): everything, the world's restart and its plan too."""
+    if level < 3:
+        data.pop("world", None)
+        for player in data["players"]:
+            player["account"] = ""
+    if level < 2:
+        data["players"] = [dict(p, gm=0, banned=False, muted=False) for p in data["players"] if p["online"]]
+    data["journal"] = [j for j in data["journal"] if level >= 3 or ACCESS.may(level, j.get("action"))]
+    return data
 
 
 def answer_or_error(work):
@@ -1921,11 +2216,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             self._json({"error": "writes are allowed from this machine only"}, 403)
             return False
-        #By leewheel 20261205 面板会被启动器用 iframe 嵌进去（conquest://launcher 这个源），
-        #  以前只认 http://127.0.0.1:PORT 自己的源，于是「心智 / 小号 / 传奇」这些写接口在启动器里一律 403
-        #  （浏览器里打开是好的，所以很难发现）。启动器那个源只在本机、只装载自家页面，一并放行。
-        if origin and origin not in ({"http://" + host for host in self._allowed_hosts()}
-                                     | {"conquest://launcher", "null"}):
+        if origin and origin not in {"http://" + host for host in self._allowed_hosts()}:
             self._json({"error": "writes are allowed from this dashboard's own page only"}, 403)
             return False
         if content_type != "application/json":
@@ -1939,36 +2230,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return context((query.get("realm") or ["coa"])[0])
 
     def _minds(self, ctx, action, body):
-        """The Minds page's buttons: test the address, write the settings, and two console lines (reload, forget)."""
+        """The Minds page's buttons: test the address (this machine only), then minds_run's."""
         if action == "test":
             self._json(minds.test(body.get("url")))
             return
-        if action == "settings":
-            written, backup, errors = minds_write(ctx, body.get("changes"))
-            self._json({"errors": errors} if errors else {"written": written, "backup": os.path.basename(backup) if backup else None},
-                       400 if errors else 200)
-            return
-        if action not in ("reload", "forget"):
-            self._json({"error": "unknown action"}, 404)
-            return
-        if not GM_ENABLED:
-            self._json({"error": "The world console is turned off in dashboard.json (gmTools, console)."}, 403)
-            return
-        try:
-            line = ".coamind reload" if action == "reload" else minds.forget_line(body.get("player"), body.get("bot"))
-        except ValueError as error:
-            self._json({"error": str(error)}, 400)
-            return
-        # {"config": true}: the bots' default language (AiPlayerbot.BotTextLocale) changed, read by ".reload config"
-        lines = [".reload config", line] if action == "reload" and body.get("config") is True else [line]
-        answers = []
-        try:
-            for one in lines:
-                answers.append((ra.command(ROOT, MONITOR._ra_port(ctx.realm), one, timeout=8) or "").strip())
-        except ra.RaError as error:
-            self._json({"error": str(error)}, 502)
-            return
-        self._json({"line": " ; ".join(lines), "answer": " ".join(a for a in answers if a)[:500]})
+        status, payload = minds_run(ctx, action, body)
+        self._json(payload, status)
 
     def _body(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -2017,11 +2284,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not GM_ENABLED:
                 self._json({"error": "The GM tools are turned off in dashboard.json (gmTools)."}, 403)
                 return
-            running = bool(MONITOR.state(ctx.realm.key).get("running"))
-            status, payload = answer_or_error(lambda: GM.overview(ctx, MONITOR._ra_port(ctx.realm), running))
-            zones = _armory_names()[2] if status == 200 else {}
-            for player in payload.get("players") or []:
-                player["zoneName"] = zones.get(player["zone"], "")
+            status, payload = answer_or_error(lambda: gm_overview(ctx))
             self._json(payload, status)
         elif path == "/api/legends":
             status, payload = answer_or_error(lambda: legends_store(ctx).payload())
@@ -2049,8 +2312,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/live":
             self._send(live_status_body(ctx), "application/json; charset=utf-8")
         elif path == "/api/chat":
-            self._json(chat_feed(first("limit") or 100, first("kind"), first("q"), first("bot"), path=ctx.chat_log))
-        elif path in ("/api/armory", "/api/armory/status", "/api/armory/character"):
+            status, payload = answer_or_error(lambda: chat_answer(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query), True))
+            self._json(payload, status)
+        elif path == "/api/serverlogs":
+            status, payload = answer_or_error(lambda: server_logs(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)))
+            self._json(payload, status)
+        elif path in ("/api/armory", "/api/armory/status", "/api/armory/character", "/api/armory/top"):
             status, payload = armory_answer(ctx, path, query)
             self._json(payload, status)
         elif path.startswith("/icons/"):
@@ -2134,7 +2401,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError:
                 self._json({"error": "expected a JSON object"}, 400)
                 return
-            status, payload = answer_or_error(lambda: GM.run(ctx, MONITOR._ra_port(ctx.realm), body))
+            status, payload = answer_or_error(lambda: gm_run(ctx, body))
             self._json(payload, status)
             return
         if path.startswith("/api/legends/"):
@@ -2301,6 +2568,261 @@ class LanHandler(Handler):
         self.send_error(405)
 
 
+# ---- the shared page (trial): one address for visitors and game masters, dashboard.json "access"
+SHARED_PAGES = (("armory", "navArmory", "armory"), ("market", "navMarket", "marketPage"), ("server", "navServer", "serverPage"),
+                ("gm", "navGm", "gmPage"), ("minds", "navMinds", "mindsPage"))
+# The menu's groups of the shared page, by the GM level that opens them (webapp/access.py checks every request again).
+SHARED_GROUPS = (("moderator", "groupModerator", 1, (("tickets", "tickets", "navTickets", ""), ("reports", "reports", "navReports", ""),
+                                                     ("online", "online", "navOnline", ""), ("livechat", "chat", "navLiveChat", ""))),
+                 ("gm", "groupGm", 2, (("gm", "gm", "navGm", ""), ("accounts", "accounts", "navAccounts", ""), ("activity", "activity", "navActivity", ""))),
+                 ("admin", "groupAdmin", 3, (("control", "server", "navControl", ""), ("minds", "minds", "navMinds", ""))))
+_SHARED = {"key": None, "files": {}}
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise RuntimeError("the shared page cannot be built: %r" % old[:60])
+    return text.replace(old, new)
+
+
+def shared_files():
+    """The public page, plus the armory and the auction house, and the game masters' pages: living world, server, tools."""
+    names = ("index.html",) + tuple("static/%s.js" % n for n in ("dashboard", "access", "armory", "server", "vivant", "minds")) + ("static/dashboard.css",)
+    key = tuple(os.path.getmtime(os.path.join(HERE, *name.split("/"))) for name in names)
+    if key == _SHARED["key"]:
+        return _SHARED["files"]
+    files = dict(public_files())
+    source = lambda leaf: open(os.path.join(HERE, "static", leaf), "rb").read().decode("utf-8").replace("\r\n", "\n")  # noqa: E731
+    files["static/dashboard.js"] = replace_once(
+        files["static/dashboard.js"].decode("utf-8"),
+        'const PRIVATE_PAGES = ["settings", "armory", "server", "market", "gm", "tickets", "reports", "online", "accounts", "activity", "control"];',
+        'const PRIVATE_PAGES = ["settings"];').encode("utf-8")
+    files["static/access.js"] = source("access.js").encode("utf-8")
+    files["static/armory.js"] = source("armory.js").encode("utf-8")
+    # access.js opens these pages itself, once it knows who is there.
+    files["static/server.js"] = replace_once(source("server.js"), '\nshowServerPage(VIEW === "economy" ? "market" : PAGE);', "\n").encode("utf-8")
+    files["static/minds.js"] = replace_once(source("minds.js"), "\nshowMindsPage(PAGE);", "\n").encode("utf-8")
+    living = replace_once(PRIVATE_JS.sub("", source("vivant.js")), "VIVANT_API = null;", 'VIVANT_API = "/api/vivant";')
+    files["static/vivant.js"] = replace_once(living, "\nshowVivantPage(PAGE);", "\n").encode("utf-8")       # server.js has its helpers
+    page = files["index.html"].decode("utf-8")
+    link = lambda name, icon, words, extra="": ('<a class="nav-link" href="#%s"%s><i class="ico" data-icon="%s" aria-hidden="true"></i>'  # noqa: E731
+                                              '<span data-i18n="%s"></span></a>' % (name, extra, icon, words))
+    links = link("armory", "armory", "navArmory")          # the auction house: under Economy (#economy)
+    groups = "".join('<div class="nav-group" data-group="%s" data-level="%d" hidden><p class="nav-title" data-i18n="%s"></p>%s</div>'
+                     % (group, level, words, "".join(link(*entry) for entry in entries)) for group, words, level, entries in SHARED_GROUPS)
+    tabs = '<nav class="subtabs" data-set="control"></nav>'
+    mains = "".join('<main class="page" data-page="%s" hidden>%s<div id="%s"></div></main>' % (name, tabs if name in ("server", "gm") else "", host)
+                    for name, _words, host in SHARED_PAGES)
+    page = replace_once(page, '<footer id="footer">', mains + '<footer id="footer">')
+    # After Rankings: Chat is private since 05/12 (the shared page has no feed; Most talkative is in Living world).
+    page, found = re.subn(r'(<a class="nav-link" href="#stats">.*?</a>)', lambda m: m.group(1) + links, page, count=1, flags=re.S)
+    assert found, "the shared page lost its Rankings link"
+    page = replace_once(page, '</nav>\n\n<div class="content">', groups + '</nav>\n\n<div class="content">')
+    page = re.sub(r'(<script src="static/vivant\.js)', r'<script src="static/access.js"></script><script src="static/armory.js"></script>'
+                  r'<script src="static/server.js"></script><script src="static/minds.js"></script>\1', page, count=1)
+    stamp = lambda m: "static/%s?v=%s" % (m.group(1), hashlib.sha1(files["static/" + m.group(1)]).hexdigest()[:10])  # noqa: E731
+    files["index.html"] = re.sub(r"static/([\w.-]+\.(?:js|css))(?:\?v=\w+)?", stamp, page).encode("utf-8")
+    _SHARED.update(key=key, files=files)
+    return files
+
+
+ACCESS_SETTINGS = SETTINGS.get("access") if isinstance(SETTINGS.get("access"), dict) else {}
+ACCESS = access.Access(mysql, lambda: (ra.account(ROOT)[0], "local", "AHBOT"), ACCESS_SETTINGS)
+ACCESS_COOKIE = "squidbots_gm"
+ACCESS_BUSY = threading.BoundedSemaphore(4)       # each question to the database is a mysql.exe: a visitor cannot start hundreds
+ACCESS_NAMES = {"localhost", os.environ.get("COMPUTERNAME", "localhost").lower()}
+
+
+class SharedHandler(LanHandler):
+    """What the public page serves, and an API where every address names who may ask. Anything else is refused."""
+    timeout = 30
+    server_version, sys_version = "SquidBots", ""
+    # address: (GM level asked, method). Level 0: everyone.
+    GET = {"/api/me": (0, "me"), "/api/armory": (0, "armory"), "/api/armory/status": (0, "armory"),
+           "/api/armory/character": (0, "armory"), "/api/armory/top": (0, "armory"), "/api/market": (0, "market"), "/api/gm": (1, "gm_page"),
+           "/api/perf": (3, "perf"), "/api/vivant": (0, "vivant"), "/api/minds": (3, "minds_get"),
+           "/api/chat": (1, "chat"), "/api/serverlogs": (3, "server_logs")}
+    # Minds: the settings and the two console lines; testing an address stays on the server's own page.
+    POST = {"/api/login/start": (0, "login_start"), "/api/login": (0, "login"), "/api/logout": (0, "logout"), "/api/gm": (1, "gm_action"),
+            "/api/minds/settings": (3, "minds_action"), "/api/minds/reload": (3, "minds_action"), "/api/minds/forget": (3, "minds_action")}
+
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        super().end_headers()
+
+    def _known_host(self):
+        # An address, or this PC's own name: a foreign site cannot point its name here and read the answers.
+        host = (self.headers.get("Host") or "").lower()
+        name = host[1:].split("]")[0] if host.startswith("[") else host.rsplit(":", 1)[0] if ":" in host else host
+        try:
+            ipaddress.ip_address(name)
+            return True
+        except ValueError:
+            return name in ACCESS_NAMES or name in {n + end for n in ACCESS_NAMES for end in (".local", ".lan", ".home")}
+
+    def _token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == ACCESS_COOKIE:
+                return value
+        return ""
+
+    def _serve(self, routes, body=None):
+        level, work = routes[urllib.parse.urlsplit(self.path).path]
+        ctx = self._realm()
+        if not ACCESS_BUSY.acquire(timeout=10):
+            self._json({"error": "The dashboard is busy. Try again in a moment."}, 503)
+            return
+        try:
+            if ctx not in public_contexts():
+                raise access.Refused("Unknown realm.", 404)
+            who = None
+            if access.at_home(self.client_address[0], self.headers):
+                who = ACCESS.who(self._token(), ctx.db["auth"], ctx.realm.id, use=work in ("gm_action", "minds_action"))
+            if level and (not who or who[1] < level):
+                raise access.Refused("Sign in with a game master account." if not who else "Your GM level does not allow this.", 403 if who else 401)
+            status, payload, headers = getattr(self, "_" + work)(ctx, who, body)
+        except access.Refused as error:
+            status, payload, headers = error.status, {"error": str(error)}, {}
+        except Exception as error:               # noqa: BLE001  the text may hold paths or SQL: it stays in the dashboard's log
+            print("Shared page failed on %s: %s" % (work, type(error).__name__), flush=True)
+            status, payload, headers = 503, {"error": "The server did not answer."}, {}
+        finally:
+            ACCESS_BUSY.release()
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        for name, value in dict(headers, **{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+                                            "Content-Length": str(len(data))}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if not self._known_host():
+            self.send_error(403)
+        elif path in self.GET:
+            self._serve(self.GET)
+        elif path.startswith("/api/") or path.lstrip("/").startswith("vivant"):      # the public copy's living world: GMs ask /api/vivant
+            self.send_error(404)
+        elif re.match(r"^/icons/[A-Za-z0-9_ .-]{1,80}\.png$", path):
+            self._icon(path[len("/icons/"):])
+        elif (path.lstrip("/") or "index.html") in shared_files():
+            leaf = path.lstrip("/") or "index.html"
+            kinds = {".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8"}
+            end = os.path.splitext(leaf)[1]
+            self._send(shared_files()[leaf], kinds.get(end) or STATIC_TYPES.get(end, "application/octet-stream"))
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        # From this page only: a browser always names the page a POST comes from.
+        if not self._known_host() or (self.headers.get("Origin") or "").lower() != "http://" + (self.headers.get("Host") or "").lower():
+            self._json({"error": "This is accepted from the dashboard's own page only."}, 403)
+        elif kind != "application/json":
+            self._json({"error": "expected Content-Type: application/json"}, 415)
+        elif path not in self.POST:
+            self.send_error(404)
+        else:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= length <= 8192:
+                    raise ValueError("too long")
+                body = self._body()
+            except ValueError:
+                self._json({"error": "expected a JSON object"}, 400)
+                return
+            self._serve(self.POST, body)
+
+    # ---- everyone
+    def _me(self, ctx, who, _body):
+        home = access.at_home(self.client_address[0], self.headers)
+        if not who:
+            return 200, {"level": 0, "may": [], "home": home}, {}
+        return 200, {"name": who[0], "level": who[1], "home": home, "may": [a for a in access.KINDS if ACCESS.may(who[1], a)]}, {}
+
+    def _chat(self, ctx, who, _body):
+        # The players' whispers: nobody on this page, unless "whispers" in "access" names a level (1 to 3).
+        private = who[1] >= access.levels(ACCESS_SETTINGS)["whispers"]
+        return 200, chat_answer(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query), private), {}
+
+    def _server_logs(self, ctx, _who, _body):
+        return 200, server_logs(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)), {}
+
+    def _armory(self, ctx, who, _body):
+        url = urllib.parse.urlsplit(self.path)
+        status, payload = armory_answer(ctx, url.path, urllib.parse.parse_qs(url.query))
+        if status == 503:
+            raise RuntimeError("armory")
+        if status == 200 and url.path != "/api/armory/status" and not who:
+            payload = access.public_armory(payload, ACCESS_SETTINGS.get("players", True) is not False)
+            if payload is None:
+                return 404, {"error": "No character by that name."}, {}
+        return status, payload, {}
+
+    def _market(self, ctx, _who, _body):
+        data = dict(ctx.market.get())
+        if data.pop("error", None) and not data.get("totals"):
+            raise RuntimeError("market")
+        return 200, data, {}
+
+    def _login_start(self, ctx, _who, body):
+        if not access.at_home(self.client_address[0], self.headers):
+            raise access.Refused("Sign-in only works from the local network or a VPN.")
+        return 200, ACCESS.challenge(ctx.db["auth"], body.get("account"), self.client_address[0]), {}
+
+    def _login(self, ctx, _who, body):
+        if not access.at_home(self.client_address[0], self.headers):
+            raise access.Refused("Sign-in only works from the local network or a VPN.")
+        token, name, level = ACCESS.sign_in(body.get("id"), body.get("A"), body.get("proof"), self.client_address[0], ctx.realm.id)
+        return 200, {"name": name, "level": level}, {"Set-Cookie": "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (ACCESS_COOKIE, token)}
+
+    def _logout(self, _ctx, _who, _body):
+        ACCESS.sign_out(self._token())
+        return 200, {}, {"Set-Cookie": "%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" % ACCESS_COOKIE}
+
+    # ---- game masters
+    def _gm_page(self, ctx, who, _body):
+        if not GM_ENABLED:
+            raise access.Refused("The GM tools are turned off on this server.")
+        return 200, gm_for(gm_overview(ctx), who[1]), {}
+
+    def _gm_action(self, ctx, who, body):
+        if not GM_ENABLED:
+            raise access.Refused("The GM tools are turned off on this server.")
+        try:
+            ACCESS.check(who, ctx.db, ctx.realm.id, body)
+        except access.Refused as error:
+            GM.write(ctx.realm.key, str(body.get("action"))[:20], str(body.get("action"))[:20], False, str(error), who[0])
+            raise
+        status, payload = answer_or_error(lambda: gm_run(ctx, body, who[0]))
+        return status, payload, {}
+
+    def _vivant(self, ctx, _who, _body):
+        return 200, public_vivant(vivant_payload(ctx)), {}
+
+    # ---- administrators
+    def _minds_get(self, ctx, _who, _body):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        offset = (query.get("offset") or ["0"])[0]
+        status, payload = answer_or_error(lambda: minds_payload(ctx, (query.get("player") or [""])[0][:40], int(offset) if offset.isdigit() else 0))
+        return status, payload, {}
+
+    def _minds_action(self, ctx, who, body):
+        status, payload = minds_run(ctx, urllib.parse.urlsplit(self.path).path.rsplit("/", 1)[1], body, who[0])
+        return status, payload, {}
+
+    def _perf(self, ctx, _who, _body):
+        data = dict(MONITOR.series(ctx.realm.key, "week" if "span=week" in self.path else "day"),
+                    realm=ctx.realm.public(), crashes=server_state(ctx), cores=procinfo.cores())
+        data["state"] = {k: v for k, v in (data.get("state") or {}).items() if k != "raError"}
+        return 200, data, {}
+
+
 for _realm in REALMS:
     CONTEXTS.append(Context(_realm))
     BY_KEY[_realm.key] = CONTEXTS[-1]
@@ -2308,13 +2830,29 @@ for _realm in REALMS:
 PUBLIC_REALMS = set(SETTINGS.get("publicRealms") or ())     # empty: every realm, those created later too
 
 
+class Server(http.server.ThreadingHTTPServer):
+    """A port of its own. Python asks for SO_REUSEADDR, which on Windows lets a second dashboard listen on the same
+    port beside the first: a stop by the port then leaves one running. Exclusive there, so a second start fails."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 if __name__ == "__main__":
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)
+    except OSError as error:
+        sys.exit("SquidBots dashboard not started: port %d is taken, another dashboard runs there? (%s)" % (PORT, error))
     print("SquidBots dashboard: http://localhost:%d  (Ctrl+C to stop)" % PORT, flush=True)
     if len(REALMS) > 1:
         print("Realms: %s" % ", ".join("%s (%s)" % (r.name, r.key) for r in REALMS), flush=True)
     MONITOR.start()
     threading.Thread(target=survey_loop, daemon=True).start()
+    if GM_ENABLED:
+        threading.Thread(target=schedule_loop, daemon=True).start()
     if PUBLISH_DIR:
         threading.Thread(target=publish_loop, daemon=True).start()
         threading.Thread(target=live_publish_loop, daemon=True).start()
@@ -2322,11 +2860,21 @@ if __name__ == "__main__":
               flush=True)
     if LAN_PORT:
         try:
-            lan = http.server.ThreadingHTTPServer((LAN_LISTEN, LAN_PORT), LanHandler)
+            lan = Server((LAN_LISTEN, LAN_PORT), LanHandler)
             threading.Thread(target=lan.serve_forever, daemon=True).start()
             print("Public page on the local network: http://<this PC's address>:%d (read-only)" % LAN_PORT, flush=True)
         except OSError as error:                 # port taken or refused: the dashboard itself still runs
             print("Local network page not started on %s:%d: %s" % (LAN_LISTEN, LAN_PORT, error), flush=True)
+    if ACCESS_SETTINGS.get("port"):
+        # "listen": one address or several. One that is not there (a changed local address) does not stop the others.
+        listen = ACCESS_SETTINGS.get("listen") or "127.0.0.1"
+        for address in listen if isinstance(listen, list) else [listen]:
+            try:
+                shared = Server((address, int(ACCESS_SETTINGS["port"])), SharedHandler)
+                threading.Thread(target=shared.serve_forever, daemon=True).start()
+                print("Shared page (visitors and game masters): %s:%d" % (address, int(ACCESS_SETTINGS["port"])), flush=True)
+            except OSError as error:
+                print("Shared page not started on %s: %s" % (address, error), flush=True)
     try:
         server.serve_forever()
     finally:

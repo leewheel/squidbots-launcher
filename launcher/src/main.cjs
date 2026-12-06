@@ -1182,7 +1182,16 @@ function handle(channel, action) {
 
 function registerIpc() {
   //By leewheel 2026-11-05 smoke 测试跑在临时英文目录、也没有 Client/Server，不能让启动告警干扰截图测试
-  handle('bootstrap', async () => ({ config: publicConfig(), settings, client: await clientInfo(), version: appVersion(), launcherUpdate: launcherUpdates.status, smoke: !!smokeDir, whatsNew: whatsNew(), layout: smokeDir ? { chinesePath: false, badFolders: [] } : startupLayout() }));
+  //By leewheel 20261206 bootstrap 是首屏唯一阻塞项，单独计时：clientInfo 与 startupLayout 各自多久。
+  handle('bootstrap', async () => {
+    const t0 = Date.now();
+    const client = await clientInfo();
+    const t1 = Date.now();
+    const layout = smokeDir ? { chinesePath: false, badFolders: [] } : startupLayout();
+    const t2 = Date.now();
+    launcherLog(`[boot] bootstrap clientInfo ${t1 - t0}ms / startupLayout ${t2 - t1}ms / 合计 ${t2 - t0}ms`);
+    return { config: publicConfig(), settings, client, version: appVersion(), launcherUpdate: launcherUpdates.status, smoke: !!smokeDir, whatsNew: whatsNew(), layout };
+  });
   //End By leewheel
   //By leewheel 2026年11月7日 端口检查与强制关闭（启动器启动时自动扫一次，界面给按钮）
   handle('ports:scan', async () => (serverControl() ? serverControl().scanPorts() : []));
@@ -4757,6 +4766,18 @@ function whatsNew() {
 }
 
 async function main() {
+  //By leewheel 20261206 老大报「启动特别慢，要好久才显示」。
+  // 先量再改：下面每个 //T 打点把耗时写进 launcher.log，一轮实测后按真凶下手，
+  // 不靠猜（目录扫描实测只有 2ms，不是它）。定位完成后这些打点可以保留，成本只有几次字符串拼接。
+  const bootT0 = Date.now();
+  let bootTPrev = bootT0;
+  const bootMark = label => {
+    const now = Date.now();
+    launcherLog(`[boot] ${label} +${now - bootTPrev}ms (累计 ${now - bootT0}ms)`);
+    bootTPrev = now;
+  };
+  bootMark('main 进入');
+  //End By leewheel
   //By leewheel 2026年12月2日 引入上游 0.5.3 的网络保护（net-guard.cjs）：
   // 代理 / 杀软 / 强制门户会回 0、600、999 这类 Electron 装不下的状态码，
   // net.fetch 在事件回调里直接抛 "init["status"] must be in the range of 200 to 599"，
@@ -4774,6 +4795,7 @@ async function main() {
   // 整次更新中止（2026-12-02 全服更新失败实弹）。搬动规则与开游戏时完全一致：只搬文字包、只搬不删、
   // 语音包（*speech-zhCN.MPQ）一个都不碰。失败静默，不影响启动。
   try { ensureChineseText(launchRoot); } catch { /* 目录不可写就等开游戏时再搬 */ }
+  bootMark('中文文字包');
   //By leewheel 2026年11月15日 自更新的准备全在这里：更新器就位 + 核对已落地新版。
   // 真正的替换发生在退出时（swapOnQuit → Update.exe 强杀整棵进程树，等句柄释放后覆盖）。
   if (!smokeDir) {
@@ -4790,6 +4812,7 @@ async function main() {
   //By leewheel 2026年11月6日 启动器一跑就把游戏分辨率对齐系统分辨率（Client\WTF\Config.wtf）。
   // 冒烟测试也执行（只读 + 改一行配置，安全），方便自动化验证这条路径。
   try { syncDisplayResolution(path.join(launchRoot, 'Client')); } catch { /* 文件不在就跳过 */ }
+  bootMark('游戏分辨率');
   if (portableAllowed && !(await isLayoutNormalized(launchRoot))) {
     await normalizeLayout(launchRoot, { log: line => send('repack:notice', { key: 'layout.move', text: line }) }).catch(error => send('repack:notice', { key: 'layout.failed', text: `目录整理失败：${error.message}` }));
   }
@@ -4809,6 +4832,7 @@ async function main() {
       const detected = await autoDetectInstallPaths(launchRoot);
       if (detected.length) send('repack:notice', { key: 'layout.detected', text: `已自动识别目录：${detected.join('；')}` });
     } catch { /* 扫不到就让玩家自己选 */ }
+    bootMark('自动识别目录');
   }
   //End By leewheel
   // A fresh install of the server edition starts with the classic skin and its emblem.
@@ -4825,9 +4849,11 @@ async function main() {
   if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? (config.edition === 'server' ? 'org.squidbots.server' : 'org.coa.launcher-lite') : process.execPath);
   //By leewheel 2026-11-02 同级的 Client\ 与 Server\ 自动识别，玩家不需要再手动指目录
   await detectPublishedFolders();
+  bootMark('detectPublishedFolders');
   //By leewheel 2026年11月4日 设置文件也随包生成：首次启动没有 launcher-settings.json 时写出默认配置（目录为相对写法）
   if (!fs_exists(settingsFile)) await writeSettings(settingsFile, settings).catch(() => {});
   createUpdaters();
+  bootMark('createUpdaters');
   //By leewheel 2026年11月9日 启动器自身更新改成「GitHub Releases + 国内镜像 + 真自替换」：
   // 发布地址 github.com/leewheel/squidbots-launcher/releases，Release title = COA-LAUNCHER-版本号。
   // 原来的 electron-updater 通道（launcherUpdateUrl / launcherUpdateKey）是给 NSIS 包的，portable 用不了，
@@ -4869,6 +4895,8 @@ async function main() {
   registerProtocol();
   registerIpc();
 
+  launcherLog(`[boot] 即将创建窗口`);
+  launcherLog(`[boot] 即将创建窗口`);
   window = new BrowserWindow({
     // The server edition's home with the server live (its tiles and the game account) shows whole in 820 px, on a
     // screen tall enough for it.
@@ -4883,7 +4911,8 @@ async function main() {
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   // Opened by Windows at logon (--hidden): in the notification area when the player chose it, minimized otherwise.
   const hidden = process.argv.includes('--hidden') && !smokeDir;
-  window.once('ready-to-show', () => { if (smokeDir && !process.env.COA_SMOKE_SHOW) return; if (!hidden) window.show(); else if (!settings.trayOnClose) { window.showInactive(); window.minimize(); } });
+  window.once('ready-to-show', () => {
+    launcherLog(`[boot] window ready-to-show`); if (smokeDir && !process.env.COA_SMOKE_SHOW) return; if (!hidden) window.show(); else if (!settings.trayOnClose) { window.showInactive(); window.minimize(); } });
   window.on('close', event => {
     if (update.busy) {
       event.preventDefault();

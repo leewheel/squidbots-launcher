@@ -66,7 +66,11 @@ def _int(value, low, high, what):
     return number
 
 
-# action: (needs a character, what the console gets). `body` is the request; the result is the command line.
+def _ticket(body):
+    return _int(body.get("ticket"), 1, 2 ** 32 - 1, "ticket number")
+
+
+# What the console gets, `body` being the request.
 def _command(action, body):
     target = lambda: _guid(body.get("guid"))  # noqa: E731
     if action == "announce":
@@ -116,11 +120,18 @@ def _command(action, body):
         if what not in ("update", "reload", "empty"):
             raise GmError("The auction house bot can update, reload or empty.")
         return ".ahbot " + what
+    if action == "ticketanswer":
+        return "support reply %d %s" % (_ticket(body), _text(body.get("text"), 1000, "answer"))      # one line: the console's
+    if action == "ticketnote":
+        return "support note %d %s" % (_ticket(body), _text(body.get("text"), 255, "note"))
+    if action == "ticketclose":
+        return "support close %d" % _ticket(body)
     raise GmError("Unknown action.")
 
 
 ACTIONS = ("announce", "notify", "saveall", "kick", "revive", "unstuck", "mute", "unmute", "level", "money", "items",
-           "ban", "unban", "gmlevel", "ahbot")
+           "ban", "unban", "gmlevel", "ahbot", "ticketanswer", "ticketnote", "ticketclose")
+REFUSED = re.compile(r"(not found|no such|^no open|incorrect|wrong|syntax|unknown|does not exist|doesn't exist|can't|cannot)", re.I)
 
 
 class Gm:
@@ -146,27 +157,51 @@ class Gm:
                     "muted": int(mute or 0) > now}
                    for guid, n, l, c, r, o, z, acc, g, b, seen, mute in rows]
         return {"realm": ctx.realm.public(), "console": running, "raPort": ra_port, "players": players,
-                "journal": self.recent(ctx.realm.key)}
+                "tickets": self.tickets(ctx), "journal": self.recent(ctx.realm.key)}
 
-    def run(self, ctx, ra_port, body):
+    def tickets(self, ctx):
+        """The players' open tickets (the CoA client's help window), oldest first, with their messages. Texts come as
+        hexadecimal: they may hold tabs and line breaks. No table: a core without that window has no ticket."""
+        text = lambda value: bytes.fromhex(value).decode("utf-8", "replace").strip()  # noqa: E731
+        db = ctx.db["characters"]
+        if not self.query("SELECT 1 FROM information_schema.tables WHERE table_schema = '%s' AND table_name = 'ascension_player_ticket'" % db):
+            return []
+        rows = self.query(
+            "SELECT t.id, HEX(t.creator), HEX(t.title), t.status, t.created, IFNULL(c.online, 0), IFNULL(c.zone, 0) "
+            "FROM {c}.ascension_player_ticket t LEFT JOIN {c}.characters c ON c.guid = t.creator_guid "
+            "WHERE t.status <> 2 ORDER BY t.status = 3, t.created LIMIT 50".format(c=db))
+        if not rows:
+            return []
+        said = {}
+        for ticket, gm, private, sender, message, at in self.query(
+                "SELECT ticket, from_gm, gm_only, HEX(sender), HEX(message), created FROM %s.ascension_player_ticket_message "
+                "WHERE ticket IN (%s) ORDER BY ticket, id" % (db, ",".join(str(int(r[0])) for r in rows))):
+            said.setdefault(ticket, []).append({"gm": gm == "1", "note": private == "1", "who": text(sender), "text": text(message), "at": int(at)})
+        return [{"id": int(i), "name": text(name), "title": text(title), "answered": status == "3", "at": int(at), "online": online == "1",
+                 "zone": int(zone), "said": said.get(i, [])} for i, name, title, status, at, online, zone in rows]
+
+    def run(self, ctx, ra_port, body, by=None):
         action = str(body.get("action") or "")
         command = _command(action, body)
         try:
             answer, ok = ra.command(self.root, ra_port, command, timeout=12), True
         except ra.RaError as error:
             answer, ok = str(error), False
-        # A refused command answers with the core's own message; the console has no exit code to read.
-        if ok and re.search(r"(not found|no such|incorrect|wrong|syntax|unknown|does not exist|can't|cannot)", answer, re.I):
+        # A refused command answers with the core's own message; the console has no exit code to read. The ticket
+        # commands may repeat the ticket, whose words are not the core's: only their first line counts.
+        if ok and REFUSED.search((answer.strip().splitlines() or [""])[0] if action.startswith("ticket") else answer):
             ok = False
         # The core answers a command it could not run with its help text: kick, for one, needs the player online.
         if answer.startswith("Syntax:"):
             answer = "The server did not run it (is the player online?). " + answer.splitlines()[0]
-        self.write(ctx.realm.key, action, command, ok, answer)
+        self.write(ctx.realm.key, action, command, ok, answer, by)
         return {"ok": ok, "command": command, "answer": answer[:2000]}
 
-    def write(self, realm, action, command, ok, answer):
-        line = json.dumps({"ts": round(time.time()), "realm": realm, "action": action, "command": command, "ok": ok,
-                           "answer": answer[:500]}, ensure_ascii=False)
+    def write(self, realm, action, command, ok, answer, by=None):
+        entry = {"ts": round(time.time()), "realm": realm, "action": action, "command": command, "ok": ok, "answer": answer[:500]}
+        if by:
+            entry["by"] = by
+        line = json.dumps(entry, ensure_ascii=False)
         with self.lock:
             os.makedirs(os.path.dirname(self.journal), exist_ok=True)
             with open(self.journal, "a", encoding="utf-8") as handle:

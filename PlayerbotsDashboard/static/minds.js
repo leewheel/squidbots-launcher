@@ -1,11 +1,35 @@
 /* Minds: CoA Mind (CoA Bots 3.4), bots that answer players with the player's own language model (Ollama).
  * The page connects and configures only: the player installs Ollama and his models. Private page (never in the
  * public copy). Server side: webapp/minds.py, GET /api/minds and POST /api/minds/{test,settings,reload,forget}. */
+/* The bots' language flags, shared by Minds, the Chat page's setting (dashboard.js) and the alts (alts.js). */
+// -1 (the server's default, "the game client") is English: the client exists in English only (user, 02/12)
+const botLangShown = value => (value === "-1" ? "0" : String(value));
+// Small flags drawn here (no image pack): BotTextLocale values, and the alts' en / fr / es
+const BOT_FLAGS = {
+  // English: the United States flag (user, 02/12 16:28), drawn here: 13 stripes, the canton with dots for the stars
+  "0": '<rect width="60" height="40" fill="#b22234"/><path d="M0 4.62H60M0 10.8H60M0 16.9H60M0 23.1H60M0 29.2H60M0 35.4H60" stroke="#fff" stroke-width="3.08"/>'
+    + '<rect width="24" height="21.54" fill="#3c3b6e"/><g fill="#fff"><circle cx="2.4" cy="2.2" r="1"/><circle cx="7.2" cy="2.2" r="1"/><circle cx="12" cy="2.2" r="1"/><circle cx="16.8" cy="2.2" r="1"/><circle cx="21.6" cy="2.2" r="1"/><circle cx="4.8" cy="5.6" r="1"/><circle cx="9.6" cy="5.6" r="1"/><circle cx="14.4" cy="5.6" r="1"/><circle cx="19.2" cy="5.6" r="1"/><circle cx="2.4" cy="9" r="1"/><circle cx="7.2" cy="9" r="1"/><circle cx="12" cy="9" r="1"/><circle cx="16.8" cy="9" r="1"/><circle cx="21.6" cy="9" r="1"/><circle cx="4.8" cy="12.4" r="1"/><circle cx="9.6" cy="12.4" r="1"/><circle cx="14.4" cy="12.4" r="1"/><circle cx="19.2" cy="12.4" r="1"/><circle cx="2.4" cy="15.8" r="1"/><circle cx="7.2" cy="15.8" r="1"/><circle cx="12" cy="15.8" r="1"/><circle cx="16.8" cy="15.8" r="1"/><circle cx="21.6" cy="15.8" r="1"/><circle cx="4.8" cy="19.2" r="1"/><circle cx="9.6" cy="19.2" r="1"/><circle cx="14.4" cy="19.2" r="1"/><circle cx="19.2" cy="19.2" r="1"/></g>',
+  "2": '<rect width="20" height="40" fill="#0055a4"/><rect x="20" width="20" height="40" fill="#fff"/><rect x="40" width="20" height="40" fill="#ef4135"/>',
+  "6": '<rect width="60" height="40" fill="#aa151b"/><rect y="10" width="60" height="20" fill="#f1bf00"/>',
+};
+const FLAG_OF_LANG = { en: "0", fr: "2", es: "6" };
+function botFlag(value) {
+  const art = BOT_FLAGS[FLAG_OF_LANG[value] || value];
+  return '<svg class="bot-flag" viewBox="0 0 60 40" width="18" height="12" aria-hidden="true"' + (art ? "" : ' style="visibility:hidden"') + ">" + (art || "") + "</svg>";
+}
+// a select marked data-bot-flag keeps the flag just before it in step with its value
+document.addEventListener("change", event => {
+  const select = event.target;
+  if (!select.matches || !select.matches("select[data-bot-flag]")) return;
+  const flag = select.previousElementSibling;
+  if (flag && flag.classList.contains("bot-flag")) flag.outerHTML = botFlag(select.value);
+});
+
 const MINDS_WORDS = {
   en: {
     intro: "Bots that answer the players who talk to them, with a language model you run yourself in Ollama. "
       + "Install Ollama and a model on this machine or another one of your network; this page only connects and configures.",
-    connection: "Connection", address: "Ollama address", test: "Test", testing: "Testing…",
+    connection: "Connection", address: "Ollama address", test: "Test", testing: "Testing…", testHere: "The address is tested on the server's own page.",
     model: "Model", pickModel: "Test the address to list your models", noModel: "— none: nothing is called —",
     advice: "Pick the model for your graphics card's memory (the game uses it too), then ollama pull <model> where Ollama runs:",
     tiers: [["8-12 GB", "gemma3n:e4b", "3.4 GB loaded, the default"], ["16 GB or more", "gemma3:12b", "7.5 GB loaded"],
@@ -40,7 +64,7 @@ const MINDS_WORDS = {
   fr: {
     intro: "Des bots qui répondent aux joueurs qui leur parlent, avec un modèle de langage que tu fais tourner toi-même dans Ollama. "
       + "Installe Ollama et un modèle sur cette machine ou une autre de ton réseau ; cette page ne fait que la connexion et les réglages.",
-    connection: "Connexion", address: "Adresse d’Ollama", test: "Tester", testing: "Test…",
+    connection: "Connexion", address: "Adresse d’Ollama", test: "Tester", testing: "Test…", testHere: "L’adresse se teste sur la page du serveur lui-même.",
     model: "Modèle", pickModel: "Teste l’adresse pour lister tes modèles", noModel: "— aucun : rien n’est appelé —",
     advice: "Choisis le modèle selon la mémoire de ta carte graphique (le jeu s’en sert aussi), puis ollama pull <modèle> là où tourne Ollama :",
     tiers: [["8-12 Go", "gemma3n:e4b", "3,4 Go chargé, par défaut"], ["16 Go et plus", "gemma3:12b", "7,5 Go chargé"],
@@ -72,7 +96,6 @@ const MINDS_WORDS = {
     confirmOne: (b, p) => "Effacer ce dont " + b + " se souvient de " + p + " ?", confirmAll: p => "Effacer ce dont tous les bots se souviennent de " + p + " ?",
     on: "oui", off: "non", ms: " ms",
   },
-  //By leewheel 20261201 简体中文语言包（与 en 键一一对应）
   zh: {
     intro: "让机器人能回答跟它说话的玩家：用的是你自己在 Ollama 里跑的本地模型。"
       + "先在这台机器或局域网里另一台机器上装好 Ollama 和模型；这一页只负责连接与配置。",
@@ -111,41 +134,6 @@ const MINDS_WORDS = {
 };
 // CoA Bots 3.4.2 raid chatter, the names of webapp/minds.py RAID_CHATTER_MIN / MAX (one line each to change)
 const MINDS_RAID_MIN = "AiPlayerbot.CoaMind.RaidChatterMinMinutes", MINDS_RAID_MAX = "AiPlayerbot.CoaMind.RaidChatterMaxMinutes";
-//By leewheel 20261201 配置项标签的中文版（与英文 s.label 一一对应，缺项自动回退英文）
-//By leewheel 20261201 中文优先取 MINDS_LABELS_ZH，缺失项回退后端给的英文 s.label
-const MINDS_LABELS_ZH = {
-  "AiPlayerbot.CoaMind.Enable": "启用 CoA Mind",
-  "AiPlayerbot.CoaMind.TimeoutMs": "单次回答最长等待（毫秒）",
-  "AiPlayerbot.CoaMind.Workers": "同时生成的回答数",
-  "AiPlayerbot.CoaMind.QueueMax": "最多排队提问数",
-  "AiPlayerbot.CoaMind.MaxTurns": "一次对话保留的轮数",
-  "AiPlayerbot.CoaMind.EndMinutes": "沉默多少分钟后结束对话",
-  "AiPlayerbot.CoaMind.MemoryDays": "记忆保留天数",
-  "AiPlayerbot.CoaMind.Temperature": "随机度（temperature）",
-  "AiPlayerbot.CoaMind.NumPredict": "回答的最长 token 数",
-  "AiPlayerbot.CoaMind.NumCtx": "模型上下文长度（token）",
-  "AiPlayerbot.CoaMind.LogConversations": "在这一页显示对话内容",
-  "AiPlayerbot.CoaMind.KeepAliveMinutes": "多少分钟无对话后释放显卡",
-};
-//By leewheel 20261201 配置项帮助文字的中文版（后端 webapp/minds.py 只给英文，这里按 key 覆盖显示）
-//By leewheel 20261201 配置项帮助文字的中文版（后端 webapp/minds.py 只给英文，这里按 key 覆盖显示）
-const MINDS_HELP_ZH = {
-  "AiPlayerbot.CoaMind.Enable": "机器人用你的语言模型回答跟它说话的玩家。关闭时：只说台词库里的话。",
-  "AiPlayerbot.CoaMind.Url": "你 Ollama 的监听地址，仅支持 http（模块不支持 https）。默认是本机。",
-  "AiPlayerbot.CoaMind.Model": "你 Ollama 里的某个模型（点「测试」会列出来）；写「name」也能匹配「name:latest」。留空：不调用模型。",
-  "AiPlayerbot.CoaMind.KeepAliveMinutes": "最后一次对话后模型在显存里保留这么久，之后 Ollama 把显卡还给游戏。之后再说话会重新加载模型，那一次先用台词库回答。",
-  "AiPlayerbot.CoaMind.TimeoutMs": "超过这个时间，机器人改用台词库里的一句话回答。",
-  "AiPlayerbot.CoaMind.Workers": "同时生成更多回答需要更强的机器来跑 Ollama。",
-  "AiPlayerbot.CoaMind.QueueMax": "排队超过这个数量的提问，直接用台词库回答。",
-  "AiPlayerbot.CoaMind.MaxTurns": "模型能看到当前对话的前多少轮。",
-  "AiPlayerbot.CoaMind.EndMinutes": "多久没有新的发言就结束当前对话，并把这次对话压缩进记忆。",
-  "AiPlayerbot.CoaMind.MemoryDays": "机器人在这么多天没有见面之后，会忘掉关于该玩家的记忆。",
-  "AiPlayerbot.CoaMind.Temperature": "数值低：回答更稳定。数值高：回答更多变。",
-  "AiPlayerbot.CoaMind.NumPredict": "单次回答最多生成多少个 token。",
-  "AiPlayerbot.CoaMind.NumCtx": "上下文越长，跑 Ollama 的机器需要越多内存。",
-  "AiPlayerbot.CoaMind.LogConversations": "把玩家的原话与机器人的回答显示在这一页（仅这个私有页面）。默认关闭。",
-};
-
 // The settings' own labels stay in English in the file (webapp/minds.py); the French page has its own.
 const MINDS_LABELS_FR = {
   "AiPlayerbot.CoaMind.Enable": "CoA Mind activé", "AiPlayerbot.CoaMind.TimeoutMs": "Attente la plus longue (ms)",
@@ -269,7 +257,8 @@ function renderMinds() {
   const when = !MINDS.console ? w.noConsole : !MINDS.running ? w.stopped : w.whenApplied;
   const connection = '<section class="card"><h2>' + esc(w.connection) + '</h2><p class="meta">' + esc(w.intro) + "</p>"
     + '<div class="mind-row"><label class="mind-field"><b>' + esc(w.address) + '</b><input id="mindUrl" type="text" spellcheck="false" value="'
-    + esc(url) + '" placeholder="http://127.0.0.1:11434"></label><button class="btn" type="button" id="mindTest">' + esc(w.test) + "</button></div>"
+    + esc(url) + '" placeholder="http://127.0.0.1:11434"></label>' + (document.body.classList.contains("shared") ? '<span class="meta">' + esc(w.testHere) + "</span>"
+      : '<button class="btn" type="button" id="mindTest">' + esc(w.test) + "</button>") + "</div>"
     + testLine
     + '<label class="mind-field"><b>' + esc(w.model) + '</b><select id="mindModel"><option value="">' + esc(w.noModel) + "</option>"
     + models.map(m => '<option value="' + esc(same(m) ? model : m) + '"' + (same(m) ? " selected" : "") + ">" + esc(m) + "</option>").join("")

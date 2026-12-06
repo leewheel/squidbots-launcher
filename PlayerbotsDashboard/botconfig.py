@@ -411,9 +411,14 @@ def apply_settings(conf_dir, changes, backup_dir):
 # AzerothCore refuses a key written twice, so a line already there is changed in place, never repeated.
 LOG_LINES = [
     # What the bots say: the module writes it on its own logger (a bot sends no chat packet, so the
-    # core's chat log never sees it). The players' own chat (ChatLog.Enable, Logger.chat.*) is optional.
+    # core's chat log never sees it).
     ("Appender.Chat", "2,4,1,Chat.log,a"),
     ("Logger.playerbots.chat", "4,Chat"),
+    # What the players say (chat_log.cpp), for the staff's Live chat: without it only the bots show (the user, 05/12).
+    # One line per kind, not Logger.chat, which would also pour the addons' messages (chat.addon.*) into Chat.log.
+    ("ChatLog.Enable", "1"),
+] + [("Logger.chat." + kind, "4,Chat") for kind in
+     ("say", "emote", "yell", "whisper", "party", "raid", "bg", "guild", "guild.officer", "channel")] + [
     ("Appender.BotLoot", "2,4,1,BotLoot.log,a"),
     ("Logger.playerbots.loot", "4,BotLoot"),
     ("Appender.CoaBots", "2,4,1,CoaBots.log,a"),

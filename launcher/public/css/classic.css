@@ -146,7 +146,13 @@
 
 /* Installed server: the status cards fill the space beside the start button, two per row, so the whole
    home page fits without scrolling. */
-.classic-hero.server-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; min-height: 0; padding: 26px 30px 24px; }
+.classic-hero.server-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: stretch; min-height: 0; padding: 26px 30px 24px; }
+/*By leewheel 20261206 老大截图指出右侧卡片上方空了一大块。
+  真因：hero 原本是 align-items:center —— 左右两列各自垂直居中，左列（标题+状态+按钮）比右列高，
+  右列就被压到中间，上方自然空出来。改成 stretch：两列都从顶部起、等高铺满，
+  再把左右各自纵向居中内容，视觉上就齐了。*/
+.server-hero .classic-main, .server-hero .classic-side { align-self: center; }
+/*End By leewheel*/
 .server-hero .classic-side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .server-hero .side-card { padding: 11px 13px; }
 .server-hero .side-card:last-child:nth-child(odd of .side-card) { grid-column: 1 / -1; }
@@ -254,10 +260,73 @@
 .play-row .gear-settings { flex: none; width: 52px; height: 52px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); }
 .play-row .gear-settings .icon { width: 24px; height: 24px; }
 .play-row .gear-settings:hover { border-color: var(--accent); color: var(--accent); }
-/*By leewheel 2026年11月10日 主页「注册账号」按钮：与启动按钮齐平，但用低调的描边样式，不跟主按钮抢眼。*/
-.play-row .register-account { flex: none; height: 52px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); font-size: 14px; white-space: nowrap; }
-.play-row .register-account .icon { width: 18px; height: 18px; color: var(--accent); }
-.play-row .register-account:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+/*By leewheel 20261206 老大要求：启动服务器 / 开始游戏 / 检查更新 / 注册账号 排成一行、同一个 group。
+  视觉规则（老大两次反馈后定稿）：
+    ① 整组是一个整体：单一外框 + 1px 竖分隔线，不出现四处圆角；
+    ② 第一格「启动服务器」是主行动 —— 实心 CTA 渐变 + 深色字，是全组唯一的亮块；
+    ③ 其余三格同底色（比外框稍亮一档），文字用正文色，hover 才泛主题色；
+    ④ 高度统一 52px，图标 16px，内边距压到 13px，确保 533px 宽度里四格排满不断行。*/
+.action-group {
+  display: flex; align-items: stretch; flex: none;
+  height: 52px; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: rgba(18, 11, 6, .72);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
+}
+/* 四格共用：无边框、无圆角、等高，靠分隔线切开 */
+.action-group .ag-split,
+.action-group .ag-btn {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 100%; margin: 0; padding: 0 13px;
+  border: 0; border-radius: 0; background: transparent;
+  font: 600 13.5px/1 var(--ui); white-space: nowrap;
+  color: var(--text); cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+/* 分隔线：每格左侧一条 inset 阴影，只有第一格没有 */
+.action-group > * + * { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .09); }
+.action-group .ag-btn .icon,
+.action-group .ag-main .icon,
+.action-group .ag-more .icon { width: 16px; height: 16px; flex: none; }
+.action-group .ag-btn .icon { color: var(--accent); }
+/* 次级三格 hover：浅高光 + 主题色文字 */
+.action-group .ag-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .07); color: var(--accent); }
+.action-group .ag-btn:disabled { opacity: .45; cursor: default; }
+/* ── 第一格：主行动（实心 CTA），全组唯一亮块 ── */
+.action-group .ag-main {
+  background: var(--cta); color: var(--cta-ink);
+  font: 700 14px/1 var(--display); letter-spacing: .03em;
+  padding: 0 15px; gap: 8px;
+}
+.action-group .ag-main .icon { color: inherit; stroke-width: 2.3; width: 17px; height: 17px; }
+.action-group .ag-main:hover:not(:disabled) { filter: brightness(1.1); }
+/* 主格右侧的下拉箭头：同底色、窄条、左侧一条更深的线跟主格分开 */
+.action-group .ag-more {
+  display: grid; place-items: center;
+  width: 30px; height: 100%; margin: 0; padding: 0;
+  border: 0; border-radius: 0;
+  background: var(--cta); color: var(--cta-ink); cursor: pointer;
+}
+.action-group .ag-more .icon { color: inherit; stroke-width: 2.5; }
+.action-group .ag-more:hover:not(:disabled) { filter: brightness(1.1); }
+/* ag-split 只负责把「主格 + 箭头」并成一段，自己不带内边距 */
+.action-group .ag-split { display: inline-flex; align-items: stretch; height: 100%; padding: 0; gap: 0; }
+.action-group .ag-split + * { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .09); }
+/* 有新版那格：主题色加粗 + 右上圆点 */
+.action-group .ag-btn.newer { color: var(--accent); font-weight: 700; }
+.action-group .ag-btn.newer .dot {
+  position: absolute; top: 8px; right: 7px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 7px var(--accent);
+}
+/* 只有极窄屏才整组换行（正常宽度绝不换行） */
+@media (max-width: 860px) {
+  .play-row { flex-wrap: wrap; }
+  .action-group { flex-wrap: wrap; height: auto; }
+  .action-group > .ag-split, .action-group > .ag-btn { height: 46px; }
+}
+/*End By leewheel*/
 /* 注册弹窗：账号名/密码两列，GM 与「创建」各占一列。*/
 .register-dialog .register-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 .register-dialog .register-form .check { grid-column: 1; }

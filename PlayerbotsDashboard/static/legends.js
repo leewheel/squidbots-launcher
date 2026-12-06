@@ -34,7 +34,6 @@ const LEGENDS_WORDS = {
     whenApplied: "Les bots relisent la liste en moins d’une minute : pas besoin de redémarrer.",
     warn: { bot: "le mot « bot » est refusé en jeu : les bots n’utiliseront pas cette histoire", sentence: "une phrase de plus de 110 caractères est refusée en jeu : coupe-la en deux" },
   },
-  //By leewheel 20261205 简体中文语言包（与 en 键一一对应）
   zh: {
     open: "IA 传奇", back: "← Minds", title: "IA 传奇",
     intro: "机器人知道的名人：玩家提到其中一个，机器人就会夸上一段。"
@@ -50,7 +49,6 @@ const LEGENDS_WORDS = {
     whenApplied: "机器人会在一分钟内重新读取列表：不用重启。",
     warn: { bot: "游戏里不接受“机器人”这个词：机器人不会用这段故事", sentence: "超过 110 个字的长句游戏里不接受：请拆成两句" },
   },
-  //End By leewheel
 };
 // The server's messages (webapp/legends.py), in French; the limits are the module's.
 const LEGENDS_ERRORS_FR = {
@@ -59,14 +57,6 @@ const LEGENDS_ERRORS_FR = {
   "At most 5 aliases.": "5 alias au plus.", "At most 300 characters.": "300 caractères au plus.",
   "No such legend.": "légende introuvable.", "At most 200 legends: delete one first.": "200 légendes au plus : supprimes-en une d’abord.", "Nothing shipped to restore.": "rien de livré à restaurer.",
 };
-//By leewheel 20261205 服务端报错的中文说法（键与 webapp/legends.py 一致）
-const LEGENDS_ERRORS_ZH = {
-  "A name is needed.": "得有个名字。", "A few sentences are needed.": "得写几句话。",
-  "At most 24 characters.": "最多 24 个字符。", "At most 24 characters each.": "每个最多 24 个字符。",
-  "At most 5 aliases.": "最多 5 个别名。", "At most 300 characters.": "最多 300 个字符。",
-  "No such legend.": "找不到这条传奇。", "At most 200 legends: delete one first.": "最多 200 条传奇：先删一条。", "Nothing shipped to restore.": "没有可恢复的自带文本。",
-};
-//End By leewheel
 // The module's reply filter (webapp/legends.py warnings()): the word bot(s), a sentence past 110 characters.
 function filterWarnings(text) {
   const found = /(?<![A-Za-z0-9\u0080-\u{10ffff}])(?:ro)?bots?(?![A-Za-z0-9\u0080-\u{10ffff}])/iu.test(text || "") ? ["bot"] : [];
@@ -141,7 +131,7 @@ async function legendsPost(action, body) {
 async function legendsChange(action, body) {
   const w = legendsWords(), result = await legendsPost(action, body);
   if (result.errors || result.error) {
-    LEGENDS_NOTE = result.error || Object.entries(result.errors).map(([k, v]) => (w[k] || k) + " : " + ((lang === "zh" && LEGENDS_ERRORS_ZH[v]) || (lang === "fr" && LEGENDS_ERRORS_FR[v]) || v)).join(" · ");
+    LEGENDS_NOTE = result.error || Object.entries(result.errors).map(([k, v]) => (w[k] || k) + " : " + ((lang === "fr" && LEGENDS_ERRORS_FR[v]) || v)).join(" · ");
     const note = document.getElementById("legendNote");
     if (note) note.textContent = LEGENDS_NOTE;
     return false;

@@ -38,7 +38,7 @@ const VIVANT_WORDS = {
     levelDays: "Random bots' levels, day by day (30 days)",
     gearNote: "Bots that have played at least once. Empty slots: of the 16 a bot is expected to fill (not the shirt, the off hand or the tabard). Self-made: items whose creator is the bot (CoA Bots' artisans sign what they make).",
     qualityNames: ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"],
-    allKinds: "All", noEvent: "Nothing in the journal yet.", eventsHelp: "The newest 200 lines of events.jsonl, written by the server as things happen.",
+    allKinds: "All", noEvent: "Nothing in the journal yet.", eventsHelp: "The newest 10 lines of events.jsonl, written by the server as things happen (counts over the newest 200).",
     kind: { invasion: "Invasion", rush: "Rush", server_first: "Server first", guild: "Guild", stuck: "Stuck", unstuck: "Unstuck", boss: "Boss", wipe: "Wipe", order: "Order", error: "Error" },
     demo: t => "Made-up figures for " + t + ": the server does not write these files yet (CoA Bots 3.0).",
     stale: t => "Not updated for a while: " + t + ". The module has stopped writing, or the realm is down.",
@@ -52,7 +52,7 @@ const VIVANT_WORDS = {
     king: n => "leader at " + n + " % health", stepOf: (a, b) => "step " + a + "/" + b, assaultAt: "assault",
     realNow: "Real groups in instances", simNow: "Simulated dungeons", bgNow: "Battlegrounds and arenas", bgSimOff: "Simulated battlegrounds: off.", bgSimTitle: "Simulated",
     noRealBg: "Nobody in a battleground or an arena right now.", lastReal: "Last real runs", lastSim: "Last simulated runs",
-    lootTitle: "Loot: the bots' latest finds", lootLevel: (c, l) => c + " · level " + l,
+    lootTitle: "Loot: the bots' latest finds", lootSim: "simulated", lootLevel: (c, l) => c + " · level " + l,
     fate: { looted: "in the bag", equipped: "worn", unworn: "unworn", listed: "at the auction house", sold: "sold", expired: "auction expired",
       vendor: "sold to a vendor", disenchanted: "disenchanted", destroyed: "destroyed", unknown: "unknown" },
     fateBy: { player: "to a player", bot: "to a bot", ahbot: "to the AH bot" },
@@ -82,7 +82,7 @@ const VIVANT_WORDS = {
     actFamily: { quest: "Questing", fight: "Fighting (grind, camp, PvP, dungeon)", town: "In town", move: "On the move (travel, flight, wandering, NPCs)",
       craft: "Gathering and fishing", rest: "Resting or idle" }, actDetail: "The 14 activities",
     capitals: "Capitals", alliance: "Alliance", horde: "Horde", noCapital: "No bot in a capital right now.",
-    invasionsNow: "Invasions", rushesNow: "Rushes", guilds: "Guilds", guildOrders: "Guild orders", stuck24: "Stuck, 24 h", unstuck24: "Freed, 24 h",
+    invasionsNow: "Invasions", rushesNow: "Rushes", guilds: "Guilds", guildsTop: "the 15 with the most members", guildOrders: "Guild orders", stuck24: "Stuck, 24 h", unstuck24: "Freed, 24 h",
     happening: "Happening now", nothingNow: "No invasion or rush right now.", ends: "ends", members: "Members", onlineCol: "All online", bank: "Bank", openOrders: "Open orders",
     noGuild: "No guild yet.", noGuildOrder: "No guild order.", firsts: "Server firsts", noFirst: "No server first yet.", highlights: "Latest highlights",
     noHighlight: "Nothing yet in the journal.", fromEvents: "counted in events.jsonl", guildOrderState: { shared: "shared from the bank", crafted: "crafted", bought: "bought", none: "not served", open: "open", done: "done" },
@@ -143,7 +143,7 @@ const VIVANT_WORDS = {
     levelDays: "Niveaux des bots aléatoires, jour par jour (30 jours)",
     gearNote: "Bots qui ont joué au moins une fois. Emplacements vides : parmi les 16 qu’un bot doit remplir (ni la chemise, ni la main gauche, ni le tabard). Fait soi-même : objets dont le créateur est le bot (les artisans de CoA Bots signent ce qu’ils fabriquent).",
     qualityNames: ["Médiocre", "Commun", "Inhabituel", "Rare", "Épique", "Légendaire", "Artefact", "Héritage"],
-    allKinds: "Tout", noEvent: "Rien dans le journal pour l’instant.", eventsHelp: "Les 200 dernières lignes d’events.jsonl, écrites par le serveur au fil de l’eau.",
+    allKinds: "Tout", noEvent: "Rien dans le journal pour l’instant.", eventsHelp: "Les 10 dernières lignes d’events.jsonl, écrites par le serveur au fil de l’eau (comptes sur les 200 dernières).",
     kind: { invasion: "Invasion", rush: "Ruée", server_first: "Premier du serveur", guild: "Guilde", stuck: "Coincé", unstuck: "Décoincé", boss: "Boss", wipe: "Wipe", order: "Commande", error: "Erreur" },
     demo: t => "Données factices pour " + t + " : le serveur n'écrit pas encore ces fichiers (CoA Bots 3.0).",
     stale: t => "Pas de mise à jour depuis un moment : " + t + ". Le module n'écrit plus, ou le royaume est arrêté.",
@@ -157,7 +157,7 @@ const VIVANT_WORDS = {
     king: n => "chef à " + n + " % de vie", stepOf: (a, b) => "étape " + a + "/" + b, assaultAt: "assaut",
     realNow: "Groupes réels en instance", simNow: "Donjons simulés", bgNow: "Champs de bataille et arènes", bgSimOff: "BG simulés : coupés.", bgSimTitle: "Simulés",
     noRealBg: "Personne en champ de bataille ou en arène en ce moment.", lastReal: "Derniers runs réels", lastSim: "Derniers runs simulés",
-    lootTitle: "Butin : les dernières trouvailles des bots", lootLevel: (c, l) => c + " · niveau " + l,
+    lootTitle: "Butin : les dernières trouvailles des bots", lootSim: "simulé", lootLevel: (c, l) => c + " · niveau " + l,
     fate: { looted: "au sac", equipped: "porté", unworn: "retiré", listed: "à l’hôtel des ventes", sold: "vendu", expired: "enchère expirée",
       vendor: "vendu au marchand", disenchanted: "désenchanté", destroyed: "détruit", unknown: "inconnu" },
     fateBy: { player: "à un joueur", bot: "à un bot", ahbot: "au bot de l’HV" },
@@ -187,7 +187,7 @@ const VIVANT_WORDS = {
     actFamily: { quest: "En quête", fight: "Au combat (farm, camp, JcJ, donjon)", town: "En ville", move: "En route (voyage, vol, promenade, PNJ)",
       craft: "Récolte et pêche", rest: "Au repos ou inactifs" }, actDetail: "Les 14 activités",
     capitals: "Capitales", alliance: "Alliance", horde: "Horde", noCapital: "Aucun bot en capitale pour l’instant.",
-    invasionsNow: "Invasions", rushesNow: "Ruées", guilds: "Guildes", guildOrders: "Commandes de guilde", stuck24: "Coincés, 24 h", unstuck24: "Décoincés, 24 h",
+    invasionsNow: "Invasions", rushesNow: "Ruées", guilds: "Guildes", guildsTop: "les 15 qui ont le plus de membres", guildOrders: "Commandes de guilde", stuck24: "Coincés, 24 h", unstuck24: "Décoincés, 24 h",
     happening: "En ce moment", nothingNow: "Aucune invasion ni ruée en ce moment.", ends: "fin", members: "Membres", onlineCol: "Tous en ligne", bank: "Banque", openOrders: "Commandes ouvertes",
     noGuild: "Aucune guilde pour l’instant.", noGuildOrder: "Aucune commande de guilde.", firsts: "Premiers du serveur", noFirst: "Aucun premier du serveur pour l’instant.", highlights: "Derniers faits marquants",
     noHighlight: "Rien dans le journal pour l’instant.", fromEvents: "comptés dans events.jsonl", guildOrderState: { shared: "donnée par la banque", crafted: "fabriquée", bought: "achetée", none: "non servie", open: "ouverte", done: "livrée" },
@@ -214,7 +214,6 @@ const VIVANT_WORDS = {
     stuckList: "Bots coincés", noStuck: "Aucun bot coincé.", since: "depuis", tickChart: "Tick (ms), 6 h", botsChart: "Bots en ligne, 6 h", curveWait: "La courbe se dessine au fil des relevés : un point toutes les 5 minutes tant que cette page est ouverte.",
     actionsSoon: "Les commandes aux bots (arrêt, reprise, invocation, décoincer) arriveront avec le module, par la console du monde.",
   },
-  //By leewheel 20261201 简体中文语言包（与 en 键一一对应）
   zh: {
     tabs: { population: "在线概况", monde: "世界生活", economy: "经济", enchanters: "附魔师", equipment: "装备", groups: "队伍与副本", loot: "掉落总览", health: "健康与日志" },
     journal: "日志", details: "详情", settingsLike: "灵魂与姓氏（国度设置）",
@@ -318,7 +317,8 @@ const VIVANT_WORDS = {
     build: "快照开销", buildFoot: "在世界线程上，全部文件", strategies: "按策略的开销，每次 tick 微秒",
     stuckList: "卡住的机器人", noStuck: "没有机器人卡住。", since: "自", tickChart: "tick（毫秒），6 小时", botsChart: "在线机器人，6 小时", curveWait: "曲线随读数自己生长：这一页打开时每 5 分钟一个点。",
     actionsSoon: "对机器人的指令（停止、恢复、召唤、解卡）会随模块一起到来，通过世界控制台执行。",
-  },
+  
+    bgBought: (p, shop) => "今日购买的荣誉装备：" + p + " 场模拟战场" + (shop === null ? "" : "，" + shop + " 次荣誉轮次（真实战场）"),},
 };
 const VW = () => VIVANT_WORDS[lang] || VIVANT_WORDS.en;
 let VIVANT = null, VIVANT_TAB = "population", vivantTimer = null, VIVANT_API = null;
@@ -349,28 +349,40 @@ function renderVivant() {
   if (!host || !VIVANT) return;
   const w = VW();
   if (VIVANT.error && !VIVANT.world) { host.innerHTML = '<div class="banner">' + esc(VIVANT.error) + "</div>"; return; }
-  const tabs = Object.keys(w.tabs).map(k => '<button type="button" role="tab" data-vivant="' + k + '" aria-selected="' + (k === VIVANT_TAB) + '">' +
-    esc(w.tabs[k]) + "</button>").join("");
+  // No tabs any more (the user, 05/12): each part has its menu entry. Living world: what the bots do, the world's life and
+  // their gear; Economy (with the auction house below where the page has one); Groups & dungeons; the health of the bots is
+  // the administrators' (Server control > Bots health, "#vivant/health").
+  VIVANT_TAB = typeof VIEW === "string" && VIVANT_VIEWS[VIEW] ? VIEW : "vivant";
+  const tabs = "";
   const banners = (VIVANT.demo && VIVANT.demo.length ? '<div class="banner">' + esc(w.demo(VIVANT.demo.join(", "))) + "</div>" : "") +
     (VIVANT.stale && VIVANT.stale.length ? '<div class="banner">' + esc(w.stale(VIVANT.stale.join(", "))) + "</div>" : "");
   const typing = document.activeElement && document.activeElement.id === "vvLogQ";
-  host.innerHTML = banners + progressStrip(w) + '<div class="tabs" role="tablist">' + tabs + '</div><div id="vivantBody"></div>';
+  host.innerHTML = banners + (tabs ? '<div class="tabs" role="tablist">' + tabs + "</div>" : "") + '<div id="vivantBody"></div>';
   const vbody = document.getElementById("vivantBody");
-  // A file the realm does not write: say which option makes it, never made-up or zero figures (the Pilot, 09/11).
-  if (!w.tabs[VIVANT_TAB]) VIVANT_TAB = "population";
-  const topic = { population: "world", monde: "monde", economy: "economy", groups: "groups", health: "world" }[VIVANT_TAB];   // equipment: the database
-  if ((VIVANT.missing || []).includes(topic)) {
-    const say = topic === "groups" ? w.noDataYet : w.missing(w.files[topic], OPTION_KEYS[topic]);
-    vbody.innerHTML = '<section class="card"><p class="empty">' + esc(say) + "</p></section>" + (VIVANT_TAB === "health" ? liveLogCard(w) : "");
-    if (VIVANT_TAB === "health") showLiveLog(w);
-  } else ({ population: vivantPopulation, monde: vivantMonde, economy: vivantEconomy, enchanters: vivantEnchanters, equipment: vivantEquipment, groups: vivantGroups, loot: vivantLoot, health: vivantHealth })[VIVANT_TAB](vbody, w);
-  if (VIVANT_TAB === "health") {           // the world's journal, under the health of the world (6 tabs became 5)
+  // A file the realm does not write: say which option makes it, never made-up or zero figures.
+  const parts = VIVANT_VIEWS[VIVANT_TAB];
+  vbody.innerHTML = parts.map(k => '<div class="vivant-part" data-part="' + k + '">' + (parts.length > 1 ? '<h2 class="part-title">' + esc(w.tabs[k]) + "</h2>" : "") +
+    '<div class="vivant-part-body"></div></div>').join("");
+  for (const k of parts) vivantPart(k, vbody.querySelector('[data-part="' + k + '"] .vivant-part-body'), w);
+  // Equipment right under Everyone online (the user, 05/12: "important").
+  const gear = vbody.querySelector('[data-part="equipment"]'), spot = document.getElementById("vvAfterEveryone");
+  if (gear && spot) spot.replaceWith(gear);
+  if (VIVANT_TAB === "vivant/health" || VIVANT_TAB === "control") {           // the world's journal, under the health of the world (6 tabs became 5)
     vbody.insertAdjacentHTML("beforeend", capitalsCard(w) + (PUBLIC ? "" : '<div id="vvEvents"></div>'));
     if (!PUBLIC) vivantEvents(document.getElementById("vvEvents"), w);
   }
   restoreFolds(vbody);
   const q = document.getElementById("vvLogQ");
   if (q && typing) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+
+const VIVANT_VIEWS = { vivant: ["population", "monde", "equipment"], economy: ["economy", "enchanters"], loot: ["loot"], groups: ["groups"], "vivant/health": ["health"], control: ["health"] };
+function vivantPart(tab, body, w) {
+  const topic = { population: "world", monde: "monde", economy: "economy", groups: "groups", health: "world" }[tab];   // equipment: the database
+  if ((VIVANT.missing || []).includes(topic)) {
+    const say = topic === "groups" ? w.noDataYet : w.missing(w.files[topic], OPTION_KEYS[topic]);
+    body.innerHTML = '<section class="card"><p class="empty">' + esc(say) + "</p></section>";
+  } else ({ population: vivantPopulation, monde: vivantMonde, economy: vivantEconomy, enchanters: vivantEnchanters, equipment: vivantEquipment, groups: vivantGroups, loot: vivantLoot, health: vivantHealth })[tab](body, w);
 }
 
 function topicError(data) { return data && data.error ? '<div class="banner">' + esc(data.error) + "</div>" : ""; }
@@ -399,23 +411,21 @@ function vivantPopulation(body, w) {
     (ev.factions ? whoRow(w.alliance, ev.factions.alliance) + whoRow(w.horde, ev.factions.horde) : "") + whoRow(w.whoCols[3], ev.total) + "</tbody></table></div></section>";
   body.innerHTML = topicError(d) + vivantFigures(head.concat([
     h.stuck ? [w.stuck, num(h.stuck.length), ""] : [stuckLabel(w, (stuckDay() || {}).since), (stuckDay() || {}).count || "–", stuckDay() ? (stuckDay().journal ? w.fromEvents : "") : w.soon],
-    [w.inBg, num(bgCount), acts.pvp == null || ev ? "" : w.pvpAll(num(acts.pvp))]])) + everyoneCard + levelingCard(w, d.leveling) +
-    '<div class="grid two"><section class="card"><h2>' + esc(w.zones) + '</h2><div id="vvZones"></div></section>' +
-    '<section class="card"><h2>' + esc(w.activities) + '</h2><div class="splits" id="vvActFamilies"></div>' +
+    [w.inBg, num(bgCount), acts.pvp == null || ev ? "" : w.pvpAll(num(acts.pvp))]])) +
+    // What they do and the capitals first (the user, 05/12: "une donnée importante"), Most talkative beside them.
+    '<div class="grid two"><section class="card"><h2>' + esc(w.activities) + '</h2><div class="splits" id="vvActFamilies"></div>' +
     fold("acts", w.actDetail, '<div class="splits" id="vvActs"></div>') +
     '<h2 class="later">' + esc(w.capitals) + '</h2><div class="splits" id="vvCaps"></div>' +
     fold("souls", w.settingsLike, '<h2 class="later">' + esc(w.souls) + '</h2><div class="splits" id="vvSouls"></div>' +
-      '<h2 class="later">' + esc(w.surnames) + '</h2><div id="vvSurname"></div>') + "</section></div>";
-  const sides = z => { const f = z.faction || {}; return f.alliance == null && f.horde == null ? "" : w.alliance + " " + num(f.alliance || 0) + " · " + w.horde + " " + num(f.horde || 0); };
+      '<h2 class="later">' + esc(w.surnames) + '</h2><div id="vvSurname"></div>') + "</section>" +
+    // Where they are left (the user, 05/12: Overview shows the zones already). Most talkative beside What they do
+    // (the user, 05/12: not worth a menu link of its own).
+    '<section class="card"><h2>' + esc(W.chatTitle) + ' <span class="sub" id="chatSub"></span></h2><div class="talkers" id="chat"></div></section></div>' +
+    everyoneCard + '<div id="vvAfterEveryone"></div>' + levelingCard(w, d.leveling);
+  if (typeof renderChat === "function") renderChat();
   if (d.leveling && document.getElementById("vvHourly")) levelCharts(w, d.leveling);
   dayLines(document.getElementById("vvLevelDays"), w, (VIVANT.gear || {}).days, [["p90", "var(--gold-bright)"], ["p50", "var(--gold)"], ["p10", "#c96b3a"]]
     .map(l => ({ name: l[0], colour: l[1], get: p => p[l[0]] })), w.levelDays, 30);
-  if (ev && ev.zones && ev.zones.length)
-    rankedList(document.getElementById("vvZones"), ev.zones.map(z => ({ name: z.name || "#" + z.zone, n: all(z), capital: z.capital,
-      who: w.split(num(z.players || 0), num(z.alts || 0), num(z.bots || 0)) })).sort((a, b) => b.n - a.n),
-      { value: r => r.n, unit: "", line2: r => [r.capital ? w.capital : "", r.who].filter(Boolean).join(" · ") });
-  else rankedList(document.getElementById("vvZones"), zones.map(z => ({ name: z.name || "#" + z.zone, bots: z.bots, capital: z.capital, sides: sides(z) })),
-    { value: r => r.bots, unit: "bots", line2: r => [r.capital ? w.capital : "", r.sides].filter(Boolean).join(" · ") });
   const caps = zones.filter(z => z.capital), capHost = document.getElementById("vvCaps");
   if (!caps.length) capHost.innerHTML = '<p class="empty">' + esc(w.noCapital) + "</p>";
   else splitBar(capHost, caps.map((z, i) => ({ label: z.name || "#" + z.zone, count: z.bots,
@@ -511,7 +521,8 @@ function vivantMonde(body, w) {
       '</strong><div class="meta">' + bits([r.area && r.name ? r.name : "", r.level ? w.level + " " + r.level : "", r.nodes != null ? r.nodes + " " + w.nodes : "", when(r)]) +
       '</div></div><div class="meta">' + count(r.bots) + " bots</div></div>")).join("");
   const queue = guilds.some(g => g.orders_open != null);   // CoA World serves an order at once: no queue, orders_open null
-  const guildRows = guilds.slice().sort((a, b) => (b.online || 0) - (a.online || 0)).map(g => "<tr><td>&lt;" + esc(g.name) + '&gt;</td><td class="r">' + count(g.members) +
+  // The 15 guilds with the most members (the user, 05/12: the whole list was too long), then the most online.
+  const guildRows = guilds.slice().sort((a, b) => (b.members || 0) - (a.members || 0) || (b.online || 0) - (a.online || 0)).slice(0, 15).map(g => "<tr><td>&lt;" + esc(g.name) + '&gt;</td><td class="r">' + count(g.members) +
     '</td><td class="r">' + count(g.bots) + '</td><td class="r">' + count(g.online) + '</td><td class="r">' + money(g.bank_gold) +
     (queue ? '</td><td class="r">' + count(g.orders_open) : "") + "</td></tr>").join("");
   const orderRows = gorders.slice().sort((a, b) => b.at - a.at).map(o => "<tr><td>" + qualityName(o.name || "#" + o.item, o.quality) + " × " + count(o.count) +
@@ -536,7 +547,7 @@ function vivantMonde(body, w) {
     [stuckLabel(w, rec.since, true), count(rec.unstuck), rec.events ? w.fromEvents : rec.unstuck_events != null ? w.detections(num(rec.unstuck_events)) : ""]]) +
     '<div class="grid two"><section class="card"><h2>' + esc(w.happening) + "</h2>" + (raidRow + now || '<p class="empty">' + esc(w.nothingNow) + "</p>") + "</section>" +
     '<section class="card"><h2>' + esc(w.firsts) + "</h2>" + table("", firsts.slice(0, 12).map(line).join(""), w.noFirst) + "</section></div>" +
-    '<div class="grid two"><section class="card"><h2>' + esc(w.guilds) + "</h2>" + table("<th></th><th class=\"r\">" + esc(w.members) + '</th><th class="r">' + esc(w.botsOnline) + '</th><th class="r">' +
+    '<div class="grid two"><section class="card"><h2>' + esc(w.guilds) + (guilds.length > 15 ? ' <span class="sub">' + esc(w.guildsTop) + "</span>" : "") + "</h2>" + table("<th></th><th class=\"r\">" + esc(w.members) + '</th><th class="r">' + esc(w.botsOnline) + '</th><th class="r">' +
       esc(w.onlineCol) + '</th><th class="r">' + esc(w.bank) + "</th>" + (queue ? '<th class="r">' + esc(w.openOrders) + "</th>" : ""), guildRows, w.noGuild) + "</section>" +
     '<section class="card"><h2>' + esc(w.guildOrders) + "</h2>" + table("", orderRows, w.noGuildOrder) + "</section></div>" +
     '<section class="card"><h2>' + esc(w.highlights) + "</h2>" + table("", lastFew, w.noHighlight) + "</section>";
@@ -559,7 +570,8 @@ function vivantEconomy(body, w) {
     '</td><td class="r meta">' + band(c) + '</td><td class="r">' + count(c.volume_24h) + "</td></tr>").join("");
   const salesRows = sales.map(s => "<tr><td>" + qualityName(s.name || "#" + s.item, s.quality) + '</td><td class="r">' + num(s.count) +
     '</td><td class="r">' + money(s.gold) + "</td></tr>").join("");
-  const craftRows = crafts.map(c => "<tr><td>" + qualityName(c.name || "#" + c.item, c.quality) + '<div class="meta">' + esc(PROFESSIONS[c.skill] || c.skill) +
+  // Ten rows, like the best sellers beside it (the user, 05/12: the long list left a gap on the left); the tile counts them all.
+  const craftRows = crafts.slice(0, 10).map(c => "<tr><td>" + qualityName(c.name || "#" + c.item, c.quality) + '<div class="meta">' + esc(PROFESSIONS[c.skill] || c.skill) +
     '</div></td><td class="r">' + num(c.count) + '</td><td class="r">' + money(c.profit) + "</td></tr>").join("");
   const orderRows = orders.map(o => "<tr><td>" + qualityName(o.name || "#" + o.item, o.quality) + '<div class="meta">' + esc(w.by) + " " + esc(o.bot) + " · " +
     esc(w.forWhom) + " " + esc(o.buyer) + '</div></td><td class="r">' + (o.state === "refused" && !o.price ? "–" : money(o.price)) + '</td><td class="order-' + esc(o.state) + '">' + esc(w.orderState[o.state] || o.state) +
@@ -843,7 +855,7 @@ function buysCard(w) {
 
 // Enchanters (CoA Bots 3.3.1, the user 25/11: "pouvoir follow même les top enchanteur du serveur horde/ally, les recettes rares
 // apprises"): the ranking by faction and the rare formulas learned (webapp/enchanters.py), then the hourly line below.
-// The feed's quality choice: every formula beyond the trainers (CoA Economy's "rare"), or blue and better (the Pilot 25/11).
+// The feed's quality choice: every formula beyond the trainers (CoA Economy's "rare"), or blue and better.
 let ENCH_MIN = 0;
 document.addEventListener("change", event => {
   if (!event.target.matches("[data-enchmin]")) return;
@@ -936,7 +948,7 @@ function lootCard(w, loot) {
     "</select></div>";
   const rows = shown.map(r => "<tr><td>" + qualityName(r.item, r.quality) + (r.count > 1 ? " x" + r.count : "") +
     '<div class="meta">ilvl ' + r.ilvl + lootFate(w, r.fate) + "</div></td><td>" + esc(r.bot) + '<div class="meta">' + esc(w.lootLevel(classes[r.cls] || "#" + r.cls, r.level)) +
-    "</div></td><td>" + (r.map === undefined ? '<span class="meta">' + esc(w.lootWorld) + "</span>" : esc(r.mapName || "#" + r.map) + (r.kind === "raid" ? ' <span class="meta">raid</span>' : "")) +
+    "</div></td><td>" + (r.map === undefined ? '<span class="meta">' + esc(w.lootWorld) + "</span>" : esc(r.mapName || "#" + r.map) + (r.kind === "raid" ? ' <span class="meta">raid</span>' : "") + (r.sim ? ' <span class="meta">' + esc(w.lootSim) + "</span>" : "")) +
     (r.bossName ? '<div class="meta">' + esc(r.bossName) + "</div>" : "") + '</td><td class="r meta">' + esc(ago(r.ts)) + "</td></tr>").join("");
   const body = !loot.log ? '<p class="empty">' + esc(w.lootOff) + "</p>" : rows ? '<div class="scroll loot-list"><table><tbody>' + rows + "</tbody></table></div>" :
     '<p class="empty">' + esc(w.lootNone) + "</p>";
@@ -964,7 +976,8 @@ let VIVANT_KIND = "";
 function vivantEvents(body, w) {
   const rows = VIVANT.events || [];
   const kinds = Array.from(new Set(rows.map(e => e.kind))).sort();
-  const shown = VIVANT_KIND ? rows.filter(e => e.kind === VIVANT_KIND) : rows;
+  // The newest 10 only (the user, 05/12: 200 lines was far too long); the pills still count the 200.
+  const shown = (VIVANT_KIND ? rows.filter(e => e.kind === VIVANT_KIND) : rows).slice(0, 10);
   const pills = '<div class="tabs" role="tablist">' + ["", ...kinds].map(k => '<button type="button" data-vkind="' + esc(k) + '" aria-selected="' +
     (k === VIVANT_KIND) + '">' + esc(k ? (w.kind[k] || k) : w.allKinds) + (k ? " · " + rows.filter(e => e.kind === k).length : "") + "</button>").join("") + "</div>";
   const lines = shown.map(e => '<tr><td class="meta">' + esc(ago(e.at)) + '</td><td><span style="color:' + (KIND_COLORS[e.kind] || "var(--text-muted)") + '">' +
@@ -1000,19 +1013,13 @@ function vivantHealth(body, w) {
   const tickTile = ramp.ramping ? [w.tick, w.ramping, ramp.doneAt ? w.rampLeft(left) : w.rampFoot(num(ramp.online || 0), num(ramp.target || 0))]
     : [w.tick, tick.avg === null || tick.avg === undefined ? "–" : num(tick.avg) + " ms", maxText !== null || tick.max == null ? w.tickFoot(tick.p95 == null ? null : num(tick.p95), maxText)
       : (tick.p95 == null ? "" : "p95 " + num(tick.p95) + " ms · ") + w.maxSinceStart + " " + num(tick.max) + " ms"];
-  body.innerHTML = topicError(d) + vivantFigures([tickTile,
+  // Under Server control (05/12): the tick, the players, the bots online and their curves are the server's health just above;
+  // the stuck bots are the journal's Stuck tab below; the live log is the Logs zone (CoaBots.log).
+  void tickTile; void stuck; void stuckJournal;
+  body.innerHTML = topicError(d) + '<h2 class="part-title">' + esc(w.tabs.health) + "</h2>" + vivantFigures([
     [w.botsCpu, h.bots_us_per_tick ? (cpu.avg / 1000).toFixed(1) + " ms" : "–", h.bots_us_per_tick ? w.botsCpuFoot((cpu.p95 / 1000).toFixed(1)) : "PerfMon off"], [w.build, num(builds) + " µs", w.buildFoot],
-    [h.stuck ? w.stuck : stuckLabel(w, (day || {}).since), stuckCount, h.stuck ? "" : day ? (day.journal ? w.fromEvents : "") : w.soon], [w.players, num(d.players), ""], [w.online, num(d.online), ""]]) +
-    '<div class="grid two"><section class="card"><h2>' + esc(w.tickChart) + '</h2><div class="chart" id="vvTick"></div></section>' +
-    '<section class="card"><h2>' + esc(w.botsChart) + '</h2><div class="chart" id="vvBots"></div></section></div>' +
-    '<div class="grid two"><section class="card">' + fold("strat", w.strategies, '<div id="vvStrat"></div>') + "</section>" +
-    '<section class="card"><h2>' + esc(w.stuckList) + "</h2>" + (!h.stuck ? stuckJournal : stuck ? '<div class="scroll"><table><tbody>' + stuck + "</tbody></table></div>"
-      : '<p class="empty">' + esc(w.noStuck) + "</p>") + '<p class="meta">' + esc(w.actionsSoon) + "</p></section></div>" +
-    liveLogCard(w);
-  showLiveLog(w);
-  const points = h.history || [];
-  lineChart(document.getElementById("vvTick"), points.filter(p => p.tick != null), { value: p => p.tick, label: w.tickChart, unit: " ms", waiting: w.curveWait });
-  lineChart(document.getElementById("vvBots"), points.filter(p => p.online != null), { value: p => p.online, label: w.botsChart, unit: "", color: "var(--accent)", waiting: w.curveWait });
+    [h.stuck ? w.stuck : stuckLabel(w, (day || {}).since), stuckCount, h.stuck ? "" : day ? (day.journal ? w.fromEvents : "") : w.soon]]) +
+    '<section class="card">' + fold("strat", w.strategies, '<div id="vvStrat"></div>') + "</section>";
   if (!h.by_strategy_us) { document.getElementById("vvStrat").innerHTML = '<p class="empty">' + esc(w.perfOff) + "</p>"; return; }
   rankedList(document.getElementById("vvStrat"), h.by_strategy_us.map(s => ({ name: s.name, us: s.us })),
     { value: r => r.us, unit: "µs", line2: () => "" });
@@ -1049,9 +1056,8 @@ document.addEventListener("click", event => {
 
 function showVivantPage(page) {
   clearInterval(vivantTimer);
-  if (page !== "vivant") return;
-  const asked = hashParts()[1];          // "#vivant/loot": open on that tab
-  if (asked && VW().tabs[asked]) VIVANT_TAB = asked;
+  if (page !== "vivant" && !(page === "gm" && typeof VIEW === "string" && VIEW === "control")) return;
+  if (VIVANT) renderVivant();       // Living world, Economy, Groups: drawn at once from what is there, then read again
   loadVivant();
   vivantTimer = setInterval(() => { if (!document.hidden) loadVivant(); }, 15000);
 }

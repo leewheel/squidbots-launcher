@@ -64,6 +64,7 @@ class Vivant:
         self.creatures = {}     # creature entry -> name, read once from creature_template (the bosses of the loot card)
         self.dbc = dbc.Tables(dbc_dir) if dbc_dir else None     # Map.dbc: the dungeons' names
         self.loot = (None, None)    # ((mtime, size) of BotLoot.log, its finds named)
+        self.simloot = (0, [])      # (when read, the simulated dungeons' finds): coa_item_origin, read again every 5 min
         self.journal = LootJournal(ctx.file("vivant-loot.json"))    # the finds kept, read on from where it stopped
         self.trail = trail.ItemTrail(ctx.file("vivant-trail.json"))   # what became of each epic (CoA Economy 3.4)
         self.bonding = {}   # item entry -> item_template.bonding, for the finds that may get an "unknown" badge
@@ -307,7 +308,41 @@ class Vivant:
                 row["mapName"] = name or None
                 row["bossName"] = self.creatures.get(row["boss"]) if row["boss"] else None
             self.loot = (key, rows)
-        return {"log": True, "rows": self.loot[1]}
+        sim = self._simulated_loot(now)
+        rows = self.loot[1]
+        if sim:
+            rows = sorted(rows + sim, key=lambda r: r["ts"], reverse=True)
+        return {"log": True, "rows": rows}
+
+    def _simulated_loot(self, now, keep=None, days=3):
+        """The simulated dungeons' finds (the user, 05/12: the Dungeons tab stayed at 0 while they ran). A simulated dungeon
+        gives its items without a loot, so BotLoot.log has none: CoA Bots notes them in characters.coa_item_origin, source
+        "dungeonsim", detail = the dungeon's map. Random bots only (a player's items stay private), rare or better, with an item level, the last `days` days; [] without the table."""
+        keep = keep or LOOT_KEEP
+        if not self.query or now - self.simloot[0] < 300:
+            return self.simloot[1]
+        rows = []
+        try:
+            db = self.ctx.db
+            found = self.query(
+                "SELECT o.at, c.name, c.class, c.level, IFNULL(it.name, ''), o.entry, "
+                "IFNULL(it.Quality, 0), IFNULL(it.ItemLevel, 0), o.detail "
+                "FROM {c}.coa_item_origin o JOIN {w}.item_template it ON it.entry = o.entry "
+                "JOIN {c}.characters c ON c.guid = o.owner JOIN {a}.account a ON a.id = c.account "
+                "WHERE o.source = 'dungeonsim' AND a.username LIKE '{bots}' AND o.at > {since} AND it.Quality >= 3 AND it.Quality < {top} AND it.ItemLevel > 0 "
+                "ORDER BY o.at DESC LIMIT {keep}".format(c=db["characters"], w=db["world"], a=db["auth"], bots=getattr(self.ctx, "bot_like", "RNDBOT%"), since=int(now) - days * 86400,
+                                                        top=COLLECTION, keep=int(keep) * 2))
+            for at, name, cls, level, item, entry, quality, ilvl, mapid in found:
+                map_id = int(mapid)
+                rows.append({"ts": int(at), "bot": name, "cls": int(cls), "level": int(level), "item": item, "itemId": int(entry),
+                             "quality": int(quality), "ilvl": int(ilvl), "count": 1, "where": "dungeon", "kind": "dungeon",
+                             "map": map_id, "boss": 0, "sim": True,
+                             "mapName": (self.dbc.text("Map", map_id, 5) if self.dbc and map_id else "") or None, "bossName": None})
+            rows = keep_loot([], list(reversed(rows)), keep)
+        except Exception:  # noqa: BLE001  a server without the table (before CoA Bots 3.3): the journal's finds alone
+            rows = []
+        self.simloot = (now, rows)
+        return rows
 
     def _auction_buys(self):
         """The bots' auction-house buys (CoA Economy's BuyLog lines of BotLoot.log), items named; None without the file."""

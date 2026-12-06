@@ -19,19 +19,20 @@
     </span>
   </a>
   <div class="realm-switch" id="realmSwitch" hidden></div>
-  <a class="nav-link" href="#realms" hidden><i class="ico" data-icon="realms" aria-hidden="true"></i><span data-i18n="navRealms"></span></a>
-  <a class="nav-link" href="#world"><i class="ico" data-icon="world" aria-hidden="true"></i><span data-i18n="navWorld"></span></a>
-  <a class="nav-link nav-featured" href="#vivant"><i class="ico" data-icon="vivant" aria-hidden="true"></i><span data-i18n="navVivant"></span></a>
+  <div class="nav-group" data-group="public"><p class="nav-title" data-i18n="groupPublic"></p>
+  <a class="nav-link" href="#world" data-tabs="world realms"><i class="ico" data-icon="world" aria-hidden="true"></i><span data-i18n="navOverview"></span></a>
   <a class="nav-link" href="#bots"><i class="ico" data-icon="bots" aria-hidden="true"></i><span data-i18n="navBots"></span></a>
-  <a class="nav-link" href="#stats"><i class="ico" data-icon="stats" aria-hidden="true"></i><span data-i18n="navStats"></span></a>
-  <a class="nav-link" href="#chat"><i class="ico" data-icon="chat" aria-hidden="true"></i><span data-i18n="navChat"></span></a>
+  <a class="nav-link nav-featured" href="#vivant"><i class="ico" data-icon="vivant" aria-hidden="true"></i><span data-i18n="navVivant"></span></a>
+  <a class="nav-link" href="#economy"><i class="ico" data-icon="market" aria-hidden="true"></i><span data-i18n="navEconomy"></span></a>
+  <a class="nav-link" href="#loot"><i class="ico" data-icon="loot" aria-hidden="true"></i><span data-i18n="navLoot"></span></a>
+  <a class="nav-link" href="#groups"><i class="ico" data-icon="groups" aria-hidden="true"></i><span data-i18n="navGroups"></span></a>
   <a class="nav-link" href="#pvp"><i class="ico" data-icon="pvp" aria-hidden="true"></i><span data-i18n="navPvp"></span></a>
-  <!-- private:start --><a class="nav-link" href="#server"><i class="ico" data-icon="server" aria-hidden="true"></i><span data-i18n="navServer"></span></a><!-- private:end -->
-  <!-- private:start --><a class="nav-link" href="#market"><i class="ico" data-icon="market" aria-hidden="true"></i><span data-i18n="navMarket"></span></a><!-- private:end -->
-  <!-- private:start --><a class="nav-link" href="#gm"><i class="ico" data-icon="gm" aria-hidden="true"></i><span data-i18n="navGm"></span></a><!-- private:end -->
-  <!-- private:start --><a class="nav-link" href="#minds"><i class="ico" data-icon="minds" aria-hidden="true"></i><span data-i18n="navMinds"></span></a><!-- private:end -->
+  <a class="nav-link" href="#stats"><i class="ico" data-icon="stats" aria-hidden="true"></i><span data-i18n="navRankings"></span></a>
   <!-- private:start --><a class="nav-link" href="#armory"><i class="ico" data-icon="armory" aria-hidden="true"></i><span data-i18n="navArmory"></span></a><!-- private:end -->
-  <!-- private:start --><a class="nav-link" href="#settings" hidden><i class="ico" data-icon="settings" aria-hidden="true"></i><span data-i18n="navSettings"></span></a><!-- private:end -->
+  </div>
+  <!-- private:start --><div class="nav-group" data-group="moderator" data-level="1"><p class="nav-title" data-i18n="groupModerator"></p><a class="nav-link" href="#tickets"><i class="ico" data-icon="tickets" aria-hidden="true"></i><span data-i18n="navTickets"></span></a><a class="nav-link" href="#reports"><i class="ico" data-icon="reports" aria-hidden="true"></i><span data-i18n="navReports"></span></a><a class="nav-link" href="#online"><i class="ico" data-icon="online" aria-hidden="true"></i><span data-i18n="navOnline"></span></a><a class="nav-link" href="#livechat"><i class="ico" data-icon="chat" aria-hidden="true"></i><span data-i18n="navLiveChat"></span></a></div>
+  <div class="nav-group" data-group="gm" data-level="2"><p class="nav-title" data-i18n="groupGm"></p><a class="nav-link" href="#gm"><i class="ico" data-icon="gm" aria-hidden="true"></i><span data-i18n="navGm"></span></a><a class="nav-link" href="#accounts"><i class="ico" data-icon="accounts" aria-hidden="true"></i><span data-i18n="navAccounts"></span></a><a class="nav-link" href="#activity"><i class="ico" data-icon="activity" aria-hidden="true"></i><span data-i18n="navActivity"></span></a></div>
+  <div class="nav-group" data-group="admin" data-level="3"><p class="nav-title" data-i18n="groupAdmin"></p><a class="nav-link" href="#control"><i class="ico" data-icon="server" aria-hidden="true"></i><span data-i18n="navControl"></span></a><a class="nav-link" href="#minds"><i class="ico" data-icon="minds" aria-hidden="true"></i><span data-i18n="navMinds"></span></a><a class="nav-link" href="#settings" hidden><i class="ico" data-icon="settings" aria-hidden="true"></i><span data-i18n="navSettings"></span></a></div><!-- private:end -->
 </nav>
 
 <div class="content">
@@ -48,8 +49,10 @@
   </header>
 
   <div class="banner" id="offlineBanner" hidden></div>
+  <div class="loading first-load" id="firstLoad" role="status"><i aria-hidden="true"></i><span data-i18n="loading"></span></div>
 
   <main class="page" data-page="realms" hidden>
+    <nav class="subtabs" data-set="overview"></nav>
     <section class="card realms-intro">
       <h2><span data-i18n="realmsTitle"></span> <span class="sub" data-i18n="realmsSub"></span></h2>
     </section>
@@ -57,6 +60,7 @@
   </main>
 
   <main class="page" data-page="world">
+    <nav class="subtabs" data-set="overview"></nav>
     <div id="build" hidden></div>
     <div class="figures" id="figures"></div>
     <div class="world-layout">
@@ -84,6 +88,7 @@
   </main>
 
   <main class="page" data-page="bots" hidden>
+    <nav class="subtabs" data-set="rankings"></nav>
     <div class="bots-layout">
     <section class="card">
       <h2><span data-i18n="rosterTitle"></span> <span class="sub" id="rosterSub"></span></h2>
@@ -106,6 +111,7 @@
   </main>
 
   <main class="page" data-page="stats" hidden>
+    <nav class="subtabs" data-set="rankings"></nav>
     <div class="grid wide">
       <section class="card">
         <h2><span data-i18n="paceTitle"></span> <span class="sub" id="paceSub"></span></h2>
@@ -173,42 +179,6 @@
     </section>
   </main>
 
-  <main class="page" data-page="chat" hidden>
-    <!-- private:start -->
-    <section class="card" id="logSetupChatCard" hidden>
-      <h2><span data-i18n="logsTitle"></span></h2>
-      <div id="logSetupChat"></div>
-    </section>
-    <section class="card" id="botLangCard">
-      <h2><span data-i18n="botLangTitle"></span></h2>
-      <div id="botLang"></div>
-    </section>
-    <section class="card" id="feedCard">
-      <h2><span data-i18n="feedTitle"></span> <span class="sub" id="feedSub"></span></h2>
-      <div class="toolbar">
-        <div class="tabs" role="tablist" id="feedKinds">
-          <button role="tab" data-kind="" aria-selected="true" data-i18n="feedAll"></button>
-          <button role="tab" data-kind="say,yell" aria-selected="false" data-i18n="feedSay"></button>
-          <button role="tab" data-kind="whisper" aria-selected="false" data-i18n="feedWhisper"></button>
-          <button role="tab" data-kind="channel,party,guild" aria-selected="false" data-i18n="feedChannels"></button>
-        </div>
-        <input id="feedSearch" type="search" autocomplete="off" data-i18n-placeholder="feedSearch" data-i18n-aria="feedSearch">
-      </div>
-      <div class="feed" id="feed"></div>
-    </section>
-    <!-- private:end -->
-    <div class="grid wide">
-      <section class="card">
-        <h2><span data-i18n="chatTitle"></span> <span class="sub" id="chatSub"></span></h2>
-        <div id="chat"></div>
-      </section>
-      <section class="card" id="lootCard">
-        <h2><span data-i18n="lootTitle"></span> <span class="sub" id="lootSub"></span></h2>
-        <div id="loot"></div>
-      </section>
-    </div>
-  </main>
-
   <main class="page" data-page="pvp" hidden>
     <!-- private:start -->
     <section class="card" id="arenaBotsCard">
@@ -227,20 +197,28 @@
     <div id="pvp"></div>
   </main>
 
-  <main class="page" data-page="vivant" hidden><div id="vivantPage"></div></main>
+  <main class="page" data-page="vivant" hidden><nav class="subtabs" data-set="control"></nav><div id="vivantPage"></div></main>
 
   <!-- private:start -->
 
   <main class="page" data-page="armory" hidden><div id="armory"></div></main>
 
-  <main class="page" data-page="server" hidden><div id="serverPage"></div></main>
+  <main class="page" data-page="server" hidden><nav class="subtabs" data-set="control"></nav><div id="serverPage"></div></main>
 
   <main class="page" data-page="market" hidden><div id="marketPage"></div></main>
 
-  <main class="page" data-page="gm" hidden><div id="gmPage"></div></main>
+  <main class="page" data-page="gm" hidden><nav class="subtabs" data-set="control"></nav><div id="gmPage"></div></main>
   <main class="page" data-page="minds" hidden><div id="mindsPage"></div></main>
 
   <main class="page" data-page="settings" hidden>
+    <section class="card" id="logSetupChatCard" hidden>
+      <h2><span data-i18n="logsTitle"></span></h2>
+      <div id="logSetupChat"></div>
+    </section>
+    <section class="card" id="botLangCard">
+      <h2><span data-i18n="botLangTitle"></span></h2>
+      <div id="botLang"></div>
+    </section>
     <section class="card">
       <h2><span data-i18n="settingsTitle"></span> <span class="sub" id="settingsSub"></span></h2>
       <div id="settingsNotes"></div>
@@ -264,10 +242,9 @@
 <script src="static/dashboard.js"></script>
 <!-- private:start --><script src="static/armory.js"></script><!-- private:end -->
 <!-- private:start --><script src="static/server.js"></script><!-- private:end -->
-<!-- private:start --><script src="static/minds.js"></script><!-- private:end -->
-<!-- By leewheel 20261205 3.4.2 起 IA 传奇与小号性格是独立脚本，上游 index.html 漏了引用；补上（小号性格需 CoA Bots 3.5 的表，缺表时页面自己会提示） -->
-<!-- private:start --><script src="static/legends.js"></script><!-- private:end -->
-<!-- private:start --><script src="static/alts.js"></script><!-- private:end -->
+<!-- private:start --><script src="static/viewas.js"></script><!-- private:end -->
+<!-- By leewheel 20261206 保留本地 minds/legends/alts 引用 + 上游新增 viewas.js -->
+<!-- private:start --><script src="static/minds.js"></script><script src="static/legends.js"></script><script src="static/alts.js"></script><!-- private:end -->
 <!-- End By leewheel -->
 <script src="static/vivant.js"></script>
 </body>

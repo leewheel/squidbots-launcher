@@ -125,29 +125,41 @@ test('DBC 阶段会把客户端那份盖到 ClientData：核对必须拿客户�
   //By leewheel 2026年11月17日 实弹：11.16 包只更新了客户端 Spell.dbc（256,874,968），
   // server\clientdata\dbc\spell.dbc 还是 11.15 的旧副本（256,874,954）；装完 DBC 阶段写成新版，
   // 落地核对拿旧副本一比就「大小不一致」→ 每个玩家都卡在最后一步。
+  //By leewheel 20261206 老大 2026-12-06 改规则：DBC 唯一落点是
+  // client\data\mpq\patch-ZZN.mpq\DBFilesClient\，client\data\dbc\ 已废除。
+  // 这里跟着改包结构，规则本身（核对拿客户端负载比）不变。
   const root = await tempDir('coa-dbc-');
   const pkg = path.join(root, 'pkg');
+  //By leewheel 20261206 包内服务端副本也统一写成 Spell.dbc（Linux 上大小写敏感，
+  // 写 spell.dbc 会和服务端落点 Spell.dbc 变成两个文件，核对就会多报一条）。
   await writeFiles(pkg, {
-    'server/clientdata/dbc/spell.dbc': 'OLD-SPELL-954',
-    'client/data/dbc/patch-ZZN.mpq/Spell.dbc': 'NEW-SPELL-968',
+    'server/clientdata/dbc/Spell.dbc': 'OLD-SPELL-954',
+    'client/data/mpq/patch-ZZN.mpq/DBFilesClient/Spell.dbc': 'NEW-SPELL-968',
   });
   const serverRoot = path.join(root, 'Server');
   const clientRoot = path.join(root, 'Client');
+  //By leewheel 20261206 serverLayout 靠 worldserver.exe 判定 flat/repack：
+  // 没有它就当官方整合包（DataDir = Data），有它才读 conf 的 ClientData。
+  // 这处必须显式造出 flat 布局，否则服务端落点会算成 Data\dbc 而不是 ClientData\dbc。
+  await writeFiles(serverRoot, { 'worldserver.exe': 'stub', 'configs/worldserver.conf': 'DataDir = "ClientData"\n' });
   // applyUpdate 的真实结果：server\ 先铺旧副本，DBC 阶段再被客户端那份盖掉
-  await writeFiles(serverRoot, { 'clientdata/dbc/spell.dbc': 'NEW-SPELL-968' });
+  await writeFiles(serverRoot, { 'clientdata/dbc/Spell.dbc': 'NEW-SPELL-968' });
   const ok = await releaseUpdate.verifyInstalled({ folder: pkg, root, serverRoot, clientRoot });
   assert.deepEqual(ok.problems, [], `DBC 被客户端覆盖是正常结果，不该报错：${ok.problems.join('；')}`);
 
   // 真没被覆盖（DBC 阶段没跑 / 拷失败）→ 落地还是旧副本，必须报
-  await fsp.writeFile(path.join(serverRoot, 'clientdata/dbc/spell.dbc'), 'OLD-SPELL-954');
+  //By leewheel 20261206 现在会报两条：① DBC 双发布核对（服务端落点 md5 不一致）
+  // ② Server 区域核对（包内旧副本 ≠ 客户端负载）。两条都是应有行为，逐条验。
+  await fsp.writeFile(path.join(serverRoot, 'clientdata/dbc/Spell.dbc'), 'OLD-SPELL-954');
   const stale = await releaseUpdate.verifyInstalled({ folder: pkg, root, serverRoot, clientRoot });
-  assert.equal(stale.problems.length, 1);
-  assert.match(stale.problems[0], /spell\.dbc/);
+  assert.equal(stale.problems.length, 2);
+  assert.match(stale.problems[0], /spell\.dbc/i);
+  assert.match(stale.problems[1], /spell\.dbc/i);
 
   // 同尺寸不同内容（11.15 的 itemrandomproperties.dbc 就是这样被静默放过的）→ 也要报
-  await fsp.writeFile(path.join(serverRoot, 'clientdata/dbc/spell.dbc'), 'NEW-SPELL-96X');
+  await fsp.writeFile(path.join(serverRoot, 'clientdata/dbc/Spell.dbc'), 'NEW-SPELL-96X');
   const sameSize = await releaseUpdate.verifyInstalled({ folder: pkg, root, serverRoot, clientRoot });
-  assert.equal(sameSize.problems.length, 1);
+  assert.equal(sameSize.problems.length, 2);
   assert.match(sameSize.problems[0], /md5 不一致/);
   await fsp.rm(root, { recursive: true, force: true });
 });
