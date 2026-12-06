@@ -974,6 +974,8 @@ class Stats:
         self.lock = threading.Lock()
         self.cached_at = 0.0
         self.data = None
+        #By leewheel 20261207 上一次 collect() 失败的时刻：只用于日志，绝不参与「服务器是否停机」的判断
+        self.stale_since = 0.0
         self.baseline = None
         self.levels_file, self.history_file = ctx.file("levels.json"), ctx.file("history.json")
         self.xp_file, self.baseline_file = ctx.file("xp-history.json"), ctx.file("baseline.json")
@@ -990,17 +992,69 @@ class Stats:
     def load_names(self):
         load_names()
 
+    #By leewheel 20261207 修复「明明连着数据库却显示服务已停止」反复出现的根因（bug_178）
+    #  原来这里一旦 collect() 抛出异常（最典型是 500 机器人满载时 mysql.exe 撞上 30 秒超时
+    #  TimeoutExpired），就把上一次的旧数据整份留下、再塞一个 error 字段出去。
+    #  前端 refresh() 看见 data.error 就无条件走 renderOffline()，把整页说成「游戏服务器连不上」，
+    #  而实际上游戏服一直在跑、卡片数据都是旧的但完整 —— 正是玩家截图看到的样子。
+    #  修法：① 异常只记日志，不污染 payload；② 有旧数据就照旧照发（stale 标记），没有旧数据
+    #  就抛给调用方；③ 「服务器是否停机」只由 server.running 说话，绝不由一次查询失败说话。
     def get(self):
         with self.lock:
             if self.data is None or time.time() - self.cached_at > CACHE_SECONDS:
                 try:
                     self.data = self.collect()
-                except Exception as error:  # keep the last good data, report the problem
-                    data = dict(self.data or {})
-                    data["error"] = str(error)
-                    self.data = data
+                    self.stale_since = 0.0
+                except Exception as error:  # noqa: BLE001  一次统计失败不等于游戏服务器停机
+                    print("Stats.collect() failed: %s: %s" % (type(error).__name__, error), flush=True)
+                    if self.data:
+                        # 旧数据继续用：整页照常显示，只在日志里留下这次失败，界面不做降级
+                        self.stale_since = self.stale_since or time.time()
+                    else:
+                        # 连一次都没成功过：也要给出真实的服务状态，别让整页变成「服务器连不上」
+                        self.stale_since = self.stale_since or time.time()
+                        self.data = self._empty()
                 self.cached_at = time.time()
             return self.data
+
+    #By leewheel 20261207 一次都没算出来的最小 payload：只放真实的服务运行状态与空统计，
+    #  让页面的状态点、横幅由 server.running 说话，而不是由这次失败说话。
+    def _empty(self):
+        try:
+            server = server_state(self.ctx)
+        except Exception as error:  # noqa: BLE001  连服务状态都读不到，那就是真的没法判断
+            print("server_state() failed: %s: %s" % (type(error).__name__, error), flush=True)
+            server = {"running": False, "ramMo": None, "crashes24h": 0, "lastCrash": None}
+        return {
+            "build": None,
+            "generatedAt": datetime.datetime.now().strftime("%H:%M:%S"),
+            "generatedTs": round(time.time()),
+            "realm": self.ctx.realm.public(),
+            "server": server,
+            "totals": {"bots": 0, "online": 0, "avgLevelOnline": 0, "maxLevel": 0, "lvl10": 0,
+                       "kills": 0, "quests": 0, "hours": 0},
+            "session": {"since": "", "hours": 0, "kills": 0, "quests": 0, "levels": 0},
+            "uptime": {"hours": 0},
+            "history": list(self.history),
+            "actions": None,
+            "top": {"xp": [], "kills": [], "quests": []},
+            "roles": {"tank": 0, "heal": 0, "dps": 0, "none": 0},
+            "factions": {"online": {"alliance": 0, "horde": 0}, "all": {"alliance": 0, "horde": 0},
+                         "levelOnline": {"alliance": 0, "horde": 0}},
+            "xpRate": {"hours": 0, "top": []},
+            "chat": None,
+            "watch": {"deadNow": 0, "stuck": None, "stuckNames": None, "incidents": None},
+            "zones": [],
+            "compare": {"kills": {"today": None, "before": None}, "quests": {"today": None, "before": None},
+                        "levels": {"today": None, "before": None}},
+            "footer": SETTINGS.get("footer"),
+            "classNames": {},
+            "bots": [],
+            "loot": None,
+            "classes": [],
+            "levels": [],
+            "specs": [],
+        }
 
     def collect(self):
         self.load_names()
@@ -1372,7 +1426,14 @@ def coa_realm():
     crashes = [SETTINGS["crashesDir"]] if SETTINGS.get("crashesDir") else [os.path.join(ROOT, "Core", "Crashes"),
                                                                           os.path.join(ROOT, "CoA-Bots", "Core", "Crashes")]
     prefix = realms.conf_value(os.path.join(CONFIG_DIR or "", "playerbots.conf"), "AiPlayerbot.RandomBotAccountPrefix")
-    world_port = 0 if SETTINGS.get("worldserverPath") else int(SETTINGS.get("worldPort") or repack.get("worldPort") or 0)
+    #By leewheel 20261207 修复 bug_178「连得上数据库却显示服务已停止」反复出现的根因之一
+    #  原来这一行写的是 `world_port = 0 if SETTINGS.get("worldserverPath") else ...`：
+    #  只要 dashboard.json 里填了 worldserverPath（本整合包由启动器自动写，必然填），
+    #  主服的世界端口就被强制抹成 0，面板从此**完全放弃端口探测**，只剩 pid 记录文件一条线索。
+    #  记录文件没写、写得晚、或指向一个已经退出的进程，端口 8085 明明在监听也会被判「已停止」。
+    #  现在永远带上真实端口：dashboard.json → repack.json → worldserver.conf 里读到的 WorldServerPort。
+    conf_port = realms.conf_value(os.path.join(ROOT, "Server", "configs", "worldserver.conf"), "WorldServerPort")
+    world_port = int(str(SETTINGS.get("worldPort") or conf_port or repack.get("worldPort") or 0).strip() or 0)
     return realms.Realm("coa", SETTINGS.get("realmId") or 1, SETTINGS.get("realmName") or "Conquest of Azeroth", DB,
                         logs=os.path.dirname(COA_LOG), config_dir=CONFIG_DIR, crashes=crashes, files=HERE,
                         prefix=prefix or "rndbot", world_port=world_port,

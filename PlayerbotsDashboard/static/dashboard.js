@@ -2560,6 +2560,10 @@ document.getElementById("recipes").addEventListener("click", event => {
 
 /* ------------------------------------------------------------- refresh ---- */
 
+//By leewheel 20261207 修复「连着数据库却显示服务器已停止」反复出现（bug_178）
+//  上游这里只要 data.error 存在就整页判离线 —— 而 data.error 有时只是「这一次统计没算出来」，
+//  游戏服其实一直在跑。现在只有真的连不上、且没有任何数据时才算离线；
+//  有数据就把页面正常画出来，横幅交给 server.running 与下面的 LIVE 状态去决定。
 function renderOffline(data) {
   const banner = document.getElementById("offlineBanner");
   banner.hidden = false;
@@ -2572,6 +2576,25 @@ function renderOffline(data) {
   renderMap(data);
 }
 
+//By leewheel 20261207 面板数据这一次没算出来时的降级渲染：保留页面、只把状态点置灰，
+//  绝不把整页说成「游戏服务器连不上」。真正停机由 render() 里的 server.running 判。
+function renderStale(data) {
+  const banner = document.getElementById("offlineBanner");
+  banner.hidden = true;
+  const running = (data.server || {}).running;
+  document.getElementById("stateDot").className = "dot " + (running ? "live" : "off");
+  document.getElementById("stateText").textContent = running
+    ? W.online(num((data.totals || {}).online)) : W.stopped;
+  document.getElementById("updatedPill").textContent = W.updated(data.generatedAt || "-");
+  LAST = data;
+  renderFigures(data);
+  renderRoles(data);
+  renderZones(data);
+  renderTop(data);
+  renderRoster();
+  renderMap(data);
+}
+
 async function refresh() {
   // A tab in the background asks nothing: the figures are read again the moment it is shown.
   if (document.hidden && LAST) return;
@@ -2581,9 +2604,16 @@ async function refresh() {
   try {
     const answer = await fetch(realmFile(API) + (PUBLIC ? "?t=" + Date.now() : ""), { cache: "no-store" });
     const data = await answer.json();
-    if (data && data.error) { renderOffline(data); document.getElementById("firstLoad").hidden = true; return; }
+    //By leewheel 20261207 bug_178：data.error 不再等于「服务器停机」
+    //  统计这一次没算出来（数据库查询超时等）时，只要 payload 还有正经数据，就照常渲染页面；
+    //  一片数据都没有才是真的拿不到，那时才走离线横幅。
+    if (data && data.error && !(data.server || data.totals)) {
+      renderOffline(data);
+      document.getElementById("firstLoad").hidden = true;
+      return;
+    }
     document.getElementById("offlineBanner").hidden = true;
-    render(data);
+    if (data && data.error) renderStale(data); else render(data);
     renderMap(data);
   } catch (error) {
     renderOffline({});

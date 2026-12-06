@@ -157,9 +157,21 @@ class Monitor:
 
     def look(self, realm, others=(), with_ra=True):
         """The realm's state right now."""
+        #By leewheel 20261207 修复 bug_178「连得上数据库却显示服务已停止」反复出现的根因之三
+        #  原来：running = bool(pid) if listening is None else listening
+        #  主服（world_port 曾被强制写成 0）走的是 listening is None 那一支，只凭 pid 记录文件判活：
+        #  记录文件没写、写得晚、或指向一个已经退出的进程，就一律判「已停止」，哪怕 8085 明明在监听。
+        #  现在两条证据并行：世界端口在监听、或进程确实活着，只要一条成立就算在跑；
+        #  端口探不到（world_port 为 0）时仍然看进程，但会先确认那个 pid 真的还活着。
         pid = self._pid(realm, others)
+        if pid and not procinfo.alive(pid):
+            pid = 0                                   # 记录里的 pid 已经退出了，不能再当成「在跑」或「刚启动」
         listening = port_open(realm.world_port) if realm.world_port else None
-        running = bool(pid) if listening is None else listening
+        alive = bool(pid)
+        if listening is None:
+            running = alive
+        else:
+            running = bool(listening) or alive
         state = {"running": running, "starting": bool(pid) and listening is False, "pid": pid or None,
                  "ramMo": None, "cpu": None, "disabled": realm.disabled, "at": round(time.time())}
         if pid:
@@ -233,7 +245,18 @@ class Monitor:
             try:
                 state = self.look(realm, pids)
             except Exception as error:  # noqa: BLE001  one realm's trouble never stops the others
-                state = {"running": False, "error": str(error), "at": round(time.time())}
+                #By leewheel 20261207 修复 bug_178：这里原来把「这一轮探不到」直接写成 running=False，
+                #  于是一次临时故障（pid 记录正在被替换、端口探测一时被拒）就把整页打成「服务器已停止」。
+                #  现在：上一轮的状态继续沿用，running 保持不变，只把错误记在 error 里给人看。
+                print("Monitor look() failed on %s: %s: %s" % (realm.key, type(error).__name__, error), flush=True)
+                state = dict(before or {})
+                state.setdefault("disabled", realm.disabled)
+                state.setdefault("pid", None)
+                state.setdefault("ramMo", None)
+                state.setdefault("cpu", None)
+                state.setdefault("starting", False)
+                state["error"] = str(error)
+                state["at"] = round(time.time())
             if before.get("running") and state.get("running") and before.get("pid") and state.get("pid") \
                     and before["pid"] != state["pid"]:
                 # Stopped and started again between two rounds (a new exe put in place, say): both events.
@@ -316,7 +339,17 @@ class Monitor:
         if not self.every or "at" not in track.state or time.time() - track.state["at"] > max(180, 3 * self.every):
             realm = next(r for r in self.realms if r.key == key)
             with self.lock:
-                track.state = self.look(realm, self._claimed(), with_ra=False)
+                #By leewheel 20261207 修复 bug_178：这里原来没有异常保护，一次 look() 抛错就会让
+                #  /api/realms 整体 500，前端 loadRealms 失败后状态点直接显示「已停止」。
+                #  现在沿用上一次已知状态，只在日志里记录这次的失败。
+                try:
+                    track.state = self.look(realm, self._claimed(), with_ra=False)
+                except Exception as error:  # noqa: BLE001  一次探测失败不代表世界停了
+                    print("Monitor.state() failed on %s: %s: %s" % (key, type(error).__name__, error), flush=True)
+                    if "at" not in track.state:
+                        track.state = {"running": False, "starting": False, "pid": None, "ramMo": None,
+                                       "cpu": None, "disabled": realm.disabled, "at": round(time.time()),
+                                       "error": str(error)}
         return track.state
 
     def series(self, key, span="day"):
