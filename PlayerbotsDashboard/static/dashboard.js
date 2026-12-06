@@ -57,6 +57,7 @@ const WORDS = {
     pvpClassesTitle: "Classes in battlegrounds", pvpClassesSub: "killing blows per game",
     pvpArenaClassesTitle: "Classes in arenas", pvpArenaClassesSub: "win rate",
     pvpGames: "Games", pvpFights: "Fights", pvpAllianceWins: "Alliance wins", pvpHordeWins: "Horde wins",
+    pvpHighRisk: "High Risk", pvpWarMode: "War Mode", pvpSides: "Alliance · Horde",
     pvpPerGame: "players per game", pvpKills: "Killing blows", pvpAvg: "Average", pvpMedian: "Median",
     pvpTeams: "Active teams", pvpRating: "Rating", pvpWins: "Wins", pvpClasses: "Classes", pvpTeam: "Team",
     pvpObjectivesHead: "Objectives",
@@ -77,7 +78,7 @@ const WORDS = {
     botLangSavedStopped: "Saved in playerbots.conf (backed up first). It applies when the server starts.",
     locale: "en-GB",
     tagline: "Conquest of Azeroth · bots, live",
-    searchBot: "Search a bot", otherLang: "FR",
+    searchBot: "Search a bot", otherLang: "中文",
     navWorld: "World", navBots: "Bots", navStats: "Stats", navEconomy: "Economy", navLoot: "Loot", navGroups: "Groups & dungeons",
     navChat: "Chat & Loot", navChatOnly: "Chat", navSettings: "Settings", navArmory: "Armory",
     groupPublic: "Public", groupModerator: "Moderator", groupGm: "Game master", groupAdmin: "Admin",
@@ -98,10 +99,17 @@ const WORDS = {
     realmTotalBots: n => n + " bots in all", realmNoFigures: "No figures yet: the database did not answer.",
     realmSpark: "bots online, last hours", realmTickHelp: "time the world takes for one update: under 100 ms is smooth",
     realmUptime: "Up for ",
-    mapTitle: "Map", focusTitle: "Watching", focusNone: "Pick a bot on the map or in the Bots list to follow it here.",
+    mapTitle: "Map", mapsCardTitle: "Maps", focusTitle: "Watching", focusNone: "Pick a bot on the map or in the Bots list to follow it here.",
+    mapZoneBots: (t, n) => t + ": " + n + " bot(s)", mapBotsOf: (h, o) => h + " of " + o + " online bots",
+    mapBotUnit: n => " bot" + (n === 1 ? "" : "s"), mapNoBot: "no bots",
+    mapArtOf: "of", mapArtStarting: "Starting", mapAriaLabel: n => "Bot positions on " + n,
     rosterTitle: "Every bot online", rosterFilter: "Filter by name, zone or class",
     sortLevel: "Level", sortName: "Name", sortZone: "Zone", sortIlvl: "Item level",
     ilvlHelp: "Average item level worn, from the hourly equipment survey",
+    //By leewheel 20261206 机器人列表上残留的英文（shown / Doing / Health / ilvl / h）走词表
+    rosterShown: n => n + " shown", rosterMore: n => n + " more: narrow the filter.",
+    colDoing: "Doing", colHealth: "Health", ilvlWord: "ilvl", hoursWord: " h",
+    //End By leewheel
     settingsTitle: "Bot settings", reload: "Reload", applyChanges: "Apply changes",
     online: n => n + " bots online", stopped: "server stopped", unreachable: "page unreachable",
     updated: at => "updated at " + at,
@@ -157,6 +165,14 @@ const WORDS = {
     tank: "tank", heal: "healer", dps: "damage",
     footer: "Private Conquest of Azeroth server · this page refreshes itself · ",
     footerLink: "the bot module",
+    //By leewheel 20261206 机器人卡片词条（英文/法文块原本没有，缺失会在切语言时显示 undefined）
+    bcHealth: "Health", bcMana: "Mana", bcRage: "Rage", bcFocus: "Focus", bcEnergy: "Energy",
+    bcRunic: "Runic", bcPower: "Power", bcIdle: "Idle", bcDead: "Dead", bcOnline: "Online",
+    bcOffline: "Offline", bcQuests: " quests", bcKills: " kills", bcGold: "g", bcDoing: "Doing",
+    bcQuesting: "Quest: ", bcFighting: "fighting ", bcGroup: "", bcLead: ", led by ",
+    bcNoLive: "No live status: ", bcMore: n => "and " + n + " more: narrow the filter.",
+    bcQuestsTitle: "Quests in progress",
+    //End By leewheel
     chartWait: "The curve starts about 30 minutes after the server: bots are saved every quarter of an hour.",
     noData: "No data.", measuring: "Measuring…",
     spellNames: {
@@ -189,6 +205,7 @@ const WORDS = {
     pvpClassesTitle: "Classes en champ de bataille", pvpClassesSub: "coups fatals par partie",
     pvpArenaClassesTitle: "Classes en arène", pvpArenaClassesSub: "taux de victoire",
     pvpGames: "Parties", pvpFights: "Combats", pvpAllianceWins: "Victoires Alliance", pvpHordeWins: "Victoires Horde",
+    pvpHighRisk: "High Risk", pvpWarMode: "War Mode", pvpSides: "Alliance · Horde",
     pvpPerGame: "joueurs par partie", pvpKills: "Coups fatals", pvpAvg: "Moyenne", pvpMedian: "Médiane",
     pvpTeams: "Équipes actives", pvpRating: "Cote", pvpWins: "Victoires", pvpClasses: "Classes", pvpTeam: "Équipe",
     pvpObjectivesHead: "Objectifs",
@@ -230,10 +247,15 @@ const WORDS = {
     realmTotalBots: n => n + " bots en tout", realmNoFigures: "Pas encore de chiffres : la base n'a pas répondu.",
     realmSpark: "bots en ligne, dernières heures", realmTickHelp: "temps d'une mise à jour du monde : sous 100 ms, c'est fluide",
     realmUptime: "En ligne depuis ",
-    mapTitle: "Carte", focusTitle: "Suivi", focusNone: "Choisissez un bot sur la carte ou dans la liste des bots pour le suivre ici.",
+    mapTitle: "Carte", mapsCardTitle: "Cartes", focusTitle: "Suivi", focusNone: "Choisissez un bot sur la carte ou dans la liste des bots pour le suivre ici.",
+    mapZoneBots: (t, n) => t + " : " + n + " bot(s)", mapBotsOf: (h, o) => h + " sur " + o + " bots en ligne",
+    mapBotUnit: n => " bot" + (n === 1 ? "" : "s"), mapNoBot: "aucun bot",
+    mapArtOf: "sur", mapArtStarting: "Démarrage", mapAriaLabel: n => "Positions des bots sur " + n,
     rosterTitle: "Tous les bots en ligne", rosterFilter: "Filtrer par nom, zone ou classe",
     sortLevel: "Niveau", sortName: "Nom", sortZone: "Zone", sortIlvl: "Niveau d’objet",
     ilvlHelp: "Niveau d’objet moyen porté, d’après le relevé horaire de l’équipement",
+    rosterShown: n => n + " affichés", rosterMore: n => n + " de plus : affine le filtre.",
+    colDoing: "Occupation", colHealth: "Vie", ilvlWord: "ilvl", hoursWord: " h",
     settingsTitle: "Réglages des bots", reload: "Recharger", applyChanges: "Appliquer",
     online: n => n + " bots en ligne", stopped: "serveur arrêté", unreachable: "page injoignable",
     updated: at => "mis à jour à " + at,
@@ -291,6 +313,14 @@ const WORDS = {
     tank: "tank", heal: "soigneur", dps: "dégâts",
     footer: "Serveur privé Conquest of Azeroth · page mise à jour toute seule · ",
     footerLink: "module des bots",
+    //By leewheel 20261206 机器人卡片词条（法文块补齐，避免切换语言时显示 undefined）
+    bcHealth: "Vie", bcMana: "Mana", bcRage: "Rage", bcFocus: "Focus", bcEnergy: "Énergie",
+    bcRunic: "Puissance runique", bcPower: "Puissance", bcIdle: "Au repos", bcDead: "Mort", bcOnline: "En ligne",
+    bcOffline: "Hors ligne", bcQuests: " quêtes", bcKills: " tués", bcGold: "po", bcDoing: "En train de",
+    bcQuesting: "Quête : ", bcFighting: "combat ", bcGroup: "Groupe de ", bcLead: ", mené par ",
+    bcNoLive: "Pas d’état en direct : ", bcMore: n => "et " + n + " de plus : affinez le filtre.",
+    bcQuestsTitle: "Quêtes en cours",
+    //End By leewheel
     chartWait: "La courbe démarre environ 30 minutes après le serveur : les bots sont sauvegardés tous les quarts d’heure.",
     noData: "Pas de données.", measuring: "En cours de mesure…",
     spellNames: {
@@ -324,6 +354,9 @@ const WORDS = {
     pvpClassesTitle: "战场里的职业分布", pvpClassesSub: "每场致命一击",
     pvpArenaClassesTitle: "竞技场里的职业分布", pvpArenaClassesSub: "胜率",
     pvpGames: "场次", pvpFights: "对局", pvpAllianceWins: "联盟胜", pvpHordeWins: "部落胜",
+    //By leewheel 20261206 PvP 页这三处在代码里是硬编码英文，补上词条
+    pvpHighRisk: "高风险", pvpWarMode: "战争模式", pvpSides: "联盟 · 部落",
+    //End By leewheel
     pvpPerGame: "每场人数", pvpKills: "致命一击", pvpAvg: "平均", pvpMedian: "中位数",
     pvpTeams: "活跃队伍", pvpRating: "积分", pvpWins: "胜场", pvpClasses: "职业", pvpTeam: "队伍",
     pvpObjectivesHead: "目标完成",
@@ -346,14 +379,27 @@ const WORDS = {
     tagline: "征服艾泽拉斯 · 机器人实时数据",
     searchBot: "搜索机器人", otherLang: "EN",
     navWorld: "COA世界", navBots: "机器人", navStats: "统计",
+    //By leewheel 20261206 上游合并后新增的 GM 管理与经济/掉落/组队导航，逐一补中文
+    navEconomy: "经济", navLoot: "掉落", navGroups: "组队与副本",
+    groupPublic: "公开", groupModerator: "协管", groupGm: "游戏管理员", groupAdmin: "管理员",
+    navOverview: "总览", navRankings: "排行榜", navTickets: "工单", navReports: "举报",
+    navOnline: "谁在线", navLiveChat: "实时聊天",
+    navAccounts: "创建账号", navActivity: "GM 操作记录", navControl: "服务器控制",
+    navHealth: "运行状况", navBotsHealth: "机器人状况",
+    loading: "载入中…",
+    //End By leewheel
     //By leewheel 20261205 第 492 行会把 navChat 覆盖成 navChatOnly，中文块缺这个键会让「聊天」导航变成空值
     navChat: "聊天与掉落", navChatOnly: "聊天", navSettings: "设置", navArmory: "装备库",
     navRealms: "国度", navServer: "服务器", navMarket: "拍卖行", navVivant: "鲜活世界", navGm: "游戏管理员", navMinds: "心智",
-    pageTitles: { world: "COA世界", bots: "机器人", stats: "统计", realms: "国度", server: "服务器状态",
+    pageTitles: { economy: "经济", loot: "综合掉落", groups: "组队与副本",
+      tickets: "工单", reports: "游戏内举报", online: "谁在线", livechat: "实时聊天",
+      accounts: "创建账号", activity: "GM 操作记录",
+      control: "服务器控制", "vivant/health": "机器人状况",
+      world: "COA世界", bots: "机器人", stats: "统计", realms: "国度", server: "服务器状态",
       vivant: "鲜活世界", minds: "心智：会说话的机器人",
       market: "拍卖行", gm: "游戏管理员工具",
       chat: "聊天与掉落", pvp: "PvP", settings: "设置", armory: "装备库" },
-    realmModes: { coa: "征服艾泽拉斯", wildcard: "荒野模式", reborn: "魔兽重生", dawnrise: "黎明崛起", living: "玛法里奥" },
+    realmModes: { coa: "征服艾泽拉斯", wildcard: "荒野模式", reborn: "魔兽重生", dawnrise: "黎明崛起", living: "触须世界" },
     realmState: { running: "在线", stopped: "已停止", starting: "启动中", disabled: "已关闭" },
     realmsTitle: "这台服务器的全部国度", realmsSub: "点一个国度查看它的页面",
     realmsTotal: "全部国度", realmOpen: "打开", realmShown: "当前查看",
@@ -365,6 +411,8 @@ const WORDS = {
     mapTitle: "地图",
     mapsCardTitle: "地图提取", focusTitle: "正在关注", focusNone: "在地图上或机器人列表里点一个机器人，就能在这里跟踪它。",
     mapZoneBots: (t, n) => t + "：" + n + " 个机器人", mapBotsOf: (h, o) => h + " / " + o + " 个在线机器人",
+    mapBotUnit: n => " 个机器人", mapNoBot: "没有机器人",
+    mapArtOf: "共", mapArtStarting: "正在开始", mapAriaLabel: n => n + " 上的机器人位置",
     mapClickHint: "点击地区就能打开该地区的详细地图。把鼠标停在机器人上可以看到它的状态。",
     mapAway: n => n + " 个机器人在副本里，或位于没有世界轮廓的地图",
     mapStale: m => "位置来自上次存档、不是实时：" + m,
@@ -379,6 +427,8 @@ const WORDS = {
     sortLevel: "等级", sortName: "名字", sortZone: "地区",
     sortIlvl: "装备等级",
     ilvlHelp: "平均装备等级（按每小时一次的装备统计）",
+    rosterShown: n => "共 " + n + " 个", rosterMore: n => "还有 " + n + " 个：请缩小筛选范围。",
+    colDoing: "正在做", colHealth: "血量", ilvlWord: "装等", hoursWord: " 小时",
     settingsTitle: "机器人设置", reload: "重新读取", applyChanges: "应用修改",
     online: n => n + " 个机器人在线", stopped: "服务器已停止", unreachable: "页面无法访问",
     updated: at => "更新于 " + at,
@@ -439,8 +489,10 @@ const WORDS = {
     //By leewheel 20261203 补齐卡片底栏与列表表头词条，杜绝英文残留
     bcHealth: "生命", bcMana: "法力", bcRage: "怒气", bcFocus: "集中", bcEnergy: "能量",
     bcRunic: "符文能量", bcPower: "能量", bcIdle: "空闲", bcDead: "死亡", bcOnline: "在线",
-    bcOffline: "离线", bcQuests: "任务", bcKills: "击杀", bcGold: "金", bcDoing: "正在做",
+    //By leewheel 20261206 底栏是「数字+单位」拼接，单位要带前导空格才自然：12 击杀 · 3 任务 · 5 金
+    bcOffline: "离线", bcQuests: " 个任务", bcKills: " 击杀", bcGold: " 金", bcDoing: "正在做",
     bcQuesting: "任务：", bcFighting: "战斗中 ", bcGroup: "队伍 ", bcLead: "，队长：",
+    bcQuestsTitle: "正在做的任务",
     bcNoLive: "无实时状态：", bcMore: n => "还有 " + n + " 个：请缩小筛选范围。",
     //End By leewheel
     chartWait: "曲线大约在服务器启动 30 分钟后开始：机器人每十五分钟保存一次。",
@@ -449,17 +501,17 @@ const WORDS = {
       attack: "普通攻击", aoe: "范围法术", heal: "治疗", "group heal": "群体治疗", hot: "持续治疗",
       taunt: "嘲讽", defensive: "防御", dispel: "驱散", interrupt: "打断", buff: "增益",
     },
-  
-    groupPublic: "公开",
-    navAccounts: "创建账号",
-    navOverview: "总览",},
+  },
 };
 
-let lang = "en";
+//By leewheel 20261206 还原中文默认：上游合并后把这里改回 "en"、键名也换回了 squidbots-lang，
+//  访问过英文版的老玩家 localStorage 里存着 "en"，更新后依旧是英文。改回中文默认 + 独立键名。
+let lang = "zh";
 try {
-  const stored = localStorage.getItem("squidbots-lang");
-  if (stored === "fr" || stored === "en") lang = stored;
-} catch (error) { /* private window: English it is */ }
+  const stored = localStorage.getItem("squidbots-lang-zh");
+  if (stored === "fr" || stored === "en" || stored === "zh") lang = stored;
+} catch (error) { /* 隐私窗口：用中文 */ }
+//End By leewheel
 let W = WORDS[lang];
 // All the loot in one place, Living world > General loot (the user, 24/11): the Chat page keeps the chat only,
 // in the public copy too (Living world is public since the same day, read only).
@@ -632,7 +684,12 @@ function showLoading() {
 window.addEventListener("hashchange", showPage);
 
 /* ---------------- realm switcher ---------------- */
-function realmName(realm) { return realm ? realm.name : W.realmModes[REALM]; }
+//By leewheel 20261206 顶部国度名按语言取：先查词表里的国度类型中文名，没收录的自定义国度才用服务端原名
+function realmName(realm) {
+  if (realm) return W.realmModes[realm.mode] || realm.name;
+  return W.realmModes[REALM];
+}
+//End By leewheel
 function realmStateOf(realm) {
   const state = realm.state || {};
   if (realm.disabled) return "disabled";
@@ -717,7 +774,7 @@ function sparkline(values, color) {
     '<path d="' + path + " L" + width + " " + height + " L0 " + height + ' Z" fill="' + color + '" opacity=".12"/>' +
     '<path d="' + path + '" fill="none" stroke="' + color + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';
 }
-const gigabytes = mo => one(mo / 1024) + (lang === "fr" ? " Go" : " GB");
+const gigabytes = mo => one(mo / 1024) + (lang === "fr" ? " Go" : " GB");   //By leewheel 20261206 中文也读 GB，无需分支
 const tickClass = tick => (tick == null ? "" : tick < 100 ? "good" : tick < 200 ? "warn" : "bad");
 
 function renderRealms() {
@@ -759,12 +816,17 @@ document.addEventListener("keydown", event => {
 
 /* ---------------- language ---------------- */
 document.getElementById("langButton").addEventListener("click", () => {
-  lang = lang === "en" ? "fr" : "en";
-  try { localStorage.setItem("squidbots-lang", lang); } catch (error) { /* ignore */ }
+  //By leewheel 20261206 中文 ↔ English 切换（法语块保留，供排查时手动改 localStorage 使用）
+  //By leewheel 20261206 切语言后地区名缓存要重建，否则中英混着显示
+  lang = lang === "zh" ? "en" : "zh";
+  if (typeof ZONE_TITLES !== "undefined") ZONE_TITLES = null;
+  try { localStorage.setItem("squidbots-lang-zh", lang); } catch (error) { /* ignore */ }
   applyWords();
   showPage();
   if (LAST) render(LAST);
+  if (typeof renderFeed === "function") renderFeed();
   renderRealmSwitch();
+  //End By leewheel
 });
 
 /* ---------------- line chart ---------------- */
@@ -896,7 +958,7 @@ function renderFigures(data) {
     [W.figQuests, num(totals.quests), session.since ? W.figQuestsFoot(session.since) : ""],
     [W.figLevels, num(session.levels), [session.levelHours ? W.figLevelsFoot(one(session.levelHours)) : "",
       session.cap ? W.figAtCap(num(session.atCap || 0), session.cap) : ""].filter(Boolean).join(" · ")],
-    [W.figServer, one((data.uptime || {}).runHours != null ? data.uptime.runHours : (data.uptime || {}).hours) + " h",
+    [W.figServer, one((data.uptime || {}).runHours != null ? data.uptime.runHours : (data.uptime || {}).hours) + W.hoursWord,
       [W.figServerRunning,
         (data.uptime || {}).runHours != null ? W.figServerTotal(one(data.uptime.hours)) : ""].filter(Boolean).join(" · ")],
   ];
@@ -1179,7 +1241,8 @@ function renderPvp() {
   const host = document.getElementById("pvp");
   if (!PVP) return;
   if (PVP.error) { host.innerHTML = '<p class="empty">' + esc(W.pvpError + PVP.error) + "</p>"; return; }
-  const L = lang === "fr" ? 1 : 0;
+  //By leewheel 20261206 服务端 pvp_build.py 给的是 [中文, 英文, 法文] 三语标题数组，按语言取对应下标
+  const L = lang === "zh" ? 0 : (lang === "fr" ? 2 : 1);
   const n = v => v === null || v === undefined ? "–" : Number(v).toLocaleString(W.locale);
   const pct = (a, b) => b ? Math.round(a / b * 100) + " %" : "–";
   const secs = s => s === null || s === undefined ? "–" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -1208,8 +1271,8 @@ function renderPvp() {
     + figure(W.pvpAllianceWins, pct(wins.alliance || 0, all.parties), n(wins.alliance))
     + figure(W.pvpHordeWins, pct(wins.horde || 0, all.parties), n(wins.horde))
     + figure(W.pvpArenaTitle, n((ar.tous || {}).combats), W.pvpMedian + " " + secs((ar.tous || {}).duree_mediane))
-    + figure("High Risk", n((marks.high_risk || {}).total), W.pvpCharacters)
-    + figure("War Mode", n((marks.war_mode || {}).total), W.pvpCharacters)
+    + figure(W.pvpHighRisk, n((marks.high_risk || {}).total), W.pvpCharacters)
+    + figure(W.pvpWarMode, n((marks.war_mode || {}).total), W.pvpCharacters)
     + "</div>";
 
   const sides = (a, h) => '<div class="split" style="height:8px"><i style="width:' + (a + h ? a / (a + h) * 100 : 50)
@@ -1226,7 +1289,7 @@ function renderPvp() {
       + '</td><td class="r">' + vs(k.alliance, k.horde) + '</td><td class="meta">' + (objectives || "–") + "</td></tr>";
   }).join("");
   const bgCard = '<section class="card"><h2>' + esc(W.pvpBgTitle) + sub(W.pvpBgSub) + "</h2>"
-    + table([null, H(W.pvpGames, 1), H("Alliance · Horde"), H(W.pvpKills, 1), H(W.pvpObjectivesHead)], bgRows) + "</section>";
+    + table([null, H(W.pvpGames, 1), H(W.pvpSides), H(W.pvpKills, 1), H(W.pvpObjectivesHead)], bgRows) + "</section>";
 
   // CoA arena brackets: 1v1, 2v2, 3v3 (no 5v5; an old pvp.json "5v5" key is ignored).
   const arRows = PVP_BRACKETS.map(key => {
@@ -1271,7 +1334,7 @@ function renderPvp() {
   };
   const marksCard = '<section class="card"><h2>' + esc(W.pvpMarksTitle) + sub(W.pvpMarksSub) + "</h2>"
     + table([null, H(W.pvpCharacters, 1), H(W.pvpBgPlayed, 1), H(W.pvpArenaPlayed, 1)],
-      markRow("High Risk", "high_risk") + markRow("War Mode", "war_mode") + markRow(W.pvpOthers, "autres")) + "</section>";
+      markRow(W.pvpHighRisk, "high_risk") + markRow(W.pvpWarMode, "war_mode") + markRow(W.pvpOthers, "autres")) + "</section>";
 
   host.innerHTML = tabs + figures + '<div class="grid two">' + bgCard + arCard + "</div>" + classesGrid
     + '<div class="grid two">' + teamsCard + marksCard + "</div>";
@@ -1471,7 +1534,7 @@ function renderLoot(data) {
       esc(row.item) + (row.count > 1 ? " ×" + row.count : "") +
       '</div><div class="meta">' + esc(names[row.cls] || "") + " · " + esc(W.levelShort(row.level)) + "</div>"));
     line.append(el("td", { class: "r" }, '<div class="name clickable">' + esc(row.bot) +
-      '</div><div class="meta">ilvl ' + esc(row.ilvl) + "</div>"));
+      '</div><div class="meta">' + esc(W.ilvlWord) + " " + esc(row.ilvl) + "</div>"));
     body.append(line);
   }
   const table = el("table");
@@ -1515,7 +1578,7 @@ function openSheet(name) {
   const rate = ((LAST.xpRate || {}).top || []).find(g => g.name === name);
   const rows = [
     [W.sheetLevel, bot.l], [W.sheetKills, num(bot.k)], [W.sheetQuests, num(bot.q)],
-    [W.sheetZone, bot.z || "-"], [W.sheetPlayed, one(bot.h) + " h"],
+    [W.sheetZone, bot.z || "-"], [W.sheetPlayed, one(bot.h) + W.hoursWord],
     [W.sheetXp, rate ? num(rate.xpPerHour) + " " + W.xpUnit : "-"],
   ];
   document.getElementById("sheetBody").innerHTML =
@@ -1707,7 +1770,11 @@ function tabZones(continent) {
   return continent.zones.concat(offworld.map(z => Object.assign({ offworld: true }, z)));
 }
 
-function zoneTitle(z) { return z.title || z.name; }
+//By leewheel 20261206 地区名按语言取值：世界地图里 zone 的 title 是中文，name 是英文原名
+function zoneTitle(z) { return lang === "zh" ? (z.title || z.name) : (z.name || z.title); }
+//By leewheel 20261206 大陆页签同样按语言取名：世界地图里大陆带 title（中文），切英文时用原名
+function continentLabel(c) { return lang === "zh" ? (c.title || c.name) : c.name; }
+//End By leewheel
 
 // A bot's position: the live snapshot when there is one, else the last save.
 function whereIs(b) {
@@ -1735,7 +1802,7 @@ function renderMap(data) {
     tabs.setAttribute("role", "tablist");
     tabs.innerHTML = Object.keys(WORLD.continents).map(id =>
       '<button type="button" data-map="' + id + '" role="tab" aria-selected="'
-      + (id === MAP_ID) + '">' + esc(WORLD.continents[id].name) + "</button>").join("");
+      + (id === MAP_ID) + '">' + esc(continentLabel(WORLD.continents[id])) + "</button>").join("");
   }
 
   const continent = WORLD.continents[MAP_ID];
@@ -1783,14 +1850,14 @@ function renderMap(data) {
       const n = counts[z.name] || 0;
       return '<rect class="map-hit" data-zone="' + esc(z.name) + '" x="' + (z.x * W) + '" y="'
         + (z.y * H) + '" width="' + (z.w * W) + '" height="' + (z.h * H) + '"><title>'
-        + esc(zoneTitle(z)) + (n ? " – " + n + " bot" + (n === 1 ? "" : "s") : " – no bots")
+        + esc(zoneTitle(z)) + (n ? " – " + n + W.mapBotUnit(n) : " – " + W.mapNoBot)
         + "</title></rect>";
     }).join("");
   }
 
   sub.textContent = zoom
-    ? zoneTitle(zoom) + ": " + (counts[zoom.name] || 0) + " bot(s)"
-    : here.length + " of " + online.length + " online bots";
+    ? W.mapZoneBots(zoneTitle(zoom), counts[zoom.name] || 0)
+    : W.mapBotsOf(here.length, online.length);
 
   // Dots stay the same size on screen whether the view is a continent or a zone.
   const radius = zoom ? 6.5 : (view.w * W) / 190;
@@ -1804,14 +1871,14 @@ function renderMap(data) {
   holder.innerHTML = '<svg class="map-svg' + (image ? "" : " no-art") + '" style="aspect-ratio:' + vbW.toFixed(2) + "/"
     + vbH.toFixed(2) + '" viewBox="' + (view.x * W) + " " + (view.y * H)
     + " " + vbW + " " + vbH + '" preserveAspectRatio="xMidYMid meet" '
-    + 'role="img" aria-label="Bot positions on ' + esc(zoom ? zoneTitle(zoom) : continent.name) + '">'
+    + 'role="img" aria-label="' + esc(W.mapAriaLabel(zoom ? zoneTitle(zoom) : continentLabel(continent))) + '">'
     + (image ? '<image href="' + image + '" x="0" y="0" width="' + W
       + '" height="' + H + '" preserveAspectRatio="none"></image>' : "")
     + hits + dotMarks + "</svg>"
     + '<div class="bot-card" id="botCard" hidden></div>'
     + (zoom ? '<div class="map-crumb"><button class="ghost" type="button" id="mapBack">'
-        + "← " + esc(continent.name) + "</button><span>" + esc(zoneTitle(zoom)) + "</span></div>"
-      : '<div class="map-crumb"><span>Click a zone to open its map. Hover a bot for its status.</span></div>');
+        + "← " + esc(continentLabel(continent)) + "</button><span>" + esc(zoneTitle(zoom)) + "</span></div>"
+      : '<div class="map-crumb"><span>' + esc(W.mapClickHint) + "</span></div>");
   const picture = holder.querySelector(".map-svg image");
   if (picture) {
     picture.addEventListener("error", () => {
@@ -1849,12 +1916,14 @@ function botCardHtml(bot, withChat) {
   const bar = (label, pct, kind) =>
     '<div class="bc-meter"><span>' + esc(label) + '</span><span class="bc-track"><i class="' + kind
     + '" style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span><b>' + pct + "%</b></div>";
-  const power = live ? ({ 0: "Mana", 1: "Rage", 2: "Focus", 3: "Energy", 6: "Runic" }[live.pt] || "Power") : "";
+  const power = live ? ({ 0: W.bcMana, 1: W.bcRage, 2: W.bcFocus, 3: W.bcEnergy, 6: W.bcRunic }[live.pt] || W.bcPower) : "";
   let task;
   // Without a live snapshot (no module writes one on a stock repack), say what the last save knows.
-  if (live) task = live.task || "Idle";
-  else if (LIVE.missing) task = "No live status: " + LIVE.missing;
-  else task = bot.d ? "Dead" : bot.o ? "Online" : "Offline";
+  //By leewheel 20261206 机器人卡片上的状态词走词表，避免中英混显（上游每次合并都会把这里打回硬编码英文）
+  if (live) task = live.task || W.bcIdle;
+  else if (LIVE.missing) task = W.bcNoLive + LIVE.missing;
+  else task = bot.d ? W.bcDead : bot.o ? W.bcOnline : W.bcOffline;
+  //End By leewheel
   const rows = [];
   rows.push('<div class="bc-head">' + (bot.f ? factionDot(bot.f) : "") + "<b>" + esc(bot.n) + "</b>"
     + '<span class="bc-lvl">' + esc(String(live ? live.l : bot.l)) + "</span></div>");
@@ -1863,21 +1932,23 @@ function botCardHtml(bot, withChat) {
   rows.push('<div class="bc-task' + (live && live.combat ? " combat" : "") + ((live ? live.dead : bot.d) ? " dead" : "")
     + '">' + esc(task) + "</div>");
   if (live) {
-    rows.push(bar("Health", live.hp, "hp"));
+    rows.push(bar(W.bcHealth, live.hp, "hp"));
     if (live.pt !== undefined && live.pt !== 1 && live.pt !== 6) rows.push(bar(power, live.pw, "pw"));
     if (live.grp) {
-      rows.push('<div class="bc-line">Group of ' + live.grp + (live.lead ? ", led by " + esc(live.lead) : "")
+      rows.push('<div class="bc-line">' + W.bcGroup + live.grp + (live.lead ? W.bcLead + esc(live.lead) : "")
         + "</div>");
     }
+    //By leewheel 20261206 「机器人正在做的任务」列表，标题与列表内容都要中文
     if ((live.quests || []).length) {
-      rows.push('<div class="bc-quests"><span>Quests</span><ul>'
+      rows.push('<div class="bc-quests"><span>' + esc(W.bcQuestsTitle) + '</span><ul>'
         + live.quests.map(q => "<li>" + esc(q) + "</li>").join("") + "</ul></div>");
     }
+    //End By leewheel
   }
   /* private:start */if (withChat && !PUBLIC) rows.push(botChatHtml(bot.n));/* private:end */
   const zoneName = zoneNameOf(bot);
   rows.push('<div class="bc-foot">' + esc(zoneName) + (zoneName ? " · " : "")
-    + num(bot.k) + " kills · " + num(bot.q) + " quests · " + one(bot.g) + "g</div>");
+    + num(bot.k) + W.bcKills + " · " + num(bot.q) + W.bcQuests + " · " + one(bot.g) + W.bcGold + "</div>");
   return rows.join("");
 }
 
@@ -2071,7 +2142,7 @@ function renderRoster() {
   const host = document.getElementById("roster");
   if (!LAST) return;
   const rows = rosterRows();
-  document.getElementById("rosterSub").textContent = rows.length + " shown";
+  document.getElementById("rosterSub").textContent = W.rosterShown(rows.length);
   if (!rows.length) { host.innerHTML = '<p class="empty">' + esc(W.noData) + "</p>"; return; }
   const health = r => r.live
     ? '<div class="bar" title="' + r.live.hp + '%"><i style="width:' + Math.max(0, Math.min(100, r.live.hp))
@@ -2086,7 +2157,7 @@ function renderRoster() {
       : (ROSTER_FIRST_HIGH[key] ? !ROSTER_DIR : ROSTER_DIR) ? "descending" : "ascending") + '">' + esc(label)
     + (ROSTER_SORT === key ? ((ROSTER_FIRST_HIGH[key] ? !ROSTER_DIR : ROSTER_DIR) ? " ▼" : " ▲") : "") + "</th>";
   host.innerHTML = "<table><thead><tr>" + head("name", W.sortName) + "<th>" + esc(W.colClass) + "</th>"
-    + head("level", W.sortLevel, "r") + head("ilvl", W.sortIlvl, "r", W.ilvlHelp) + head("zone", W.sortZone) + "<th>Doing</th><th>Health</th>" + (armory ? "<th></th>" : "") + "</tr></thead><tbody>"
+    + head("level", W.sortLevel, "r") + head("ilvl", W.sortIlvl, "r", W.ilvlHelp) + head("zone", W.sortZone) + "<th>" + esc(W.colDoing) + "</th><th>" + esc(W.colHealth) + "</th>" + (armory ? "<th></th>" : "") + "</tr></thead><tbody>"
     + shown.map(r => '<tr data-bot="' + esc(r.bot.n) + '"' + (r.bot.n === FOCUS ? ' class="focused"' : "") + ">"
       + "<td>" + factionDot(r.bot.f) + "<b>" + esc(r.bot.n) + "</b></td>"
       + '<td class="meta">' + esc(r.bot.c) + (r.bot.s ? " · " + esc(r.bot.s) : "") + "</td>"
@@ -2098,7 +2169,7 @@ function renderRoster() {
       + (armory ? '<td class="r"><button class="btn small armory-btn" type="button" data-armory="' + esc(r.bot.n) + '">'
         + esc(W.pageTitles.armory) + "</button></td>" : "") + "</tr>").join("")
     + "</tbody></table>"
-    + (rows.length > shown.length ? '<p class="empty">' + (rows.length - shown.length) + " more: narrow the filter.</p>" : "");
+    + (rows.length > shown.length ? '<p class="empty">' + esc(W.rosterMore(rows.length - shown.length)) + "</p>" : "");
 }
 
 // Sort from the tabs above the roster or from its column heads; the same one again reverses the order.
@@ -2146,7 +2217,7 @@ function artSkeleton(host) {
   host.innerHTML = '<p class="set-help" data-art-text></p>'
     + '<div class="art-row"><input data-art-client autocomplete="off" spellcheck="false" '
     + 'placeholder="C:\\Games\\World of Warcraft" aria-label="Game client folder">'
-    + '<button class="btn primary" type="button" data-art-go>Extract maps</button></div>'
+    + '<button class="btn primary" type="button" data-art-go></button></div>'
     + '<div class="art-progress" data-art-progress hidden><div class="bar"><i></i></div><span data-art-label></span></div>'
     + '<p class="meta" data-art-note></p>';
   // ?client=<folder> in the address (the CoA launcher opens the page with its client folder) wins over the
@@ -2167,29 +2238,27 @@ function renderArt() {
   const prompt = document.getElementById("artPrompt");
   prompt.hidden = state.maps > 0 && !job.running;
   document.getElementById("artSub").textContent = have
-    ? state.maps + " maps on this machine"
-    : "not extracted yet";
+    ? W.mapArtCount(state.maps)
+    : W.mapArtNotYet;
   for (const host of artHosts()) {
     if (host.hidden) continue;
     artSkeleton(host);
     host.querySelector("[data-art-text]").textContent = host === prompt
-      ? "This map has no background yet. The dashboard can take the continent and zone maps from your own "
-        + "game client. It takes about two minutes and needs nothing installed."
-      : "Takes the continent and zone maps from your own game client. About two minutes, nothing to install. "
-        + "About 70 MB, copied to the public page too when one is set up. Run it again after a client patch.";
+      ? W.mapArtPrompt
+      : W.mapArtHelp;
     const field = host.querySelector("[data-art-client]");
     if (!field.value && (job.client || state.suggestedClient)) field.value = job.client || state.suggestedClient;
     field.disabled = !!job.running;
     const button = host.querySelector("[data-art-go]");
     button.disabled = !!job.running;
-    button.textContent = job.running ? "Extracting…" : have ? "Extract again" : "Extract maps";
+    button.textContent = job.running ? W.mapArtExtracting : have ? W.mapArtAgain : W.mapArtGo;
     const progress = host.querySelector("[data-art-progress]");
     progress.hidden = !job.running;
     if (job.running) {
       const share = job.total ? Math.round((job.step / job.total) * 100) : 0;
       progress.querySelector("i").style.width = share + "%";
       host.querySelector("[data-art-label]").textContent = job.total
-        ? job.label + " (" + job.step + " of " + job.total + ")" : job.label || "Starting";
+        ? job.label + " (" + job.step + " " + W.mapArtOf + " " + job.total + ")" : job.label || W.mapArtStarting;
     }
     const note = host.querySelector("[data-art-note]");
     note.className = job.error ? "meta bad-text" : "meta";
@@ -2494,9 +2563,8 @@ document.getElementById("recipes").addEventListener("click", event => {
 function renderOffline(data) {
   const banner = document.getElementById("offlineBanner");
   banner.hidden = false;
-  banner.innerHTML = "<strong>The game server is not reachable.</strong> Live figures are unavailable"
-    + (PUBLIC ? "." : ", but bot settings can still be changed: the configuration files are "
-      + "read when the server starts, so edits made now apply at the next start.");
+  banner.innerHTML = "<strong>" + esc(W.serverDownTitle) + "</strong>" + esc(W.serverDownBody)
+    + (PUBLIC ? "." : esc(W.serverDownSettings));
   document.getElementById("stateText").textContent = W.stopped;
   document.getElementById("stateDot").className = "dot off";
   document.getElementById("updatedPill").textContent = W.updated("-");

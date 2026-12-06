@@ -890,7 +890,7 @@ def _load(path, empty):
 
 
 # Names shared by every realm (the world database and the DBC files are the same): read once.
-NAMES = {"specs": {}, "classes": {}, "zones": None, "xp_levels": {},
+NAMES = {"specs": {}, "classes": {}, "class_by_en": {}, "zones": None, "xp_levels": {},
          "quests": {}, "creatures": {}, "objects": {},
          "quests_norm": {}, "creatures_norm": {}, "objects_norm": {}}
 #End By leewheel
@@ -913,6 +913,23 @@ def load_names():
         if not NAMES["classes"]:
             for cls, name in mysql("SELECT class, client_name FROM %s.ascension_custom_class" % DB["world"]):
                 NAMES["classes"][int(cls)] = class_zh.get(str(int(cls))) or name
+        #By leewheel 20261206 上面那张表只有 CoA 自定义职业（12 起），原生 11 个职业还是 BASE_CLASSES 的英文
+        #  （装备库排行榜会出现「等级 1 Warrior」）。这里按同一张对照表补齐，缺翻译才回退英文。
+        for key, zh_name in class_zh.items():
+            if zh_name and int(key) not in NAMES["classes"]:
+                NAMES["classes"][int(key)] = zh_name
+        #End By leewheel
+        #By leewheel 20261206 PvP 页的职业名只有英文（pvp_build.py 读的是 ascension_custom_class.client_name），
+        #  这里顺手建一张英文→中文的反查表，供 pvp 数据出口翻译。
+        if not NAMES["class_by_en"]:
+            for cls, en in BASE_CLASSES.items():
+                zh_name = NAMES["classes"].get(cls)
+                if en and zh_name:
+                    NAMES["class_by_en"][en] = zh_name
+            for cls, en in mysql("SELECT class, client_name FROM %s.ascension_custom_class" % DB["world"]):
+                zh_name = NAMES["classes"].get(int(cls))
+                if en and zh_name:
+                    NAMES["class_by_en"][en] = zh_name
         #End By leewheel
         if NAMES["zones"] is None:
             NAMES["zones"] = zone_names()
@@ -1237,6 +1254,50 @@ class Stats:
 # The PvP page: battlegrounds, arenas and High Risk / War Mode, built by tools/pvp_build.py (shared with the
 # players' site). Its file names no character; a team name is kept only for a team of random bots.
 PVP_EVERY = 5 * 60
+#By leewheel 20261206 失败结果只锁 30 秒：上游把报错也按 5 分钟缓存，数据库刚恢复玩家还得等满 5 分钟才看到数据
+PVP_ERROR_EVERY = 30
+
+
+def pvp_class_zh(name):
+    """职业英文名换中文；表里没有的原样返回（新职业不会变成空白）。"""
+    return NAMES.get("class_by_en", {}).get(name, name)
+
+
+def pvp_zh(body):
+    """pvp_build.py 只会写英文职业名：出口处把它们换成中文，其余字段一律不动。"""
+    if not NAMES.get("class_by_en"):
+        try:
+            load_names()
+        except Exception:  # noqa: BLE001  数据库没起来就照原样返回，页面会自己报错
+            pass
+    if not NAMES.get("class_by_en"):
+        return body
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return body
+
+    def fix(rows):
+        for row in rows or []:
+            if isinstance(row, dict) and isinstance(row.get("classe"), str):
+                row["classe"] = pvp_class_zh(row["classe"])
+
+    for per in (data.get("bg") or {}).values():
+        for zone in (per or {}).values():
+            if isinstance(zone, dict):
+                fix(zone.get("classes"))
+    for per in (data.get("arenes") or {}).values():
+        for mode in (per or {}).values():
+            if isinstance(mode, dict):
+                fix(mode.get("classes"))
+    for per in (data.get("classement") or {}).values():
+        for team in (per or {}).get("tete") or []:
+            if isinstance(team, dict) and isinstance(team.get("composition"), list):
+                team["composition"] = [pvp_class_zh(one) for one in team["composition"]]
+    try:
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError):
+        return body
 
 
 class Pvp:
@@ -1249,10 +1310,15 @@ class Pvp:
 
     def get(self):
         with self.lock:
-            if self.body is None or time.time() - self.built > PVP_EVERY:
+            if self.body is None or time.time() - self.built > self.every():
                 self.body = self.build()
                 self.built = time.time()
             return self.body
+
+    def every(self):
+        #By leewheel 20261206 报错的缓存时间单独给，好结果仍按 PVP_EVERY
+        return PVP_ERROR_EVERY if (self.body or b"").startswith(b'{"error"') else PVP_EVERY
+        #End By leewheel
 
     def build(self):
         ctx = self.ctx
@@ -1274,10 +1340,16 @@ class Pvp:
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if out.returncode:
                 lines = (out.stderr or out.stdout).strip().splitlines()
-                raise RuntimeError(lines[-1] if lines else "pvp_build.py: code %d" % out.returncode)
-            return open(self.path, "rb").read()
+                #By leewheel 20261206 兜底文案中文化，别再给玩家看 pvp_build.py: code 5 这种东西
+                raise RuntimeError(lines[-1] if lines else "战场与竞技场数据生成失败（返回码 %d）" % out.returncode)
+                #End By leewheel
+            #By leewheel 20261206 职业名中文化后再给前端
+            return pvp_zh(open(self.path, "rb").read())
+            #End By leewheel
         except Exception as error:
-            return json.dumps({"error": str(error)}).encode("utf-8")
+            #By leewheel 20261206 PvP 页报错同样走共享中文转换
+            return json.dumps({"error": error_zh(str(error))}).encode("utf-8")
+            #End By leewheel
 
 
 # ---------------------------------------------------------------- realms
@@ -1407,7 +1479,9 @@ def summary(ctx):
                "maxLevel": n(row[3]), "players": n(row[4]), "playersOnline": n(row[5]),
                "alliance": n(row[6]), "horde": n(row[1]) - n(row[6]), "dead": n(row[7])}
     except Exception as error:  # noqa: BLE001
-        out = {"error": (str(error).splitlines() or [""])[0][:200]}
+        #By leewheel 20261206 各国度卡片上的红字报错也中文化
+        out = {"error": error_zh((str(error).splitlines() or [""])[0][:200])}
+        #End By leewheel
     ctx._summary = (time.time(), out)
     return out
 
@@ -1904,6 +1978,15 @@ def _armory_names():
             if not NAMES["classes"]:
                 for cls, name in mysql("SELECT class, client_name FROM %s.ascension_custom_class" % DB["world"]):
                     NAMES["classes"][int(cls)] = name
+                #By leewheel 20261206 数据库这条路没拿到中文时，仍按随包对照表补齐原生 11 个职业
+                try:
+                    class_zh = json.load(open(os.path.join(HERE, "class-spec-zh.json"), encoding="utf-8")).get("classes", {})
+                except (OSError, ValueError):
+                    class_zh = {}
+                for key, zh_name in class_zh.items():
+                    if zh_name and int(key) not in NAMES["classes"]:
+                        NAMES["classes"][int(key)] = zh_name
+                #End By leewheel
         except Exception:  # noqa: BLE001  names fall back to numbers, the sheet still answers
             pass
     return {**BASE_CLASSES, **NAMES["classes"]}, NAMES["specs"], NAMES["zones"] or {}
@@ -2004,12 +2087,15 @@ def armory_answer(ctx, path, query):
             return 200, armory.sheet(name)
         return 200, armory.search(name)
     except ArmoryBadRequest as error:
-        return 400, {"error": str(error)}
+        return 400, {"error": error_zh(str(error))}
     except ArmoryNotFound as error:
-        return 404, {"error": str(error)}
+        return 404, {"error": error_zh(str(error))}
     except Exception as error:  # noqa: BLE001  database down or refusing: say so, keep running
         text = (str(error).splitlines() or [""])[0][:200]
-        return 503, {"error": text if text.startswith("The database") else "The game database did not answer: " + text}
+        #By leewheel 20261206 装备库报错同样中文化
+        text = text if text.startswith("The database is not answering") else "The game database did not answer: " + text
+        return 503, {"error": error_zh(text)}
+        #End By leewheel
 
 
 COUNTDOWNS = {}
@@ -2173,15 +2259,21 @@ def gm_for(data, level):
     return data
 
 
+#By leewheel 20261206 报错文案中文化：定义统一放在 webapp/__init__.py，各模块共用一份，这里只做导入
+from webapp import error_zh, errors_zh, ERROR_ZH  # noqa: E402
+#End By leewheel
+
+
 def answer_or_error(work):
     """(status, payload) of `work()`, or the database's trouble as a 503 the page can show."""
     try:
         return 200, work()
     except gm.GmError as error:
-        return 400, {"error": str(error)}
+        return 400, {"error": error_zh(str(error))}
     except Exception as error:  # noqa: BLE001
         text = (str(error).splitlines() or [""])[0][:200]
-        return 503, {"error": text}
+        return 503, {"error": error_zh(text)}
+#End By leewheel
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -2194,6 +2286,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, payload, status=200):
+        #By leewheel 20261206 统一出口兜底：任何走到这里的 error 字段都过一遍中文转换，
+        #  含嵌在列表/字典里的（realms 的 counts.error 那种），免得某个分支漏改就把英文送到玩家眼前。
+        payload = errors_zh(payload)
+        #End By leewheel
         self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8", status)
 

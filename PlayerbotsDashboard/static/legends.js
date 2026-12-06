@@ -35,7 +35,7 @@ const LEGENDS_WORDS = {
     warn: { bot: "le mot « bot » est refusé en jeu : les bots n’utiliseront pas cette histoire", sentence: "une phrase de plus de 110 caractères est refusée en jeu : coupe-la en deux" },
   },
   zh: {
-    open: "IA 传奇", back: "← Minds", title: "IA 传奇",
+    open: "IA 传奇", back: "← 心智", title: "IA 传奇",
     intro: "机器人知道的名人：玩家提到其中一个，机器人就会夸上一段。"
       + "版本更新只追加新的传奇：你在这里改过或删掉的，保持你留下的样子。",
     name: "名字", aliases: "别名", aliasesHelp: "用逗号分隔",
@@ -57,6 +57,14 @@ const LEGENDS_ERRORS_FR = {
   "At most 5 aliases.": "5 alias au plus.", "At most 300 characters.": "300 caractères au plus.",
   "No such legend.": "légende introuvable.", "At most 200 legends: delete one first.": "200 légendes au plus : supprimes-en une d’abord.", "Nothing shipped to restore.": "rien de livré à restaurer.",
 };
+//By leewheel 20261206 服务端（webapp/legends.py）的英文报错在中文界面下要转成中文，否则玩家看到英文
+const LEGENDS_ERRORS_ZH = {
+  "A name is needed.": "需要一个名字。", "A few sentences are needed.": "需要写几句话。",
+  "At most 24 characters.": "最多 24 个字。", "At most 24 characters each.": "每个别名最多 24 个字。",
+  "At most 5 aliases.": "最多 5 个别名。", "At most 300 characters.": "最多 300 个字。",
+  "No such legend.": "没有这个传奇故事。", "At most 200 legends: delete one first.": "最多 200 个传奇故事：请先删掉一个。", "Nothing shipped to restore.": "没有可恢复的自带内容。",
+};
+//End By leewheel
 // The module's reply filter (webapp/legends.py warnings()): the word bot(s), a sentence past 110 characters.
 function filterWarnings(text) {
   const found = /(?<![A-Za-z0-9\u0080-\u{10ffff}])(?:ro)?bots?(?![A-Za-z0-9\u0080-\u{10ffff}])/iu.test(text || "") ? ["bot"] : [];
@@ -131,7 +139,7 @@ async function legendsPost(action, body) {
 async function legendsChange(action, body) {
   const w = legendsWords(), result = await legendsPost(action, body);
   if (result.errors || result.error) {
-    LEGENDS_NOTE = result.error || Object.entries(result.errors).map(([k, v]) => (w[k] || k) + " : " + ((lang === "fr" && LEGENDS_ERRORS_FR[v]) || v)).join(" · ");
+    LEGENDS_NOTE = result.error || Object.entries(result.errors).map(([k, v]) => (w[k] || k) + " : " + ((lang === "fr" && LEGENDS_ERRORS_FR[v]) || (lang === "zh" && LEGENDS_ERRORS_ZH[v]) || v)).join(" · ");
     const note = document.getElementById("legendNote");
     if (note) note.textContent = LEGENDS_NOTE;
     return false;

@@ -146,9 +146,13 @@ const ARMORY_WORDS = {
     slots: ["头部", "颈部", "肩部", "衬衣", "胸部", "腰部", "腿部", "脚部", "手腕", "手部", "手指", "手指",
             "饰品", "饰品", "背部", "主手", "副手", "远程", "战袍"],
   
-    topAll: "全部",
-    topEvery: (at, min) => "截至 " + at + "，每 " + min + " 分钟重新读取",
-    unitIlvl: "装等",},
+    //By leewheel 20261206 上游合并后新增的排行榜词条，补齐中文，避免装备库排行榜回退英文
+    topItemLevel: "最高装等", topAchievements: "最高成就点数", topAchievementCount: "成就最多",
+    topAll: "全部", topPlayers: "玩家", topBots: "机器人", topNone: "目前还没有。", topBotsNoAchievements: "机器人不会获得成就。",
+    topEvery: (at, min) => "截至 " + at + "，每 " + min + " 分钟重新读取", topIlvlHelp: "身上装备的平均物品等级，至少十件。",
+    unitIlvl: "装等", unitPoints: "点", unitCount: "个成就",
+    //End By leewheel
+  },
 };
 const AW = () => ARMORY_WORDS[lang] || ARMORY_WORDS.en;
 const armoryHow = key => '<details class="how"><summary>' + esc(AW().howTitle) + "</summary>"
@@ -249,7 +253,7 @@ function renderTops() {
   const column = (title, sub, rows, unit, empty) => '<div><h2>' + esc(title) + "</h2>" + (sub ? '<p class="meta">' + esc(sub) + "</p>" : "")
     + list(rows, unit, empty) + "</div>";
   const achievements = data.achievements ? data.achievements[ARMORY_TOP_KIND] || [] : null;
-  const at = new Date(data.at * 1000).toLocaleTimeString(lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const at = new Date(data.at * 1000).toLocaleTimeString(lang === "fr" ? "fr-FR" : (lang === "zh" ? "zh-CN" : "en-GB"), { hour: "2-digit", minute: "2-digit" });
   host.innerHTML = '<div class="tabs" role="tablist">' + kinds.map(([k, label]) => '<button type="button" role="tab" data-top="' + k
       + '" aria-selected="' + (k === ARMORY_TOP_KIND) + '">' + esc(label) + "</button>").join("") + "</div>"
     + '<div class="grid two top-columns">'
@@ -302,7 +306,7 @@ function goldCurve(days, words) {
 
 function sheetDate(ts) {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(ts * 1000).toLocaleString(lang === "fr" ? "fr-FR" : (lang === "zh" ? "zh-CN" : "en-GB"), { dateStyle: "medium", timeStyle: "short" });
 }
 
 // `popup`: the sheet goes in the window opened from the Bots page (openArmoryPopup) instead of the Armory page.

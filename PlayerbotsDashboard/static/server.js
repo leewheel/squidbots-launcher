@@ -31,6 +31,7 @@ const SERVER_WORDS = {
     mkClass: ["Consumable", "Container", "Weapon", "Gem", "Armor", "Reagent", "Projectile", "Trade goods", "Generic",
       "Recipe", "Money", "Quiver", "Quest", "Key", "Permanent", "Miscellaneous", "Glyph"],
     mkItem: "Item", mkCount: "Qty", mkPrice: "Buyout", mkBid: "Bid", mkLeft: "Left", mkFrom: "Seller",
+    mkSide: "Side", ilvlWord: "ilvl", minWord: " min", hourWord: " h",
     mkBotActions: "Auction house bot", mkBotHelp: "A sale cycle now, the settings of mod_ahbot.conf read again, or every auction of the bot taken down.",
     mkUpdate: "Run a cycle", mkReload: "Reload settings", mkEmptyAh: "Empty its auctions",
     mkEmptyConfirm: "Take down every auction of the auction house bot on this realm?",
@@ -97,6 +98,7 @@ const SERVER_WORDS = {
     mkClass: ["Consommable", "Sac", "Arme", "Gemme", "Armure", "Composant", "Projectile", "Artisanat", "Générique",
       "Recette", "Monnaie", "Carquois", "Quête", "Clé", "Permanent", "Divers", "Glyphe"],
     mkItem: "Objet", mkCount: "Qté", mkPrice: "Achat immédiat", mkBid: "Offre", mkLeft: "Reste", mkFrom: "Vendeur",
+    mkSide: "HdV", ilvlWord: "ilvl", minWord: " min", hourWord: " h",
     mkBotActions: "Bot de l'hôtel des ventes", mkBotHelp: "Un cycle de ventes tout de suite, les réglages de mod_ahbot.conf relus, ou toutes les enchères du bot retirées.",
     mkUpdate: "Lancer un cycle", mkReload: "Relire les réglages", mkEmptyAh: "Vider ses enchères",
     mkEmptyConfirm: "Retirer toutes les enchères du bot de l'hôtel des ventes sur ce royaume ?",
@@ -163,6 +165,7 @@ const SERVER_WORDS = {
     mkClass: ["消耗品", "容器", "武器", "宝石", "护甲", "施法材料", "弹药", "商品", "杂项",
       "配方", "货币", "箭袋", "任务物品", "钥匙", "永久物品", "其它", "雕文"],
     mkItem: "物品", mkCount: "数量", mkPrice: "一口价", mkBid: "竞价", mkLeft: "剩余", mkFrom: "卖家",
+    mkSide: "阵营", ilvlWord: "装等", minWord: " 分钟", hourWord: " 小时",
     mkBotActions: "拍卖行机器人", mkBotHelp: "立即执行一次售货周期、重新读取 mod_ahbot.conf 设置，或撤下该机器人的全部拍卖。",
     mkUpdate: "执行一次周期", mkReload: "重载设置", mkEmptyAh: "清空其拍卖",
     mkEmptyConfirm: "撤下本国度拍卖行机器人的全部拍卖？",
@@ -198,15 +201,60 @@ const SERVER_WORDS = {
     gmSaveNote: "添加备注",
     gmTickets: "工单",
     gmWorld: "重启或停止世界服务器",
-    gmWorldNo: "本国度运行时可用。",},
+    gmWorldNo: "本国度运行时可用。",
+    //By leewheel 20261206 上游合并后新增的 GM 建号/举报/工单/定时重启词条，全部补中文，避免 GM 面板回退英文
+    gmNotReadyWhy: "世界控制台还没有响应：服务器启动后它要等机器人登录（大约 5 分钟）。下面所有操作都要经过它，所以也会一起等待。每分钟会自动重试。",
+    gmNewHelp: "给本服务器的玩家建号。密码只留在这个页面里：只会发送密码的验证值。",
+    gmNewName: "账号：3 到 16 位字母或数字",
+    gmCreate: "创建账号",
+    gmNewBad: "请填写 3 到 16 位字母或数字的账号，以及 8 到 16 位字母或数字的密码，且密码不能与账号相同。",
+    gmReportsHelp: "只读：玩家从游戏里提交的 BUG 报告、建议与工单评价。",
+    gmRepWindow: "BUG 报告窗口",
+    gmRepBugs: "BUG 与建议",
+    gmRepSurveys: "工单评价",
+    gmRepOpen: "打开中",
+    gmRepClosed: "已关闭",
+    gmRepAnswer: (q, a) => "问题 " + q + "：" + a,
+    gmRepUnreadable: "读不出来",
+    gmTicketsHelp: "玩家从游戏帮助窗口提交的请求。",
+    gmNoTicket: "没有未处理的工单。",
+    gmSendAnswer: "回复",
+    gmCloseTicket: "关闭工单",
+    gmNote: "GM 内部备注",
+    gmAnswered: "已回复",
+    gmWaiting: n => "还有 " + n + " 张工单未回复",
+    gmNewReports: n => "上次查看后有 " + n + " 条新报告",
+    gmIsNote: "备注",
+    gmWorldHelp: "倒计时结束前会一直提醒游戏内所有玩家。倒计时期间可以取消。",
+    gmPlanOff: "没有安排。",
+    gmPlanNext: "下次",
+    gmPlanOn: "开启",
+    gmPlanAt: "于",
+    gmPlanWarn: "提前提醒",
+    gmPlanSave: "保存",
+    gmPlanEvery: (days, at, warn) => days + " 的 " + at + "，提前 " + warn + " 提醒玩家",
+    gmStop: "停止",
+    gmCancelStop: "取消",
+    gmIn: "还有",
+    gmDelay: m => (m ? m + " 分钟" : "10 秒"),
+    gmStarts: { dashboard: "重启后由这个仪表盘重新启动世界。",
+      other: "重启后由启动器或服务器自带的服务重新启动世界，不是这个仪表盘。",
+      nobody: "这台服务器上没有任何东西会自动重启世界：重启之后也要你自己启动。" },
+    gmStopping: "世界服务器正在停止……",
+    gmStarting: "世界服务器正在重新启动……",
+    //End By leewheel
+  },
 };
 const SW = () => SERVER_WORDS[lang] || SERVER_WORDS.en;
 const gb = gigabytes;
 const ago = ts => {
   const minutes = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
-  if (minutes < 60) return minutes + " min";
-  if (minutes < 48 * 60) return Math.round(minutes / 60) + " h";
-  return Math.round(minutes / 1440) + (lang === "fr" ? " j" : " d");
+  //By leewheel 20261206 分钟/小时单位也按语言取：中文页面以前显示「7 h」
+  const words = SW();
+  if (minutes < 60) return minutes + words.minWord;
+  if (minutes < 48 * 60) return Math.round(minutes / 60) + words.hourWord;
+  //End By leewheel
+  return Math.round(minutes / 1440) + (lang === "fr" ? " j" : (lang === "zh" ? " 天" : " d"));
 };
 const coins = copper => {
   const g = Math.floor(copper / 10000), s = Math.floor(copper / 100) % 100, c = copper % 100;
@@ -214,8 +262,17 @@ const coins = copper => {
     (!g && (c || !s) ? '<span class="coin c">' + c + "</span>" : "");   // 30 silver, not "30 s 0 c"
 };
 const QUALITY_COLORS = ["#9d9d9d", "#eee2c6", "#1eff00", "#3b8cff", "#b36df2", "#ff8a1e", "#e6cc80", "#00ccff"];
-const RACES = { 1: "Human", 2: "Orc", 3: "Dwarf", 4: "Night Elf", 5: "Undead", 6: "Tauren", 7: "Gnome", 8: "Troll",
-  10: "Blood Elf", 11: "Draenei" };
+//By leewheel 20261206 种族名按语言取：谁在线页以前写死英文，中文界面也会显示 Human / Undead
+const RACES = {
+  en: { 1: "Human", 2: "Orc", 3: "Dwarf", 4: "Night Elf", 5: "Undead", 6: "Tauren", 7: "Gnome", 8: "Troll",
+        10: "Blood Elf", 11: "Draenei" },
+  fr: { 1: "Humain", 2: "Orc", 3: "Nain", 4: "Elfe de la nuit", 5: "Mort-vivant", 6: "Tauren", 7: "Gnome",
+        8: "Troll", 10: "Elfe de sang", 11: "Draeneï" },
+  zh: { 1: "人类", 2: "兽人", 3: "矮人", 4: "暗夜精灵", 5: "亡灵", 6: "牛头人", 7: "侏儒", 8: "巨魔",
+        10: "血精灵", 11: "德莱尼" },
+};
+const raceName = (id) => (RACES[lang] || RACES.zh)[id] || "";
+//End By leewheel
 
 async function getJson(url) {
   const answer = await fetch(url, { cache: "no-store" });
@@ -259,7 +316,7 @@ function renderPerf() {
   const cpu = state.cpu;
   const tiles = [
     [words.srvTick, tick == null ? "–" : num(tick) + " ms", words.srvTickFoot, tickClass(tick)],
-    [words.srvPlayers, state.players == null ? "–" : num(state.players), state.characters != null ? num(state.characters) + (lang === "fr" ? " personnages dans le monde" : " characters in world") : ""],
+    [words.srvPlayers, state.players == null ? "–" : num(state.players), state.characters != null ? num(state.characters) + (lang === "fr" ? " personnages dans le monde" : (lang === "zh" ? " 个角色在世界里" : " characters in world")) : ""],
     [words.srvBots, state.bots == null ? "–" : num(state.bots), ""],
     [words.srvRam, state.ramMo == null ? "–" : gb(state.ramMo), peak ? words.srvRamFoot(gb(peak)) : ""],
     [words.srvCpu, cpu == null ? "–" : one(cpu / (PERF.cores || 1)) + " %", cpu == null ? "" : words.srvCpuFoot(one(cpu) + " %", one(cpu / (PERF.cores || 1)) + " %")],
@@ -316,11 +373,11 @@ function renderMarket() {
   if (MARKET.error && !MARKET.totals) { host.innerHTML = '<div class="banner">' + esc(MARKET.error) + "</div>"; return; }
   const t = MARKET.totals || {};
   const bot = (MARKET.sellers || []).find(s => s.key === "ahbot");
-  const tiles = [[words.mkAuctions, num(t.auctions), num(t.items) + (lang === "fr" ? " objets" : " items")],
+  const tiles = [[words.mkAuctions, num(t.auctions), num(t.items) + (lang === "fr" ? " objets" : (lang === "zh" ? " 件物品" : " items"))],
     [words.mkValue, null, coins(t.value || 0)], [words.mkBuyout, num(t.withBuyout), ""], [words.mkBids, num(t.withBids), ""],
     [words.mkSoon, num(t.endingSoon), ""], [words.mkBot, bot ? Math.round(bot.auctions / Math.max(1, t.auctions) * 100) + " %" : "0 %", bot ? num(bot.auctions) : ""]];
   const top = (MARKET.top || []).map(a => "<tr><td><span style=\"color:" + QUALITY_COLORS[a.quality] + '">[' + esc(a.name) + "]</span>" +
-    (a.ilvl ? ' <span class="meta">ilvl ' + a.ilvl + "</span>" : "") + '</td><td class="r">' + a.count + '</td><td class="r">' + coins(a.buyout) +
+    (a.ilvl ? ' <span class="meta">' + esc(words.ilvlWord) + ' ' + a.ilvl + "</span>" : "") + '</td><td class="r">' + a.count + '</td><td class="r">' + coins(a.buyout) +
     '</td><td class="r">' + (a.bid ? coins(a.bid) : "–") + '</td><td class="r">' + esc(ago(Date.now() / 1000 - a.left)) +
     "</td><td>" + esc(words.mkHouse[a.house] || a.house) + '</td><td class="meta">' + esc(words.mkSeller[a.seller] || a.seller) + "</td></tr>").join("");
   host.innerHTML = (MARKET.error ? '<div class="banner">' + esc(MARKET.error) + "</div>" : "") +
@@ -332,7 +389,7 @@ function renderMarket() {
     '<section class="card"><h2>' + esc(words.mkClasses) + '</h2><div id="mkClasses"></div></section></div>' +
     '<section class="card"><h2>' + esc(words.mkTop) + "</h2>" + (top ? '<div class="scroll"><table><thead><tr><th>' + esc(words.mkItem) +
       '</th><th class="r">' + esc(words.mkCount) + '</th><th class="r">' + esc(words.mkPrice) + '</th><th class="r">' + esc(words.mkBid) +
-      '</th><th class="r">' + esc(words.mkLeft) + "</th><th>HdV</th><th>" + esc(words.mkFrom) + "</th></tr></thead><tbody>" + top + "</tbody></table></div>"
+      '</th><th class="r">' + esc(words.mkLeft) + "</th><th>" + esc(words.mkSide) + "</th><th>" + esc(words.mkFrom) + "</th></tr></thead><tbody>" + top + "</tbody></table></div>"
       : '<p class="empty">' + esc(words.mkEmpty) + "</p>") + "</section>" +
     '<div class="grid wide"><section class="card"><h2>' + esc(words.mkHistory) + '</h2><div class="chart" id="mkHistory"></div></section>' +
     '<section class="card"><h2>' + esc(words.mkBotActions) + '</h2><p class="meta">' + esc(words.mkBotHelp) + '</p><div class="gm-buttons">' +
@@ -344,7 +401,7 @@ function renderMarket() {
   splitBar(document.getElementById("mkSellers"), (MARKET.sellers || []).map(s => ({ label: words.mkSeller[s.key] || s.key, count: s.auctions, color: sellerColor[s.key] })));
   splitBar(document.getElementById("mkQualities"), (MARKET.qualities || []).map(q => ({ label: words.mkQuality[q.key] || q.key, count: q.auctions, color: QUALITY_COLORS[q.key] || "#888" })));
   rankedList(document.getElementById("mkClasses"), (MARKET.classes || []).map(c => ({ name: words.mkClass[c.key] || "#" + c.key, auctions: c.auctions, value: c.value })),
-    { value: r => r.auctions, unit: lang === "fr" ? "enchères" : "auctions", line2: r => "", waiting: words.mkEmpty });
+    { value: r => r.auctions, unit: lang === "fr" ? "enchères" : (lang === "zh" ? "场拍卖" : "auctions"), line2: r => "", waiting: words.mkEmpty });
   lineChart(document.getElementById("mkHistory"), MARKET.history || [], { value: p => p.auctions, label: words.mkHistory, unit: "" });
 }
 
@@ -584,7 +641,7 @@ function renderGm() {
   const rows = players.map(p => '<tr class="' + (p.online ? "" : "offline") + (GM_PICK === p.name ? " picked" : "") + '" data-gm-pick="' + esc(p.name) + '">' +
     '<td><span class="name">' + esc(p.name) + "</span>" + (p.banned ? ' <span class="tag bad">' + esc(words.gmBanned) + "</span>" : "") +
     (p.muted ? ' <span class="tag warn">' + esc(words.gmMuted) + "</span>" : "") + (p.gm ? ' <span class="tag">' + esc(words.gmGmLevels[p.gm] || "GM " + p.gm) + "</span>" : "") +
-    '<div class="meta">' + esc(gmClassName(p.cls)) + " · " + esc(RACES[p.race] || "") + (p.zoneName ? " · " + esc(p.zoneName) : "") + "</div></td>" +
+    '<div class="meta">' + esc(gmClassName(p.cls)) + " · " + esc(raceName(p.race)) + (p.zoneName ? " · " + esc(p.zoneName) : "") + "</div></td>" +
     '<td class="r num">' + p.level + "</td><td>" + esc(p.account) + '</td><td class="r">' + (p.online ? '<span class="dot"></span> ' + esc(words.gmNow) : p.lastSeen ? esc(ago(p.lastSeen)) : "–") + "</td></tr>").join("");
   const pick = (GMDATA.players || []).find(p => p.name === GM_PICK);
   const journal = (GMDATA.journal || []).map(j => '<li class="' + (j.ok ? "ok" : "bad") + '"><span class="when num">' + esc(when(j.ts)) +
@@ -725,6 +782,16 @@ const ZONE_WORDS = {
     logsTitle: "Journaux du serveur", logsHelp: "La fin d'un des journaux du serveur, la ligne la plus récente en bas.", logsSearch: "Filtrer les lignes",
     logsBad: "Erreurs et alertes seulement", logsAuto: "Relire toutes les 15 s", logsLines: n => n + " lignes", logsNone: "Aucune ligne.",
     logsNoFile: "Le serveur n'a encore écrit aucun journal.", logsRead: "Lire", size: n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " Ko" : (n / 1048576).toFixed(1).replace(".", ",") + " Mo" },
+  //By leewheel 20261206 上游合并后新增的第二套词表（实时聊天 / 服务器日志两个区），原本只有 en/fr，补中文
+  zh: { chatTitle: "实时聊天", chatHelp: "游戏内最近的发言，最新的在最上面，每 5 秒刷新一次。",
+    chatPlayers: "只看玩家（不含机器人）", chatPlayersHelp: "你的小号挂在玩家账号上，所以仍然会出现在列表里。",
+    chatAll: "全部", chatSay: "说与喊", chatWhisper: "密语", chatChannels: "频道、小队、公会", chatSearch: "搜索名字或内容",
+    chatNone: "还没有人说话。", chatQuiet: "没有符合条件的内容。", chatNoPlayers: "没有玩家的发言：只有 worldserver.conf 里 ChatLog.Enable = 1 并且打开了聊天日志，玩家的聊天才会被记录下来（在服务器电脑上：设置 → 开启日志，然后重启世界服务器）。", chatTo: n => "对 " + n, chatNoWhispers: "玩家的密语不会显示在这一页。",
+    chatKinds: { say: "说", yell: "喊", whisper: "密语", party: "小队", guild: "公会", channel: "频道", offscreen: "表情", other: "其它" },
+    logsTitle: "服务器日志", logsHelp: "服务器某一份日志的末尾，最新的一行在最下面。", logsSearch: "筛选日志行",
+    logsBad: "只看错误与警告", logsAuto: "每 15 秒自动刷新", logsLines: n => n + " 行", logsNone: "没有内容。",
+    logsNoFile: "服务器还没有写过任何日志。", logsRead: "读取", size: n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1) + " MB" },
+  //End By leewheel
 };
 const ZW = () => ZONE_WORDS[lang] || ZONE_WORDS.en;
 const LIVECHAT = { kind: "", q: "", players: false, lines: null, whispers: true, key: "", asked: 0, timer: null };

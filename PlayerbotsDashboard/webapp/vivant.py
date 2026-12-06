@@ -325,9 +325,11 @@ class Vivant:
         try:
             db = self.ctx.db
             found = self.query(
-                "SELECT o.at, c.name, c.class, c.level, IFNULL(it.name, ''), o.entry, "
+                #By leewheel 20261206 物品名要中文：item_template_locale 的 zhCN 名优先，没有才回落英文
+                "SELECT o.at, c.name, c.class, c.level, COALESCE(NULLIF(il.Name, ''), it.name, ''), o.entry, "
                 "IFNULL(it.Quality, 0), IFNULL(it.ItemLevel, 0), o.detail "
                 "FROM {c}.coa_item_origin o JOIN {w}.item_template it ON it.entry = o.entry "
+                "LEFT JOIN {w}.item_template_locale il ON il.ID = o.entry AND il.locale = 'zhCN' "
                 "JOIN {c}.characters c ON c.guid = o.owner JOIN {a}.account a ON a.id = c.account "
                 "WHERE o.source = 'dungeonsim' AND a.username LIKE '{bots}' AND o.at > {since} AND it.Quality >= 3 AND it.Quality < {top} AND it.ItemLevel > 0 "
                 "ORDER BY o.at DESC LIMIT {keep}".format(c=db["characters"], w=db["world"], a=db["auth"], bots=getattr(self.ctx, "bot_like", "RNDBOT%"), since=int(now) - days * 86400,

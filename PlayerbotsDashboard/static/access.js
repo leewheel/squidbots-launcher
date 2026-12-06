@@ -14,6 +14,14 @@ const ACCESS_WORDS = {
     staff: "Équipe", staffHelp: "Modérateurs, MJ et admins : connecte-toi avec ton compte du jeu.", signedIn: "Connecté",
     roles: { 1: "Modérateur", 2: "Maître de jeu", 3: "Administrateur" },
     soonTitle: "À venir", soon: ["Réglages des bots depuis une autre machine", "Journaux du serveur, rapports de plantage et sauvegardes des bases"] },
+  //By leewheel 20261206 上游合并后新增的共享页/登录页，原本只有 en/fr，补中文，避免 GM 登录界面回退英文
+  zh: { signIn: "GM 登录", signOut: "退出登录", title: "GM 登录", help: "用你的游戏账号登录。密码不会被发送：本页只证明你知道密码。",
+    account: "账号", password: "密码", go: "登录", close: "关闭", checking: "验证中……", level: n => "GM 等级 " + n,
+    away: "只有从局域网或 VPN 才能登录。", needed: "请用游戏管理员账号登录后打开本页。", failed: "仪表盘没有响应。",
+    staff: "工作人员", staffHelp: "协管、游戏管理员与管理员：请用你的游戏账号登录。", signedIn: "已登录",
+    roles: { 1: "协管", 2: "游戏管理员", 3: "管理员" },
+    soonTitle: "后续功能", soon: ["从其他机器更改机器人设置", "服务器日志、崩溃报告与数据库备份"] },
+  //End By leewheel
 };
 const XW = () => ACCESS_WORDS[lang] || ACCESS_WORDS.en;
 let ME = { level: 0, may: [], home: true };

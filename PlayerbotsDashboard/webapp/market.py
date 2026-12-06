@@ -9,6 +9,8 @@ import json
 import threading
 import time
 
+from . import error_zh  #By leewheel 20261206 报错中文化（定义在 webapp/__init__.py）
+
 EVERY = 120
 HISTORY_EVERY = 15 * 60
 HISTORY_KEEP = 7 * 24 * 3600
@@ -37,7 +39,9 @@ class Market:
                     self.data = self.collect()
                 except Exception as error:  # noqa: BLE001  the page says why and keeps the last figures
                     data = dict(self.data or {})
-                    data["error"] = str(error)
+                    #By leewheel 20261206 数据库异常原文转中文再交给页面
+                    data["error"] = error_zh(error)
+                    #End By leewheel
                     self.data = data
                 self.at = time.time()
             return self.data
@@ -48,6 +52,8 @@ class Market:
                   "WHEN a.id IS NULL THEN 'gone' ELSE 'players' END" % bots)
         joins = ("FROM {c}.auctionhouse h JOIN {c}.item_instance i ON i.guid = h.itemguid "
                  "LEFT JOIN {w}.item_template t ON t.entry = i.itemEntry "
+                 #By leewheel 20261206 物品名要中文：item_template_locale 的 zhCN 名优先，没有才回落英文
+                 "LEFT JOIN {w}.item_template_locale tl ON tl.ID = i.itemEntry AND tl.locale = 'zhCN' "
                  "LEFT JOIN {c}.characters c ON c.guid = h.itemowner "
                  "LEFT JOIN {a}.account a ON a.id = c.account ").format(c=db["characters"], w=db["world"], a=db["auth"])
         rows = self.query(
@@ -70,7 +76,7 @@ class Market:
                 entry["auctions"] += n
                 entry["value"] += value
         priciest = self.query(
-            "SELECT IFNULL(t.name, CONCAT('#', i.itemEntry)), i.itemEntry, IFNULL(t.Quality, 1), i.count, "
+            "SELECT COALESCE(NULLIF(tl.Name, ''), t.name, CONCAT('#', i.itemEntry)), i.itemEntry, IFNULL(t.Quality, 1), i.count, "
             "h.buyoutprice, GREATEST(h.lastbid, h.startbid), IF(h.time > UNIX_TIMESTAMP(), h.time - UNIX_TIMESTAMP(), 0), h.houseid, %s, "
             "IFNULL(t.ItemLevel, 0) %s WHERE h.buyoutprice > 0 ORDER BY h.buyoutprice DESC LIMIT 15" % (seller, joins))
         top = [{"name": name, "item": int(entry), "quality": int(quality), "count": int(count),

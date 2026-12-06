@@ -7,6 +7,10 @@
       options: [["-1", "Public site"], ["0", "Shared page, signed out"], ["1", "Moderator (1)"], ["2", "Game master (2)"], ["3", "Administrator (3)"]] },
     fr: { label: "Voir comme", hint: "Aperçu du menu que chacun voit ; cette page garde tous les droits.",
       options: [["-1", "Site public"], ["0", "Page partagée, déconnecté"], ["1", "Modérateur (1)"], ["2", "Maître de jeu (2)"], ["3", "Administrateur (3)"]] },
+    //By leewheel 20261206 上游合并后新增的「以谁的身份查看」下拉，原本只有 en/fr，补中文
+    zh: { label: "以谁的身份查看", hint: "预览各自身份能看到的菜单；本页始终保留全部权限。",
+      options: [["-1", "公开站点"], ["0", "共享页，未登录"], ["1", "协管（1）"], ["2", "游戏管理员（2）"], ["3", "管理员（3）"]] },
+    //End By leewheel
   };
   const pick = document.createElement("select");
   pick.className = "view-as";

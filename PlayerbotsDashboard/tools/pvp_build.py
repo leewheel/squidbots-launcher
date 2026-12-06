@@ -39,6 +39,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time  #By leewheel 20261206 替换输出文件失败时退避重试要用
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -554,9 +555,23 @@ def main():
     n = desamorcer(data)
     sortie = Path(a.out)
     sortie.parent.mkdir(parents=True, exist_ok=True)
-    tmp = sortie.with_name(sortie.name + ".tmp")
+    #By leewheel 20261206 临时文件名带上进程号并重试替换：面板可能同时跑两次（或玩家正开着页面读这个文件），
+    #  固定写 <名字>.tmp 再 os.replace 在 Windows 上会撞 ACCESS_DENIED（返回码 5），PvP 页就整页报错。
+    tmp = sortie.with_name(sortie.name + ".%d.tmp" % os.getpid())
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="")
-    os.replace(tmp, sortie)
+    for essai in range(5):
+        try:
+            os.replace(tmp, sortie)
+            break
+        except OSError:
+            if essai == 4:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.2)
+    #End By leewheel
     b, ar = bg_out[pers[-1][0]]["tous"]["parties"], arenes_out[pers[-1][0]]["tous"]["combats"]
     print("pvp_build : %s, %d BG et %d combats d'arène (%s), %d équipe(s) classée(s), High Risk %d, War Mode %d%s%s%s" % (
         sortie.name, b, ar, pers[-1][1][1].lower(), sum(len(c["tete"]) for c in classement.values()), len(hr), len(wm),

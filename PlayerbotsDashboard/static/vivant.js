@@ -262,7 +262,7 @@ const VIVANT_WORDS = {
     king: n => "首领血量 " + n + " %", stepOf: (a, b) => "第 " + a + "/" + b + " 步", assaultAt: "进攻",
     realNow: "实例里的真实队伍", simNow: "模拟副本", bgNow: "战场与竞技场", bgSimOff: "模拟战场：已关闭。", bgSimTitle: "模拟",
     noRealBg: "当前没有人在战场或竞技场。", lastReal: "最近真实场次", lastSim: "最近模拟场次",
-    lootTitle: "掉落：机器人最近的收获", lootLevel: (c, l) => c + " · 等级 " + l,
+    lootTitle: "掉落：机器人最近的收获", lootSim: "模拟", lootLevel: (c, l) => c + " · 等级 " + l,
     fate: { looted: "在背包里", equipped: "已穿戴", unworn: "未穿戴", listed: "在拍卖行", sold: "已卖出", expired: "拍卖流拍",
       vendor: "卖给商人", disenchanted: "已分解", destroyed: "已销毁", unknown: "未知" },
     fateBy: { player: "卖给玩家", bot: "卖给机器人", ahbot: "卖给拍卖机器人" },
@@ -291,7 +291,7 @@ const VIVANT_WORDS = {
     actFamily: { quest: "做任务", fight: "战斗（刷怪、蹲点、PvP、副本）", town: "在城里", move: "移动中（赶路、飞行、闲逛、拜访 NPC）",
       craft: "采集与钓鱼", rest: "休息或空闲" }, actDetail: "14 种活动明细",
     capitals: "主城", alliance: "联盟", horde: "部落", noCapital: "当前没有机器人在主城。",
-    invasionsNow: "入侵", rushesNow: "突袭", guilds: "公会", guildOrders: "公会订单", stuck24: "卡住，24 小时", unstuck24: "解卡，24 小时",
+    invasionsNow: "入侵", rushesNow: "突袭", guilds: "公会", guildsTop: "成员最多的 15 个", guildOrders: "公会订单", stuck24: "卡住，24 小时", unstuck24: "解卡，24 小时",
     happening: "正在发生", nothingNow: "当前没有入侵或突袭。", ends: "结束于", members: "成员", onlineCol: "全部在线", bank: "银行", openOrders: "未完成订单",
     noGuild: "还没有公会。", noGuildOrder: "没有公会订单。", firsts: "全服首杀", noFirst: "还没有全服首杀。", highlights: "最新亮点",
     noHighlight: "日志里还没有内容。", fromEvents: "在 events.jsonl 里统计", guildOrderState: { shared: "从银行共享", crafted: "已制作", bought: "已购买", none: "未服务", open: "进行中", done: "已完成" },
@@ -475,7 +475,7 @@ function levelingCard(w, lv) {
   const bots = lv.bots || [];
   const pct = q => { const total = bots.reduce((a, b) => a + b, 0); let run = 0; for (let i = 0; i < bots.length; i++) { run += bots[i]; if (run >= total * q) return i + 1; } return 0; };
   const top = Math.max(1, ...bots);
-  const bars = bots.map((n, i) => '<i title="' + esc((lang === "fr" ? "niveau " : "level ") + (i + 1) + " : " + num(n) + " bots") + '" style="height:' +
+  const bars = bots.map((n, i) => '<i title="' + esc((lang === "fr" ? "niveau " : (lang === "zh" ? "等级 " : "level ")) + (i + 1) + " : " + num(n) + " bots") + '" style="height:' +
     (n ? Math.max(4, Math.sqrt(n / top) * 100) : 0) + '%"></i>').join("");
   return '<section class="card"><h2>' + esc(w.leveling) + '</h2><p class="meta"><strong>' + esc(lv.catchUp ? w.catchOn : w.catchOff) + "</strong>" +
     (lv.catchUp ? " · " + esc(lv.front ? w.frontIs(lv.front, num(lv.humans || 0)) : w.noFront(num(lv.humans || 0))) : "") +

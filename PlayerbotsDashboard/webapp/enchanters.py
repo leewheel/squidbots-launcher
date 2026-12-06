@@ -14,6 +14,8 @@ of another shape, leaves its part empty with a waiting text on the page, never a
 import threading
 import time
 
+from . import error_zh  #By leewheel 20261206 报错中文化（定义在 webapp/__init__.py）
+
 ENCHANTING = 333
 EVERY = 600                 # seconds between two readings of the ranking
 TOP = 10                    # enchanters shown by faction
@@ -110,7 +112,9 @@ class Enchanters:
                 "FROM {characters}.character_skills s JOIN {characters}.characters c ON c.guid = s.guid "
                 "JOIN {auth}.account a ON a.id = c.account WHERE s.skill = {skill} AND s.value > 0".format(bots=bots, skill=ENCHANTING, **db))
         except Exception as error:  # noqa: BLE001  the page says it, never a broken tab
-            out["error"] = str(error)
+            #By leewheel 20261206 数据库异常原文转中文再交给页面
+            out["error"] = error_zh(error)
+            #End By leewheel
             return out
         known = {}
         blue = sorted(s for s, f in rare.items() if f["quality"] >= RARE)
