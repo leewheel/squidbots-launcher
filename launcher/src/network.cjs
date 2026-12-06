@@ -128,13 +128,30 @@ function openFirewall(root, ports, { blocks = [] } = {}) {
   return fs.writeFile(script, lines.join('\r\n') + '\r\n').then(() => new Promise((resolve, reject) => {
     const elevate = `try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','${script.replace(/'/g, "''")}'; exit 0 } catch { exit 1 }`;
     const child = spawn('powershell.exe', ['-NoProfile', '-Command', elevate], { windowsHide: true });
-    child.once('error', reject);
+    //By leewheel 20261206 老大看到界面弹出「启动外部程序失败：操作被系统拒绝（EPERM）」，
+    // 完全不知道这是在改防火墙、更不知道要授权。原始错误是 spawn 抛的，没有任何上下文，
+    // 所以这里统一换成中文原话，把「做什么、需要什么、该怎么办」讲清楚。
+    // EPERM/EACCES 的实弹：杀毒软件或安全策略直接拦掉了 powershell.exe 进程创建（走不到 UAC）；
+    // 真机上正常情况是弹 UAC，玩家点「是」就好。
+    child.once('error', error => {
+      fs.unlink(script).catch(() => {});
+      if (error && (error.code === 'EPERM' || error.code === 'EACCES')) {
+        reject(new Error('无法打开 Windows 防火墙：系统拒绝运行 PowerShell。可能是杀毒软件或安全策略拦住了它；请先放行 PowerShell 后重试，或手动放行端口' + list.join('、')));
+        return;
+      }
+      if (error && error.code === 'ENOENT') {
+        reject(new Error('无法打开 Windows 防火墙：系统里找不到 PowerShell。请手动放行端口' + list.join('、')));
+        return;
+      }
+      reject(new Error('无法打开 Windows 防火墙：' + (error?.message || '未知错误')));
+    });
     child.once('exit', code => {
       fs.unlink(script).catch(() => {});
-      if (code === 0) resolve(true); else reject(new Error('The firewall was not changed (administrator refused or cancelled).'));
+      if (code === 0) resolve(true); else reject(new Error('没有修改防火墙：管理员授权被拒绝或取消了。想改的话请再点一次，并在弹窗里选「是」'));
     });
   }));
 }
+//End By leewheel
 
 // The enabled inbound Block rules on a program of this server, read from the rules Windows keeps in the registry
 // (no administrator needed, a fraction of a second; Get-NetFirewallRule takes seconds).
@@ -149,7 +166,15 @@ function parseBlocks(text, root) {
 function firewallBlocks(root) {
   if (process.platform !== 'win32') return Promise.resolve([]);
   return new Promise(resolve => {
-    require('node:child_process').execFile('reg.exe', ['query', RULES_KEY], { windowsHide: true, timeout: 15000, maxBuffer: 16 * 1024 * 1024 }, (error, out) => resolve(error ? [] : parseBlocks(out, root)));
+    //By leewheel 20261206 读防火墙规则只是「服务器检查」页的一条提示，读不到必须降级成空列表：
+    // execFile 在 spawn 阶段失败（权限不足 / 杀软拦截 / 系统缺 reg.exe）是**同步抛错**，
+    // 以前没有 try 兜住，一个提示项能把整页检查带崩（2026-12-06 回归测试实弹：spawn EPERM）。
+    try {
+      require('node:child_process').execFile('reg.exe', ['query', RULES_KEY], { windowsHide: true, timeout: 15000, maxBuffer: 16 * 1024 * 1024 }, (error, out) => resolve(error ? [] : parseBlocks(out, root)));
+    } catch {
+      resolve([]);
+    }
+    //End By leewheel
   });
 }
 

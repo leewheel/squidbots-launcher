@@ -239,10 +239,10 @@ function historyDone(history = []) {
         if (keys.has(loose)) return true;
         return false;
       }
-      //By leewheel 2026年11月30日 关键一步：历史里有这条版本、但**没有包指纹**（升级上来的老玩家），
-      // 说明那次装的是哪份包已经无从查证 —— 此刻宁可再装一遍，也不能让人卡在坏掉的包上。
-      // 装完就会写入指纹，之后同一份包不会再提示。
-      if (assetKey && !keys.size) return false;
+      //By leewheel 20261206 历史里全是老记录（没有包指纹，11.30 之前装的）时，退回 version/date 判定：
+      // ① 老玩家升级启动器后不会被要求把 500MB 的包再下一遍（那是每天都在更新的免费服，重复下载体验最差）；
+      // ② 同 tag 同日重打包的识别只对**有指纹的新记录**生效，新装的一律带指纹，需求不丢；
+      // ③ 真卡在坏包上的玩家走「强制更新」——queueUpTo 那条路目标版本一定重装，早有兜底。
       if (version && versions.has(String(version))) return true;
       return Boolean(date && dates.has(date));
     }
@@ -1686,26 +1686,36 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
   const coaDataFrom = await findDir(content, ['coa-data', 'coa_data', 'coadata']);
   if (coaDataFrom) areas.push({ label: 'coa-data', from: coaDataFrom, to: path.join(root, 'coa-data') });
 
-  //By leewheel 2026年11月17日 服务端 ClientData\dbc\ 下的文件，安装时会被 DBC 阶段用“客户端那份”再盖一次
-  // （applyDbcTree，第 794-819 行：client\data\dbc\** 拷进 ClientData\dbc\** 再注入补丁档）。
+  //By leewheel 2026年11月17日 服务端 ClientData\dbc\ 下的文件，安装时会被 DBC 阶段用“客户端那份”再盖一次。
   // 所以核对的基准必须是**客户端负载**，不能拿包内 server\clientdata 的副本 —— 那份只是“先落地一次的旧拷贝”。
   // 实弹（2026-11-17 玩家全服卡住）：11.16 包只更新了客户端 Spell.dbc（256,874,968），
   // 服务端副本还是 11.15 的（256,874,954），装完 DBC 阶段写成新版 → 拿旧副本一比就报
   // 「Server/clientdata/dbc/spell.dbc：大小不一致（包内 256874954 ≠ 目标 256874968）。更新中止」，
   // 每个玩家都会卡在这一步，重试多少次都一样。
+  //By leewheel 20261206 老大 2026-12-06 定案后，「客户端负载」的位置变了：
+  // DBC 唯一落点是 client\data\mpq\<档名.mpq>\DBFilesClient\<表名>.dbc，
+  // client\data\dbc\ 已废除（applyUpdate 里出现该目录直接中止更新）。
+  // 所以这里改成从 mpq\ 通道收集：只认归档内部路径第一段是 DBFilesClient、后缀 .dbc 的条目。
   const dbcPayload = new Map();
   if (clientFrom) {
-    for (const entry of await walkFiles(path.join(clientFrom, 'data', 'dbc'))) {
-      const name = path.basename(entry.rel).toLowerCase();
-      if (name.endsWith('.dbc') && !dbcPayload.has(name)) dbcPayload.set(name, { file: entry.file, rel: entry.rel });
+    const mpqRootForDbc = path.join(clientFrom, 'data', 'mpq');
+    if (fs.existsSync(mpqRootForDbc)) {
+      for (const entry of await walkFiles(mpqRootForDbc)) {
+        const parts = entry.rel.split(path.sep);
+        if (parts.length < 2) continue;
+        const at = parts.findIndex(p => /\.mpq$/i.test(p));
+        if (at < 0 || parts.length <= at + 2) continue;
+        if (parts[at + 1].toLowerCase() !== 'dbfilesclient') continue;
+        const name = parts[parts.length - 1].toLowerCase();
+        if (name.endsWith('.dbc') && !dbcPayload.has(name)) dbcPayload.set(name, { file: entry.file, rel: entry.rel });
+      }
     }
   }
 
-  //By leewheel 2026年11月26日 DBC 双发布核对（规则见 applyDbcTree 上方注释）：
-  // 包内 client\data\dbc 里的每一张表，服务端 <DataDir>\dbc\ 下都必须有字节一致的副本。
-  // 以前只在包内带 server\clientdata\dbc 副本时才核到服务端；包里不带那份副本（2026-11-26 起按
-  // 21 号包的做法只放 client 侧），这条规则就等于根本没核 —— 只发客户端、服务端留旧表的包能一路装完
-  // 还报成功。这里改成“按客户端负载逐表核服务端落点”，与 applyDbcTree 完全同一套路径算法。
+  //By leewheel 20261206 DBC 双发布核对（老大 2026-12-06 定案，落点见 applyUpdate 的 mpq-entries 段）：
+  // client\data\mpq\<档名.mpq>\DBFilesClient\ 里的每一张表，服务端 <DataDir>\dbc\ 下都必须有字节一致的副本。
+  // 以前这段扫的是 client\data\dbc\（已废除的目录），现在改成扫 mpq\ 通道 —— 否则核对永远空转，
+  // 「只发客户端、服务端留旧表」的包能一路装完还报成功（这正是 2026-12-06 之前的状态）。
   if (clientFrom) {
     const dbcLayout = serverLayout(serverRoot);
     const serverDbcDir = path.join(serverRoot, ...String(dbcLayout.data || 'ClientData').split('/'), 'dbc');
@@ -2023,6 +2033,38 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
         mpqDone++;
         onPhaseProgress('mpq-entries', mpqDone, mpqTotal);
       }
+      //By leewheel 20261206 【服务端 DBC 同步，DBC 唯一落点是 mpq\<档名>\DBFilesClient\】
+      // 老大 2026-12-06 定案：更新包不再有 client\data\dbc\ 这个目录，所有 DBC 只放
+      //   client\data\mpq\patch-ZZN.mpq\DBFilesClient\<表名>.dbc
+      // 启动器每注入一条 DBC 到客户端档之后，必须同时把同一份字节拷进
+      //   <Server>\<DataDir>\dbc\<表名>.dbc（平铺，服务端只按 dbc\<表名>.dbc 直读，不递归子目录）。
+      // 为什么修这里：以前这条 mpq 通道只注入客户端、从不碰服务端，
+      //   而唯一的服务端同步在 applyDbcTree（它只扫 client\data\dbc\），
+      //   于是 DBC 全塞在 mpq\ 下的那些包 → 玩家服务端一张新表都拿不到，等于白更新。
+      // 判据只看「归档内部路径的第一段是不是 DBFilesClient」+ 后缀 .dbc：
+      //   不按目录名、不按档名，因为 enUS\locale-enUS.MPQ 这类档也会带 DBFilesClient。
+      const serverDbcDir = path.join(serverRoot, ...String(serverLayout(serverRoot).data || 'ClientData').split('/'), 'dbc');
+      for (const item of group.files) {
+        const segs = item.arcName.split('\\');
+        if (segs.length < 2) continue;
+        if (segs[0].toLowerCase() !== 'dbfilesclient') continue;
+        const table = segs[segs.length - 1];
+        if (!/\.dbc$/i.test(table)) continue;
+        const serverTarget = path.join(serverDbcDir, table);
+        try {
+          await fsp.mkdir(path.dirname(serverTarget), { recursive: true });
+          await fsp.copyFile(item.file, serverTarget);
+        } catch (error) {
+          throw new Error(`DBC ${table} 拷贝到服务端 ${path.relative(serverRoot, serverTarget)} 失败：${error.message}。更新中止`);
+        }
+        const src = await fsp.stat(item.file);
+        const dst = await fsp.stat(serverTarget).catch(() => null);
+        if (!dst || dst.size !== src.size)
+          throw new Error(`DBC ${table} 服务端副本不完整（源 ${src.size} 字节 ≠ 目标 ${dst ? `${dst.size} 字节` : '缺失'}）。更新中止`);
+        onLine(`↳ 服务端同步 ${table} → ${path.relative(serverRoot, serverTarget)}（${dst.size} 字节）`);
+        result.dbc.push({ table, archive: path.basename(workTarget), size: src.size, ok: true, file: `${group.archiveRel}/${item.arcName}`, serverPath: serverTarget, serverSize: dst.size });
+      }
+      //End By leewheel
       const created = outcome.results.filter(one => one.created).map(one => one.arcName);
       if (created.length) {
         const listed = mpq.appendToListfile(workTarget, created, { compress: true });
@@ -2043,29 +2085,29 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     }
   }
 
-  // 4) DBC：按“档名目录”注入客户端补丁档
-  //By leewheel 2026年11月4日 Client\Data\dbc 与 Client\data\dbc 在 Windows 上是同一处，必须去重，否则同一张表注入两次。
-  const dbcSeen = new Set();
-  const dbcCandidates = [
+  // 4) DBC 落点守则：唯一合法位置是 client\data\mpq\<档名.mpq>\DBFilesClient\<表名>.dbc
+  //By leewheel 20261206 老大 2026-12-06 定案，废除 client\data\dbc\ 这条老通道：
+  //  ① DBC 只许放在 client\data\mpq\patch-ZZN.mpq\DBFilesClient\ 下（按档名分目录）；
+  //  ② 启动器在 mpq-entries 阶段注入客户端档之后，同一步把同一份字节拷进
+  //     <Server>\<DataDir>\dbc\<表名>.dbc（见上面 collectMpqPatchGroups 那段）；
+  //  ③ 因此 client\data\dbc\ 这个目录不该再出现，出现了就是包的错，必须让更新失败而不是静默兼容。
+  // 为什么删掉老实现：applyDbcTree 只扫 client\data\dbc\，而 DBC 实际都在 mpq\ 下，
+  // 这条分支永远空转；留着它只会让下一个维护者以为“有两条通道可以放 DBC”，
+  // 又会把同一批表放两处、启动器把服务端旧表盖回去（2026-11-21 那张 3943 条技能表的实弹）。
+  // applyDbcTree 函数本身保留（test/dbc-dual-publish.test.cjs 在用它验双发布规则），但安装流程不再调用。
+  const legacyDbcDirs = [
     clientFrom ? path.join(clientFrom, 'Data', 'dbc') : '',
     clientFrom ? path.join(clientFrom, 'data', 'dbc') : '',
     path.join(folder, 'dbc'),
     path.join(folder, 'chsspell'),
-  ].filter(dir => dir && fs.existsSync(dir)).filter(dir => {
-    const key = path.resolve(dir).toLowerCase();
-    if (dbcSeen.has(key)) return false;
-    dbcSeen.add(key);
-    return true;
-  });
-  if (dbcCandidates.length) {
-    onPhase('dbc');
-    const map = await readDbcMap(folder);
-    for (const dir of dbcCandidates) {
-      const injected = await applyDbcTree({ clientRoot, serverRoot, dbcRoot: dir, map, onLine, warnings: result.warnings });
-      result.dbc.push(...injected);
-    }
-    if (!result.dbc.length) onLine('本包不含 dbc 表');
+  ].filter(dir => dir && fs.existsSync(dir));
+  if (legacyDbcDirs.length) {
+    throw new Error(
+      `更新包里出现了已废弃的 DBC 目录：${legacyDbcDirs.map(d => path.relative(folder, d) || d).join('、')}。` +
+      'DBC 只能放在 client\\data\\mpq\\patch-ZZN.mpq\\DBFilesClient\\ 下，请重新打包。更新中止',
+    );
   }
+  //End By leewheel
 
   // 5) SQL：server\SQL\<库名>\*.sql
   //By leewheel 2026年11月7日 数据库脚本必须全部导入成功；任何失败/库不存在/连不上都让整次更新失败。

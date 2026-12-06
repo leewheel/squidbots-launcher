@@ -6,11 +6,11 @@
 
 | 项目 | 说明 |
 | :--- | :--- |
-| **启动器版本** | `v1.0.0` |
+| **启动器版本** | 以 `launcher/package.json` 的 `version` 为准（格式 `1.0.yyyymmddHHMM`，应用内「关于」同值） |
 | **运行平台** | Windows 10 / 11（x64） |
 | **服务器核心** | AzerothCore 3.3.5a · Conquest of Azeroth 定制核心 |
 | **界面语言** | 简体中文（可切 English / Français / Русский） |
-| **网络** | 全离线，不需要外网，不下载任何东西 |
+| **网络** | 单机游玩全离线；「检查更新」需要外网（GitHub Release，可配镜像地址） |
 | **授权** | MIT（启动器）· 核心与模块见 [许可与致谢](#十一许可与致谢) |
 
 ---
@@ -47,6 +47,10 @@
 它不下载游戏、不连任何服务器：客户端在你的 `Client\`，数据在 `Server\ClientData\`，
 角色与账号在你自己的 MySQL 里，**断网也能玩**。
 
+想跟上版本时点「检查更新」：启动器从 GitHub Release 拉取全量更新包（服务端、客户端数据、配置补丁、
+SQL 与机器人面板一起），校验后逐个安装；网络不方便时也可以把 `CoA-Update-*.zip` 放进 `Update\`
+目录用「本地更新包」安装。更新全过程有备份，失败会停在原地并说明原因，不会把半套文件留下。
+
 ---
 
 ## 二、功能总览
@@ -70,6 +74,26 @@
 | 机器人插件 | SquidBots Lite 随客户端提供，无需再装 |
 | 客户端检查 | 版本、补丁文件、Manastorm 客户端文件是否到位 |
 
+### 🔄 更新
+
+| 功能 | 说明 |
+| :--- | :--- |
+| 检查更新 | 从 GitHub Release 读取最新版本；只显示真正没装过的包，装过的（含整合包自带的）不会重复提示 |
+| 全量更新包 | 逐个安装，顺序固定「旧 → 新」；每装完一个就记账，中途失败重开只补剩下的 |
+| 本地更新包 | 把 `CoA-Update-*.zip` 放进 `Update\`，或弹窗里选文件，离线也能更新到同一版本 |
+| 分段并发下载 | 大包按 4 段并发下载，某段失败只重下该段；小包不分段，零额外请求 |
+| 安装前备份 | 改动覆盖的文件先备份，更新失败可按包回滚；收尾逐文件核对大小，不一致就中止 |
+| 启动器自更新 | 启动器本体同样走 GitHub Release，装完重启生效 |
+
+### 🤖 机器人面板
+
+| 功能 | 说明 |
+| :--- | :--- |
+| 内嵌面板 | 机器人统计、在线列表、等级与装备、任务与副本进度，直接在启动器窗口里看 |
+| 账号与权限 | 玩家账号查看、GM 操作留痕；管理员可代为查看他人角色 |
+| 养成设置 | 机器人语言、性格、记忆、天赋方案，改完按提示应用 |
+| 实时监控 | 每几秒刷新在线数、tick、内存；世界服卡住时给出提示 |
+
 ### ⚙️ 服务端
 
 | 功能 | 说明 |
@@ -88,7 +112,7 @@
 | 角色导出 / 导入 | 世界控制台 `pdump` 导出角色，或从 sql 导入 |
 | SQL 控制台 | 只读默认，改动需明确允许且先备份 |
 | 账号管理 | 界面建游戏账号（可给 GM 等级）、改密码 |
-| 多国度 | 一台机器同时开 CoA / Wildcard / Reborn / Free Pick，账号共用（见[第五节](#五多种玩法多国度)） |
+| 多国度 | 一台机器同时开 5 个世界：CoA / Darkmoon / WCR / Dawnrise / Malfurion，账号共用（见[第五节](#五多种玩法多国度)） |
 
 ---
 
@@ -99,18 +123,24 @@
 ├── CoA启动器.exe          ← 单文件便携版，双击即用（会自动找同级目录）
 ├── Client/                ← 客户端（Ascension.exe、Data、Interface…）
 │   ├── Ascension.exe
-│   ├── Data/enUS/realmlist.wtf
-│   └── Interface/AddOns/  ← 含 SquidBotsLite、DungeonClear
-└── Server/                ← 服务端（= 编译产物 RelWithDebInfo 的内容）
-    ├── worldserver.exe    ← 世界服
-    ├── authserver.exe     ← 登录服
-    ├── configs/           ← worldserver.conf、authserver.conf、modules/*.conf
-    ├── ClientData/        ← dbc / maps / vmaps / mmaps
-    ├── mysql/             ← MySQL 9.7（bin/、Data/），端口 3395
-    ├── Settings/          ← repack.json（端口与 RA 账号）、network.json
-    ├── logs/              ← Server.log / Errors.log / Playerbots.log…
-    ├── Backups/           ← 启动器做的数据库备份
-    └── RELEASE.json       ← 版本标识
+│   ├── Data/              ← 含 zhCN 语言与 DBC 补丁档（patch-ZZN.mpq）
+│   └── Interface/AddOns/  ← 含 SquidBotsLite、DungeonClear、LootCollector
+├── Server/                ← 服务端（= 编译产物 RelWithDebInfo 的内容）
+│   ├── worldserver.exe    ← 世界服
+│   ├── authserver.exe     ← 登录服
+│   ├── configs/           ← worldserver.conf、authserver.conf、modules/*.conf
+│   ├── ClientData/        ← dbc / maps / vmaps / mmaps
+│   ├── mysql/             ← MySQL（bin/、Data/），端口 3395
+│   ├── Royaumes/          ← 多国度：每个国度一份配置、角色库与日志
+│   ├── Settings/          ← repack.json（端口与 RA 账号）、network.json、realm-cards.json
+│   ├── logs/              ← Server.log / Errors.log / Playerbots.log…
+│   ├── Backups/           ← 启动器做的数据库备份
+│   └── RELEASE.json       ← 版本标识
+├── CoA-Bots/              ← 机器人工具与面板（含 Dashboard）
+├── Runtime/               ← 面板运行需要的 Python 运行时
+├── coa-data/              ← 客户端资料站数据（DBC 名称、图标等，面板与插件用）
+├── Update/                ← 本地更新包放这里（CoA-Update-*.zip）
+└── LauncherUpdate/        ← 启动器自更新暂存
 ```
 
 > 💡 **启动器不需要你选目录**：放在同级位置的 `Client\` 与 `Server\` 会被自动识别。
@@ -146,7 +176,7 @@
 
 | 服务 | 端口 | 说明 |
 | :--- | :--- | :--- |
-| MySQL 数据库 | `3395` | 账号、角色、机器人、世界数据（用户名 / 密码 `trinity` / `trinity`） |
+| MySQL 数据库 | `3395` | 账号、角色、机器人、世界数据（用户名 / 密码 `acore` / `acore`） |
 | 世界服务器 | `8085` | 游戏世界本体，机器人跑在这里 |
 | 登录服务器 | `3724` | 客户端登录 |
 | 远程控制台（RA） | `3443` | 仅本机，账号 `local` / `local` |
@@ -169,8 +199,9 @@
 | :--- | :--- | :---: | :--- |
 | **Conquest of Azeroth** | 经典 COA：全部职业与内容 | `8085` | `acore_characters` |
 | **Darkmoon**（Wildcard） | 只有「英雄」职业，法术与天赋随机抽取，每局不同 | `8185` | `acore_characters_wildcard` |
-| **Bronzebeard**（Warcraft Reborn） | 原版十个职业，经过重新设计 | `8285` | `acore_characters_reborn` |
-| **Dawnrise**（Free Pick） | 英雄职业 + 自由挑选每个法术与天赋（实验性，默认无机器人） | `8385` | `acore_characters_dawnrise` |
+| **WCR**（Warcraft Reborn） | 原版十个职业，经过重新设计 | `8285` | `acore_characters_reborn` |
+| **Dawnrise**（Free Pick） | 英雄职业 + 自由挑选每个法术与天赋（实验性） | `8385` | `acore_characters_dawnrise` |
+| **Malfurion**（鲜活世界） | 从空服起步、按官方节奏投放拍卖行与经济（实验性） | `8485` | `acore_characters_living` |
 
 - **账号共用**：登录一次，切国度不用重新登录；
 - **进度独立**：每个国度有自己的角色和机器人数据；
@@ -240,8 +271,8 @@
 
 | 位置 | 覆盖情况 |
 | :--- | :--- |
-| 界面文案 | `zh.json` 1700+ 条，覆盖全部 `t()` 文案（1084 条） |
-| 报错提示 | 122 条直译 + 44 条带变量模板（如「端口 {port} 已被其他程序占用」） |
+| 界面文案 | `zh.json` 1900+ 条，覆盖全部 `t()` 文案（1229 条） |
+| 报错提示 | 直译 + 带变量模板（如「端口 {port} 已被其他程序占用」） |
 | 系统对话框 | 打开目录、关闭拦截、启动失败、托盘菜单、Windows 通知 |
 | 服务端设置 | 130+ 条常用设置的中文名称与说明 |
 | 模块说明 | 机器人、拍卖行、Dungeon Clear、附魔师、Manastorm 等卡片正文 |
@@ -258,11 +289,18 @@ cd launcher
 
 npm install                      # 安装依赖
 node node_modules/electron/install.js   # 如果 Electron 二进制没下载下来
-npm test                         # 127 个测试，全绿再打包
+npm test                         # 367 个测试，全绿再打包
 
 # 单文件便携版（推荐，产物 dist/CoA-Launcher-<版本>.exe）
-npx electron-builder --win portable --publish never
+npm run dist:obf
 ```
+
+`dist:obf` 依次做：拷字体与资料站数据 → 版本号取当前时间（`1.0.yyyymmddHHMM`）→ 组装
+`app` 目录（源码混淆 + 去掉开发文件）→ electron-builder 打便携版 → 启动器自检 → 写
+`launcher-release.json`（版本、文件名、大小、sha256，发布脚本直接读这份）。
+
+发版：把 `dist/CoA-Launcher-<版本>.exe` 传到 `squidbots-launcher` 仓库对应的
+`COA-LAUNCHER-<版本>` Release，再提交 `launcher-release.json`；线上只留最新一份。
 
 开发模式（不改动发布目录）：
 
@@ -281,20 +319,23 @@ npm start                        # 用源码直接跑界面
 
 ## 九、验证记录
 
+最近一次（2026-12-06，发布版 1.0.202612061012）：
+
 | 项目 | 结果 |
 | :--- | :--- |
-| 单元测试 | **127 / 127 通过**（`npm test`） |
-| 端到端（真实端口） | 全部启动 → 三服务 running；世界运行 6 分钟，在线机器人 **512**、tick 63；全部停止 → 三服务 stopped |
-| 停机数据安全 | 世界服把 817 条数据库查询写完才关 MySQL，`Server.log` 无 `Could not connect` |
-| 日志门禁 | `Server.log` **0 ERROR / 0 WARNING / 0 Missing property**；`Errors.log` 仅剩 COA 客户端 DBC 固有缺口的 14 条提示 |
-| 界面巡检 | 主页 / 模块 / 检查 / 国度 / 控制台 / 服务 / 设置 / 备份 八页全中文，无渲染错误 |
-| 建号 | 界面建号成功；勾选 GM 会同时写入 `acore_auth.account_access`（等级 3，全国度） |
+| 单元测试 | **367 项**（`npm test`）；唯一未跑通的是「游戏运行时替换插件」，被安全保护按设计拦下 |
+| 线上运行 | 世界运行 24 分钟，角色 **502** 在线；tick 中位 **59 ms**、P95 **179 ms**、最大 **270 ms** |
+| 日志门禁 | `Server.log` **0 ERROR / 0 WARNING / 0 Missing property**；`Errors.log` 0 字节 |
+| 多国度 | 主服与 4 个国度（Darkmoon / WCR / Dawnrise / Malfurion）逐个启动、跑满门禁、正常停机 |
+| 界面巡检 | 主页 / 模块 / 检查 / 国度 / 控制台 / 服务 / 设置 / 备份 / 面板 全中文，无渲染错误 |
+| 更新 | 全量包安装、逐文件大小核对、失败中止与回滚、本地 zip 安装均实测通过 |
 
 ---
 
 ## 十、已知边界
 
-- **纯离线**：不提供启动器在线更新，升级方式是用新的整合包目录替换（角色数据在 `Server\mysql`，可整包带走）。
+- **更新包是全量的**：每版都带完整的服务端/客户端数据（约 500 MB），装的时候只覆盖变化的文件，但下载量按整包算——这是为了让任何一版都能独立装好、不会因为漏了中间某版而跑不起来。
+- **检查更新需要外网**：更新源是 GitHub Release；github 直连不稳时，可在 `launcher.config.json` 里配镜像地址。日常游玩本身不需要外网。
 - **启动器即服务器**：三个服务由启动器直接托管，所以关闭启动器会优雅停机（见[第四节](#四快速开始)）。
 - **DBC 缺口**：`Errors.log` 里的 `did not match dbc effect data` 是 COA 客户端 DBC 的已知缺口，不影响游戏，无需处理。
 - **多族群模块**：本发布版关闭（核心未带额外种族补丁）。

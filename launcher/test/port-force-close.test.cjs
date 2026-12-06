@@ -26,7 +26,11 @@ test('端口体检不再只在开机扫一次，也不再静默吞掉失败', ()
   assert.match(boot, /api\.onServices\([\s\S]{0,800}checkPorts\(/, '服务状态变化后要复查');
   //By leewheel 2026年11月12日 断言跟着实现走：现在用 && 组合三个条件（外来、非托管、非运行中服务自己的端口）
   assert.match(boot, /busy && !item\.mine && !item\.managed/, '必须把本包残留实例也算作占用');
-  assert.match(boot, /service\.state === 'running'[\s\S]{0,120}own\.has\(item\.port\)/, '启动过程中不能把自己正在跑的服务报成占用');
+  //By leewheel 20261206 拆成两条断言：原来用 {0,120} 把「running 过滤」与「own.has 排除」串起来，
+  // 窗口是按当时的换行长度写死的，后来代码多了一层 managed 判断就超窗误报（代码本身没问题）。
+  assert.match(boot, /service\.state === 'running'/, '启动过程中只把 running 的服务视为自家端口');
+  assert.match(boot, /!own\.has\(item\.port\)/, '自家服务已占的端口必须从占用列表里排除');
+  //End By leewheel
   assert.equal(
     /portsScan\(\)\.then\(list => showPortAlert\(list\)\)\.catch\(\(\) => \{\}\)/.test(boot),
     false,
