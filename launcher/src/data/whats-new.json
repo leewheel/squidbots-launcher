@@ -600,5 +600,18 @@
         "Both the source and the target realm must be stopped. The launcher checks this and asks you to stop them first."
       ]
     }
+  },
+  {
+    "version": "1.0.202612071854",
+    "items": {
+      "zh": [
+        "修好「启动服务器」右边那个小箭头：点它本来会展开「逐个管理服务 / 备份 / 打开服务器文件夹」，上一版点下去没有任何反应，现在恢复正常。",
+        "顺手修掉一个同源的小毛病：菜单展开后如果后台刚好刷新了一次服务状态，菜单会自己收起消失；现在它会在原地等你选。"
+      ],
+      "en": [
+        "The small arrow next to Start the server works again: it opens Services one by one / Backups / Open the server folder, which did nothing in the last version.",
+        "Also fixed a sibling issue: if the service status refreshed while the menu was open, the menu closed itself. It now stays open until you pick something."
+      ]
+    }
   }
 ]

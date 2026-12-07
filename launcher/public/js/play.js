@@ -102,7 +102,7 @@ function classicPlay() {
         <div class="split-button ${state.kind}">
           <button class="split-main" data-action="${state.action}" ${state.action ? '' : 'disabled'}>${icon(state.button[0])}<span><strong>${esc(state.button[1])}</strong>${size ? `<small>${esc(size)}</small>` : ''}</span></button>
           <button class="split-more" data-action="play-menu" aria-label="${esc(t('classic.more', 'More'))}">${icon('chevron')}</button>
-          <div class="split-menu" id="play-menu" hidden>${menu.map(([action, label]) => `<button data-action="${action}">${esc(label)}</button>`).join('')}</div>
+          <div class="split-menu" id="play-menu" ${App.state.playMenuOpen ? '' : 'hidden'}>${menu.map(([action, label]) => `<button data-action="${action}">${esc(label)}</button>`).join('')}</div>
         </div>
         ${client?.path ? `<span class="chip classic-folder" title="${esc(client.path)}">${icon('folder')}<span>${esc(client.path)}</span></span>` : ''}
       </div>
@@ -310,7 +310,15 @@ document.addEventListener('change', event => {
 
 Object.assign(App.actions, {
   settings: () => showSettings(),
-  'play-menu': () => { const menu = $('#play-menu'); if (menu) menu.hidden = !menu.hidden; },
+  //By leewheel 2026年12月7日 菜单的开关状态记进 App.state：首页会因为服务/国度数据到达而整页重画，
+  // 只靠 DOM 上的 hidden 一重画就丢了（玩家看到的是"刚点开就自己没了"）。渲染时按这个状态复原。
+  'play-menu': () => {
+    const menu = $('#play-menu');
+    if (!menu) return;
+    menu.hidden = !menu.hidden;
+    App.state.playMenuOpen = !menu.hidden;
+  },
+  //End By leewheel
   // Updates-only launchers: the base game comes from the published link, then its folder is shown here.
   'base-client': () => {
     const { baseClient } = App.state.config.game;

@@ -11,7 +11,11 @@ document.addEventListener('change', event => {
 });
 
 document.addEventListener('click', event => {
-  if (!event.target.closest('.split-button')) { const menu = $('#play-menu'); if (menu) menu.hidden = true; }
+  //By leewheel 2026年12月7日 点箭头本身交给 play-menu 动作去切换，其余任何点击（菜单项、页面别处）都把菜单收起。
+  // 原来判的是 .split-button：首页改成 .action-group/.ag-split 之后这条永远命中，
+  // 每次点击都先把它强制关掉 —— 箭头能否打开菜单全靠"先关再切"的巧合，非常脆。
+  if (!event.target.closest('.ag-more, .split-more')) { const menu = $('#play-menu'); if (menu) menu.hidden = true; App.state.playMenuOpen = false; }
+  //End By leewheel
   //By leewheel 2026年11月11日 「强制关闭占用端口的程序」：点了才杀，杀完统一复查横幅与首页按钮
   const killer = event.target.closest('[data-port-kill]');
   if (killer && !killer.disabled) {

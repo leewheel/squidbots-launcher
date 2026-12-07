@@ -422,7 +422,7 @@ function homeView() {
           <div class="ag-split ${button[3]}">
             <button class="ag-main" data-action="${button[2]}" ${button[2] ? '' : 'disabled'} title="${esc(info.bots?.installed || info.botsBuiltIn ? t('home.withBots', 'Database, login, world and bots') : t('home.withoutBots', 'Database, login and world'))}">${icon(button[0])}<span>${esc(button[1])}</span></button>
             <button class="ag-more" data-action="play-menu" aria-label="${esc(t('classic.more', 'More'))}">${icon('chevron')}</button>
-            <div class="split-menu" id="play-menu" hidden>${menu.map(([action, id, label]) => `<button data-action="${action}" ${id ? `data-id="${id}"` : ''}>${esc(label)}</button>`).join('')}</div>
+            <div class="split-menu" id="play-menu" ${App.state.playMenuOpen ? '' : 'hidden'}>${menu.map(([action, id, label]) => `<button data-action="${action}" ${id ? `data-id="${id}"` : ''}>${esc(label)}</button>`).join('')}</div>
           </div>
           ${playButton()}
           ${homeUpdateButton()}

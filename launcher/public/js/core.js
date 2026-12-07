@@ -81,7 +81,9 @@ const App = {
     page.mount?.();
   },
   refresh(tab) { if (!tab || App.state.tab === tab || (tab === 'play' && App.state.tab === 'addons') || (tab === 'server' && App.state.tab === 'home')) App.render(); },
-  go(tab) { App.state.tab = tab; if (tab === 'dash') App.state.dashFresh = false; if (tab === 'modules') { App.state.modulesFresh = false; markSeen('modules'); } App.render(); if (tab === 'home' && typeof refreshLive === 'function') refreshLive(); },
+  //By leewheel 2026年12月7日 换页时清掉下拉菜单的展开状态（它只在首页/游戏页存在），
+  // 免得从别的页面切回来时菜单自己弹着。
+  go(tab) { if (App.state.tab !== tab) App.state.playMenuOpen = false; App.state.tab = tab; if (tab === 'dash') App.state.dashFresh = false; if (tab === 'modules') { App.state.modulesFresh = false; markSeen('modules'); } App.render(); if (tab === 'home' && typeof refreshLive === 'function') refreshLive(); },
 };
 window.App = App;
 

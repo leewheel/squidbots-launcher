@@ -266,13 +266,26 @@
     ② 第一格「启动服务器」是主行动 —— 实心 CTA 渐变 + 深色字，是全组唯一的亮块；
     ③ 其余三格同底色（比外框稍亮一档），文字用正文色，hover 才泛主题色；
     ④ 高度统一 52px，图标 16px，内边距压到 13px，确保 533px 宽度里四格排满不断行。*/
+/*By leewheel 2026年12月7日 这里绝对不能写 overflow: hidden。
+  下拉菜单（.split-menu）是绝对定位挂在 .ag-split 里、画在这一格**下方**的，
+  一旦外框裁切，菜单虽然 hidden=false、按钮也在 DOM 里，肉眼却完全看不到 ——
+  老大 12 月 7 日报的「启动服务器旁边那个箭头点了没反应」就是这个。
+  四角的圆角由首尾两格自己补，外观不变。*/
 .action-group {
   display: flex; align-items: stretch; flex: none;
-  height: 52px; border-radius: 10px; overflow: hidden;
+  height: 52px; border-radius: 10px;
   border: 1px solid var(--line-strong);
   background: rgba(18, 11, 6, .72);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
 }
+/* 首尾两格补内侧圆角（10px 外框 - 1px 边框 = 9px）：不裁切也要保持四个角是圆的 */
+.action-group > :first-child,
+.action-group .ag-main:first-child { border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
+.action-group > :last-child { border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+.action-group > :last-child > .ag-more:last-child { border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+/* 菜单贴着主格左缘向右展开：原来的 right: 0 会让 240px 宽的菜单从窗口左边跑出去 */
+.action-group .split-menu { left: 0; right: auto; }
+/*End By leewheel*/
 /* 四格共用：无边框、无圆角、等高，靠分隔线切开 */
 .action-group .ag-split,
 .action-group .ag-btn {
