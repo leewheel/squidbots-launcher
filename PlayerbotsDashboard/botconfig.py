@@ -481,6 +481,23 @@ def log_setup(conf_dir):
 
 # The one journal line nothing else sets: CoA Bots writes its loggers into worldserver.conf at every start, not this.
 BG_STATISTICS = [("Battleground.StoreStatistics.Enable", "1")]
+# The players' chat in Chat.log (chat_log.cpp): nothing else sets it either, the launcher's own copy included.
+PLAYERS_CHAT = [(key, value) for key, value in LOG_LINES
+                if key in ("Appender.Chat", "ChatLog.Enable") or key.startswith("Logger.chat.")]
+
+
+def players_chat(conf_dir):
+    """{"recorded": the running server writes the players' chat, "next": its next start will too, "missing": keys}.
+    The template, when there is one, is what the next start takes; worldserver.conf is what runs now."""
+    template, live = worldserver_template(conf_dir), worldserver_conf(conf_dir)
+    def missing(path):
+        if not path or not os.path.exists(path):
+            return [key for key, _ in PLAYERS_CHAT]
+        values = _log_values(path)
+        return [key for key, _ in PLAYERS_CHAT if not _log_line_ok(key, values.get(key))]
+    now = missing(live)
+    later = missing(template) if template and os.path.exists(template) else now
+    return {"recorded": not now, "next": not later, "missing": sorted(set(now) | set(later))}
 
 
 def enable_logs(conf_dir, backup_dir, lines=None):

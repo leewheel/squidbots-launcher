@@ -7,7 +7,7 @@ const SERVER_WORDS = {
     srvTick: "Server tick", srvTickFoot: "mean of the last updates", srvPlayers: "Players online",
     srvBots: "Bots online", srvRam: "Memory", srvRamFoot: m => "peak today " + m, srvCpu: "Processor",
     srvCpuFoot: (core, machine) => core + " of one core · " + machine + " of the PC", srvCrashes: "Crashes, 24 h",
-    srvCrashesFoot: last => (last ? "last " + last : "none"), srvUptime: "Up for", srvStopped: "This realm's worldserver is not running.",
+    srvCrashesFoot: last => (last ? "last " + last : "none"), srvUptime: "Up for", srvVersion: v => (v.bots ? "CoA Bots " + v.bots : "repack of " + v.repack) + (v.core ? ", core " + v.core : "") + (v.built ? ", built " + v.built : ""), srvStopped: "This realm's worldserver is not running.",
     srvStarting: "The worldserver is starting: the world opens in a moment.",
     srvConsoleOff: "The world console does not answer: tick and players are unknown. ",
     srvHealth: "Health", srvCharts: "Over time", srvDay: "24 hours", srvWeek: "7 days", srvEvents: "Events",
@@ -53,10 +53,11 @@ const SERVER_WORDS = {
     gmJournal: "Journal", gmJournalEmpty: "No action yet on this realm.", gmDone: "Done", gmFailed: "Refused",
     gmConfirm: (what, who) => what + " — " + who + "?", gmBanned: "banned", gmMuted: "muted", gmSent: "Sent: ",
     gmOffTools: "The GM tools are turned off in dashboard.json (gmTools).",
-    gmReports: "Reports from the game", gmReportsHelp: "Read only: bug reports, suggestions and ticket surveys players sent.",
+    gmReports: "Reports from the game", gmReportsHelp: "Bug reports, suggestions and ticket surveys players sent. Close one once it is dealt with: only this dashboard marks it, the game and its relay keep it.",
     gmNoReport: "Nothing sent from the game yet.", gmRepWindow: "Bug-report window", gmRepBugs: "Bugs and suggestions", gmRepSurveys: "Ticket surveys",
     gmRepState: { created: "sent", queued: "waiting to be sent", posting: "being sent", failed: "not sent", blocked: "refused by the service", uncertain: "to check" },
-    gmRepIssue: n => "issue #" + n, gmRepOpen: "open", gmRepClosed: "closed", gmRepAnswer: (q, a) => "question " + q + ": " + a, gmRepUnreadable: "could not be read",
+    gmRepIssue: n => "issue #" + n, gmRepOpen: "open", gmRepClosed: "closed", gmRepClose: "Close", gmRepReopen: "Reopen",
+    gmRepClosedBy: (by, at) => "closed" + (by ? " by " + by : "") + (at ? ", " + at : ""), gmRepClosedList: n => n + " closed", gmRepAnswer: (q, a) => "question " + q + ": " + a, gmRepUnreadable: "could not be read",
     gmTickets: "Tickets", gmTicketsHelp: "Players' requests from the game's help window.", gmNoTicket: "No open ticket.",
     gmAnswer: "Answer to the player", gmSendAnswer: "Answer", gmCloseTicket: "Close", gmNote: "Note between game masters",
     gmSaveNote: "Add the note", gmAnswered: "answered", gmWaiting: n => n + (n > 1 ? " tickets" : " ticket") + " not answered yet", gmNewReports: n => n + (n > 1 ? " new reports" : " new report") + " since you last looked", gmIsNote: "note",
@@ -74,7 +75,7 @@ const SERVER_WORDS = {
     srvTick: "Tick serveur", srvTickFoot: "moyenne des dernières mises à jour", srvPlayers: "Joueurs en ligne",
     srvBots: "Bots en ligne", srvRam: "Mémoire", srvRamFoot: m => "pic du jour " + m, srvCpu: "Processeur",
     srvCpuFoot: (core, machine) => core + " d'un cœur · " + machine + " du PC", srvCrashes: "Plantages, 24 h",
-    srvCrashesFoot: last => (last ? "dernier " + last : "aucun"), srvUptime: "En ligne depuis", srvStopped: "Le worldserver de ce royaume est arrêté.",
+    srvCrashesFoot: last => (last ? "dernier " + last : "aucun"), srvUptime: "En ligne depuis", srvVersion: v => (v.bots ? "CoA Bots " + v.bots : "repack du " + v.repack) + (v.core ? ", cœur " + v.core : "") + (v.built ? ", compilé le " + v.built : ""), srvStopped: "Le worldserver de ce royaume est arrêté.",
     srvStarting: "Le worldserver démarre : le monde ouvre dans un instant.",
     srvConsoleOff: "La console du monde ne répond pas : tick et joueurs inconnus. ",
     srvHealth: "Santé", srvCharts: "Dans le temps", srvDay: "24 heures", srvWeek: "7 jours", srvEvents: "Événements",
@@ -120,10 +121,11 @@ const SERVER_WORDS = {
     gmJournal: "Journal", gmJournalEmpty: "Aucune action sur ce royaume pour l'instant.", gmDone: "Fait", gmFailed: "Refusé",
     gmConfirm: (what, who) => what + " — " + who + " ?", gmBanned: "banni", gmMuted: "muet", gmSent: "Envoyé : ",
     gmOffTools: "Les outils MJ sont coupés dans dashboard.json (gmTools).",
-    gmReports: "Rapports du jeu", gmReportsHelp: "Lecture seule : rapports de bug, suggestions et avis sur les tickets envoyés par les joueurs.",
+    gmReports: "Rapports du jeu", gmReportsHelp: "Rapports de bug, suggestions et avis sur les tickets envoyés par les joueurs. Clos-en un une fois traité : seul ce dashboard le marque, le jeu et son relais le gardent.",
     gmNoReport: "Rien n'a encore été envoyé depuis le jeu.", gmRepWindow: "Fenêtre de rapport de bug", gmRepBugs: "Bugs et suggestions", gmRepSurveys: "Avis sur les tickets",
     gmRepState: { created: "envoyé", queued: "en attente d'envoi", posting: "en cours d'envoi", failed: "non envoyé", blocked: "refusé par le service", uncertain: "à vérifier" },
-    gmRepIssue: n => "ticket GitHub n°" + n, gmRepOpen: "ouvert", gmRepClosed: "fermé", gmRepAnswer: (q, a) => "question " + q + " : " + a, gmRepUnreadable: "illisible",
+    gmRepIssue: n => "ticket GitHub n°" + n, gmRepOpen: "ouvert", gmRepClosed: "fermé", gmRepClose: "Clore", gmRepReopen: "Rouvrir",
+    gmRepClosedBy: (by, at) => "clos" + (by ? " par " + by : "") + (at ? ", " + at : ""), gmRepClosedList: n => n + (n > 1 ? " clos" : " clos"), gmRepAnswer: (q, a) => "question " + q + " : " + a, gmRepUnreadable: "illisible",
     gmTickets: "Tickets", gmTicketsHelp: "Les demandes des joueurs, envoyées par la fenêtre d'aide du jeu.", gmNoTicket: "Aucun ticket ouvert.",
     gmAnswer: "Réponse au joueur", gmSendAnswer: "Répondre", gmCloseTicket: "Fermer", gmNote: "Note entre maîtres de jeu",
     gmSaveNote: "Ajouter la note", gmAnswered: "répondu", gmWaiting: n => n + (n > 1 ? " tickets sans réponse" : " ticket sans réponse"), gmNewReports: n => n + (n > 1 ? " nouveaux rapports" : " nouveau rapport") + " depuis ta dernière visite", gmIsNote: "note",
@@ -333,7 +335,7 @@ function renderPerf() {
   host.innerHTML = banner +
     '<section class="card server-head mode-' + esc((PERF.realm || {}).mode || REALM) + '"><span class="gem big" aria-hidden="true"></span>' +
       "<div><h2>" + esc((PERF.realm || {}).name || "") + ' <span class="state-badge ' + status + '">' + esc(W.realmState[status]) + "</span></h2>" +
-      '<div class="meta">' + (state.uptime ? esc(words.srvUptime + " " + state.uptime) + " · " : "") +
+      '<div class="meta">' + (PERF.version ? esc(words.srvVersion(PERF.version)) + " · " : "") + (state.uptime ? esc(words.srvUptime + " " + state.uptime) + " · " : "") +
       (PERF.every ? esc(words.srvSampling(PERF.every)) : esc(words.srvOff)) + (state.pid ? " · pid " + state.pid : "") + "</div></div></section>" +
     '<div class="figures">' + tiles.map(t => '<div class="figure ' + (t[3] || "") + '"><div class="label">' + esc(t[0]) +
       '</div><div class="value num">' + esc(t[1]) + '</div><div class="foot">' + esc(t[2]) + "</div></div>").join("") + "</div>" +
@@ -488,8 +490,8 @@ function ticketBadge(data) {
     try { localStorage.setItem(reportsSeenKey(data), JSON.stringify(seen)); } catch (error) { /* private window */ }
   }
   seen = seen || { at: 0, bug: 0 };
-  const fresh = (rep.game || []).concat(rep.surveys || []).filter(r => (r.at || 0) > seen.at).length +
-    (rep.bugs || []).filter(b => (b.id || 0) > seen.bug).length;
+  const fresh = (rep.game || []).concat(rep.surveys || []).filter(r => !r.closed && (r.at || 0) > seen.at).length +
+    (rep.bugs || []).filter(b => !b.closed && (b.id || 0) > seen.bug).length;
   navBadge("#reports", fresh, SW().gmNewReports(fresh));
 }
 async function pollTickets() {
@@ -591,15 +593,25 @@ function gmReportsHtml() {
     (errors[name] ? '<p class="meta bad">' + esc(words.gmRepUnreadable + " · " + errors[name]) + "</p>" : "") : "";
   const issue = n => n == null ? "" : rep.issues ? ' <a href="' + esc(rep.issues + n) + '" target="_blank" rel="noopener noreferrer">' + esc(words.gmRepIssue(n)) + "</a>" : " " + esc(words.gmRepIssue(n));
   const text = t => t ? '<p class="gm-said">' + esc(t) + "</p>" : "";
+  // Each report: a Close button, or, once closed, who closed it and Reopen. The closed ones are folded under the open ones.
+  const item = (kind, id, head, rest, closed) => '<li data-report="' + esc(kind + ":" + id) + '"><div>' + head +
+    (closed ? ' <span class="meta">' + esc(words.gmRepClosedBy(closed.by, closed.at ? when(closed.at) : "")) + '</span> <button class="btn small" type="button" data-gm="reportopen">' + esc(words.gmRepReopen) + "</button>"
+      : ' <button class="btn small" type="button" data-gm="reportclose">' + esc(words.gmRepClose) + "</button>") + "</div>" + rest + "</li>";
+  const list = rows => {
+    const open = rows.filter(r => !r.row.closed), shut = rows.filter(r => r.row.closed);
+    return (open.length ? "<ul>" + open.map(r => r.html).join("") + "</ul>" : "") +
+      (shut.length ? '<details class="gm-closed"><summary>' + esc(words.gmRepClosedList(shut.length)) + "</summary><ul>" + shut.map(r => r.html).join("") + "</ul></details>" : "");
+  };
+  const openCount = rows => rows.filter(r => !r.closed).length;
   const body =
-    part("game", words.gmRepWindow, game.length) + (game.length ? "<ul>" + game.map(r => "<li><div><b>" + esc(r.title || r.key) + '</b> <span class="tag">' +
-      esc(words.gmRepState[r.state] || r.state) + "</span>" + issue(r.issue) + ' <span class="meta">' + esc(r.at ? when(r.at) : "") + "</span></div>" + text(r.text) + "</li>").join("") + "</ul>" : "") +
-    part("bugs", words.gmRepBugs, bugs.length) + (bugs.length ? "<ul>" + bugs.map(b => '<li><div><b>#' + b.id + "</b> " + (b.kind ? '<span class="tag">' + esc(b.kind) + "</span> " : "") +
-      '<span class="meta">' + esc(b.open ? words.gmRepOpen : words.gmRepClosed) + "</span></div>" + text(b.text) + (b.comment ? '<p class="gm-said gm">' + esc(b.comment) + "</p>" : "") + "</li>").join("") + "</ul>" : "") +
-    part("surveys", words.gmRepSurveys, surveys.length) + (surveys.length ? "<ul>" + surveys.map(v => "<li><div><b>" + esc(v.name || "#" + v.id) + '</b> <span class="meta">' + esc(v.at ? when(v.at) : "") + "</span></div>" +
-      (v.answers.length ? '<p class="meta">' + esc(v.answers.map(x => words.gmRepAnswer(x.question, x.answer) + (x.comment ? " (" + x.comment + ")" : "")).join(" · ")) + "</p>" : "") + text(v.comment) + "</li>").join("") + "</ul>" : "");
+    part("game", words.gmRepWindow, openCount(game)) + list(game.map(r => ({ row: r, html: item("game", r.key, "<b>" + esc(r.title || r.key) + '</b> <span class="tag">' +
+      esc(words.gmRepState[r.state] || r.state) + "</span>" + issue(r.issue) + ' <span class="meta">' + esc(r.at ? when(r.at) : "") + "</span>", text(r.text), r.closed) }))) +
+    part("bugs", words.gmRepBugs, openCount(bugs)) + list(bugs.map(b => ({ row: b, html: item("bugs", b.id, "<b>#" + b.id + "</b> " + (b.kind ? '<span class="tag">' + esc(b.kind) + "</span> " : "") +
+      (b.closed ? "" : '<span class="meta">' + esc(b.open ? words.gmRepOpen : words.gmRepClosed) + "</span>"), text(b.text) + (b.comment ? '<p class="gm-said gm">' + esc(b.comment) + "</p>" : ""), b.closed) }))) +
+    part("surveys", words.gmRepSurveys, openCount(surveys)) + list(surveys.map(v => ({ row: v, html: item("surveys", v.id, "<b>" + esc(v.name || "#" + v.id) + '</b> <span class="meta">' + esc(v.at ? when(v.at) : "") + "</span>",
+      (v.answers.length ? '<p class="meta">' + esc(v.answers.map(x => words.gmRepAnswer(x.question, x.answer) + (x.comment ? " (" + x.comment + ")" : "")).join(" · ")) + "</p>" : "") + text(v.comment), v.closed) })));
   return '<section class="card gm-tickets gm-reports"><h2>' + esc(words.gmReports) + ' <span class="sub">' + esc(words.gmReportsHelp) + "</span></h2>" +
-    (body || '<p class="empty">' + esc(words.gmNoReport) + "</p>") + "</section>";
+    '<p class="gm-result" id="gmReportResult" role="status"></p>' + (body || '<p class="empty">' + esc(words.gmNoReport) + "</p>") + "</section>";
 }
 
 function gmAccountHtml() {
@@ -665,7 +677,7 @@ function renderGm() {
       '<h2 class="later">' + esc(words.gmJournal) + '</h2><ul class="gm-journal">' + (journal || '<li class="empty">' + esc(words.gmJournalEmpty) + "</li>") + "</ul></section></div>";
   gmViews(host, words, waiting, online);
   if (waiting || !online) host.querySelectorAll("[data-gm]").forEach(button => {   // every action goes through the console
-    if (!["cancelstop", "schedule"].includes(button.dataset.gm)) { button.disabled = true; button.title = waiting ? words.gmNotReadyWhy : words.gmOffline; }
+    if (!["cancelstop", "schedule", "reportclose", "reportopen"].includes(button.dataset.gm)) { button.disabled = true; button.title = waiting ? words.gmNotReadyWhy : words.gmOffline; }
   });
   const filter = document.getElementById("gmFilter");
   filter.addEventListener("input", () => {
@@ -728,6 +740,7 @@ document.addEventListener("click", async event => {
   if (action === "ban") { body.duration = value("gmBanDuration"); body.reason = value("gmBanReason"); }
   if (action === "gmlevel") body.level = value("gmLevelGm");
   const ticket = button.closest("[data-ticket]"), world = ["restart", "stop", "cancelstop", "schedule"].includes(action);
+  const report = button.closest("[data-report]");
   if (action === "newaccount") {
     const made = gmNewAccount(value("gmNewName"), value("gmNewPassword")), said = document.getElementById("gmAccountResult");
     if (!made) { said.className = "gm-result bad"; said.textContent = words.gmNewBad; return; }
@@ -740,13 +753,17 @@ document.addEventListener("click", async event => {
     body.text = ticket.querySelector('[data-field="' + (action === "ticketnote" ? "note" : "answer") + '"]').value;
     about = "#" + body.ticket;
   }
+  if (report) {
+    const [kind, id] = report.dataset.report.split(/:(.*)/);
+    Object.assign(body, { kind: kind, id: id, guid: undefined, account: undefined });
+  }
   if (world && action !== "schedule") { body.minutes = Number(value("gmDelay") || 0); body.lang = lang; about = words.gmDelay(body.minutes); }
   if (action === "schedule") {
     Object.assign(body, { on: document.getElementById("gmPlanOn").checked, time: value("gmPlanTime"), warn: Number(value("gmPlanWarn")),
       days: [...document.querySelectorAll("[data-plan-day]")].filter(box => box.checked).map(box => Number(box.dataset.planDay)), guid: undefined, account: undefined });
   }
   if (GM_CONFIRM.includes(action) && !(await gmAsk(words.gmConfirm(button.textContent, about)))) return;
-  const out = document.getElementById(action === "newaccount" ? "gmAccountResult" : world ? "gmWorldResult" : ticket ? "gmTicketResult" : ["announce", "notify", "saveall"].includes(action) ? "gmResult" : "gmPickResult");
+  const out = document.getElementById(action === "newaccount" ? "gmAccountResult" : world ? "gmWorldResult" : ticket ? "gmTicketResult" : report ? "gmReportResult" : ["announce", "notify", "saveall"].includes(action) ? "gmResult" : "gmPickResult");
   out.className = "gm-result";
   out.textContent = "…";
   button.disabled = true;
@@ -769,7 +786,11 @@ const ZONE_WORDS = {
   en: { chatTitle: "Live chat", chatHelp: "What is said in the game, newest first, read again every 5 s.",
     chatPlayers: "Players only (no bots)", chatPlayersHelp: "Your alts are on players' accounts: they stay in the list.",
     chatAll: "All", chatSay: "Say & yell", chatWhisper: "Whispers", chatChannels: "Channels, party, guild", chatSearch: "Search a name or a word",
-    chatNone: "Nothing said yet.", chatQuiet: "No line matches.", chatNoPlayers: "No player line: the players' chat is written only when worldserver.conf has ChatLog.Enable = 1 and the chat loggers (on the server PC: Settings, Turn the journals on, then restart the game server).", chatTo: n => "to " + n, chatNoWhispers: "The players' whispers are not shown on this page.",
+    chatNone: "Nothing said yet.", chatQuiet: "No line matches.", chatNoPlayers: "No player line yet.",
+    chatRecordOff: "The players' chat is not recorded: Live chat shows the bots only.", chatRecordGo: "Record the players' chat",
+    chatRecordOffShared: "The players' chat is not recorded: Live chat shows the bots only. An administrator turns it on from Live chat on the server PC's dashboard.",
+    chatRecordSoon: "The players' chat is recorded from the game server's next start.",
+    chatRecordDone: "Done: the players' chat is recorded now.", chatRecordLater: "Saved: a world that did not answer its console records it from its next start.", chatTo: n => "to " + n, chatNoWhispers: "The players' whispers are not shown on this page.",
     chatKinds: { say: "say", yell: "yell", whisper: "whisper", party: "party", guild: "guild", channel: "channel", offscreen: "emote", other: "other" },
     logsTitle: "Server logs", logsHelp: "The end of one of the server's journals, newest line at the bottom.", logsSearch: "Filter the lines",
     logsBad: "Errors and warnings only", logsAuto: "Read again every 15 s", logsLines: n => n + " lines", logsNone: "No line.",
@@ -777,16 +798,24 @@ const ZONE_WORDS = {
   fr: { chatTitle: "Chat en direct", chatHelp: "Ce qui se dit en jeu, le plus récent en haut, relu toutes les 5 s.",
     chatPlayers: "Joueurs seulement (sans les bots)", chatPlayersHelp: "Vos alts sont sur des comptes de joueurs : elles restent dans la liste.",
     chatAll: "Tout", chatSay: "Dire et crier", chatWhisper: "Chuchotements", chatChannels: "Canaux, groupe, guilde", chatSearch: "Chercher un nom ou un mot",
-    chatNone: "Rien n'a encore été dit.", chatQuiet: "Aucune ligne ne correspond.", chatNoPlayers: "Aucune ligne de joueur : le chat des joueurs n'est écrit que si worldserver.conf a ChatLog.Enable = 1 et les loggers du chat (sur le PC du serveur : Réglages, Activer les journaux, puis redémarrer le serveur de jeu).", chatTo: n => "à " + n, chatNoWhispers: "Les chuchotements des joueurs ne sont pas montrés sur cette page.",
+    chatNone: "Rien n'a encore été dit.", chatQuiet: "Aucune ligne ne correspond.", chatNoPlayers: "Aucune ligne de joueur pour l'instant.",
+    chatRecordOff: "Le chat des joueurs n'est pas enregistré : Live chat ne montre que les bots.", chatRecordGo: "Enregistrer le chat des joueurs",
+    chatRecordOffShared: "Le chat des joueurs n'est pas enregistré : Live chat ne montre que les bots. Un administrateur l'active depuis Live chat sur le dashboard du PC du serveur.",
+    chatRecordSoon: "Le chat des joueurs sera enregistré au prochain démarrage du serveur de jeu.",
+    chatRecordDone: "C'est fait : le chat des joueurs est enregistré.", chatRecordLater: "Enregistré : un monde qui n'a pas répondu à sa console l'enregistrera à son prochain démarrage.", chatTo: n => "à " + n, chatNoWhispers: "Les chuchotements des joueurs ne sont pas montrés sur cette page.",
     chatKinds: { say: "dit", yell: "crie", whisper: "chuchote", party: "groupe", guild: "guilde", channel: "canal", offscreen: "emote", other: "autre" },
     logsTitle: "Journaux du serveur", logsHelp: "La fin d'un des journaux du serveur, la ligne la plus récente en bas.", logsSearch: "Filtrer les lignes",
     logsBad: "Erreurs et alertes seulement", logsAuto: "Relire toutes les 15 s", logsLines: n => n + " lignes", logsNone: "Aucune ligne.",
     logsNoFile: "Le serveur n'a encore écrit aucun journal.", logsRead: "Lire", size: n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " Ko" : (n / 1048576).toFixed(1).replace(".", ",") + " Mo" },
-  //By leewheel 20261206 上游合并后新增的第二套词表（实时聊天 / 服务器日志两个区），原本只有 en/fr，补中文
+  //By leewheel 20261207 上游 3.4.4 新增「在本机页面一键开启玩家聊天记录」后，第二套词表（实时聊天 / 服务器日志）补中文
   zh: { chatTitle: "实时聊天", chatHelp: "游戏内最近的发言，最新的在最上面，每 5 秒刷新一次。",
     chatPlayers: "只看玩家（不含机器人）", chatPlayersHelp: "你的小号挂在玩家账号上，所以仍然会出现在列表里。",
     chatAll: "全部", chatSay: "说与喊", chatWhisper: "密语", chatChannels: "频道、小队、公会", chatSearch: "搜索名字或内容",
-    chatNone: "还没有人说话。", chatQuiet: "没有符合条件的内容。", chatNoPlayers: "没有玩家的发言：只有 worldserver.conf 里 ChatLog.Enable = 1 并且打开了聊天日志，玩家的聊天才会被记录下来（在服务器电脑上：设置 → 开启日志，然后重启世界服务器）。", chatTo: n => "对 " + n, chatNoWhispers: "玩家的密语不会显示在这一页。",
+    chatNone: "还没有人说话。", chatQuiet: "没有符合条件的内容。", chatNoPlayers: "还没有玩家的发言。",
+    chatRecordOff: "玩家聊天还没有开启记录：实时聊天只能看到机器人。", chatRecordGo: "开启玩家聊天记录",
+    chatRecordOffShared: "玩家聊天还没有开启记录：实时聊天只能看到机器人。请管理员在服务器电脑的仪表盘上、于「实时聊天」页开启。",
+    chatRecordSoon: "玩家聊天将在游戏服务器下次启动后开始记录。",
+    chatRecordDone: "完成：玩家聊天现在已经在记录了。", chatRecordLater: "已保存：没有响应控制台的世界服务器会在下次启动后开始记录。", chatTo: n => "对 " + n, chatNoWhispers: "玩家的密语不会显示在这一页。",
     chatKinds: { say: "说", yell: "喊", whisper: "密语", party: "小队", guild: "公会", channel: "频道", offscreen: "表情", other: "其它" },
     logsTitle: "服务器日志", logsHelp: "服务器某一份日志的末尾，最新的一行在最下面。", logsSearch: "筛选日志行",
     logsBad: "只看错误与警告", logsAuto: "每 15 秒自动刷新", logsLines: n => n + " 行", logsNone: "没有内容。",
@@ -828,7 +857,7 @@ function drawLiveChat() {
       (kind === LIVECHAT.kind) + '">' + esc(text) + "</button>").join("") + "</div>" +
     '<input id="liveChatQ" type="search" autocomplete="off" placeholder="' + esc(words.chatSearch) + '" aria-label="' + esc(words.chatSearch) + '" value="' + esc(LIVECHAT.q) + '">' +
     '<label class="check" title="' + esc(words.chatPlayersHelp) + '"><input type="checkbox" id="liveChatPlayers"' + (LIVECHAT.players ? " checked" : "") + "> " + esc(words.chatPlayers) + "</label></div>" +
-    '<p class="meta" id="liveChatWhispers" hidden>' + esc(words.chatNoWhispers) + '</p><div class="feed" id="liveChatLines"></div></section>';
+    '<p class="meta" id="liveChatWhispers" hidden>' + esc(words.chatNoWhispers) + '</p><div id="liveChatRecord"></div><div class="feed" id="liveChatLines"></div></section>';
   drawLiveChatLines();
 }
 
@@ -836,6 +865,7 @@ function drawLiveChatLines() {
   const host = document.getElementById("liveChatLines"), words = ZW();
   if (!host) return;
   document.getElementById("liveChatWhispers").hidden = LIVECHAT.whispers;
+  drawChatRecord();
   if (!LIVECHAT.lines) { host.innerHTML = typeof loadingHtml === "function" ? loadingHtml() : ""; return; }
   if (LIVECHAT.lines.error) { host.innerHTML = '<p class="banner">' + esc(LIVECHAT.lines.error) + "</p>"; return; }
   if (!LIVECHAT.lines.length) {
@@ -850,6 +880,40 @@ function drawLiveChatLines() {
     '<td class="feed-text">' + (line.target ? '<span class="meta">' + esc(words.chatTo(line.target)) + "</span> " : "") + esc(line.text) + "</td></tr>").join("") + "</tbody></table>";
 }
 
+// The players' chat is written only once the server's config says so: this PC's page offers the button, the shared
+// page only says it (the files are on the server PC).
+function drawChatRecord() {
+  const host = document.getElementById("liveChatRecord"), words = ZW(), state = LIVECHAT.record;
+  if (!host) return;
+  if (!state || (state.recorded && state.next)) { host.innerHTML = LIVECHAT.recordSaid ? '<p class="meta">' + esc(LIVECHAT.recordSaid) + "</p>" : ""; return; }
+  const local = typeof ME === "undefined";
+  const text = state.next ? words.chatRecordSoon : local ? words.chatRecordOff : words.chatRecordOffShared;
+  host.innerHTML = '<p class="banner">' + esc(text) + (local && !state.next ? ' <button type="button" id="liveChatRecordGo">' + esc(words.chatRecordGo) + "</button>" : "") +
+    (LIVECHAT.recordSaid ? ' <span class="meta">' + esc(LIVECHAT.recordSaid) + "</span>" : "") + "</p>";
+}
+
+async function recordPlayersChat(button) {
+  const words = ZW();
+  button.disabled = true;
+  let answer;
+  try {
+    const reply = await fetch("/api/chatlog", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    answer = await reply.json();
+  } catch (error) { answer = { error: String(error) }; }
+  if (answer.error) LIVECHAT.recordSaid = answer.error;
+  else {
+    LIVECHAT.record = answer.playersChat || LIVECHAT.record;
+    LIVECHAT.recordSaid = answer.later && answer.later.length ? words.chatRecordLater : words.chatRecordDone;
+  }
+  drawChatRecord();
+  loadLiveChat();
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("#liveChatRecordGo");
+  if (button) recordPlayersChat(button);
+});
+
 async function loadLiveChat() {
   const asked = ++LIVECHAT.asked;
   const params = new URLSearchParams({ limit: "150" });
@@ -862,6 +926,7 @@ async function loadLiveChat() {
     answer = await reply.json();
   } catch (error) { answer = { error: String(error) }; }
   if (asked !== LIVECHAT.asked) return;
+  if ("playersChat" in answer && JSON.stringify(answer.playersChat) !== JSON.stringify(LIVECHAT.record)) { LIVECHAT.record = answer.playersChat; drawChatRecord(); }
   const whispers = answer.whispers !== false;
   if (whispers !== LIVECHAT.whispers) { LIVECHAT.whispers = whispers; if (!whispers && LIVECHAT.kind === "whisper") LIVECHAT.kind = ""; drawLiveChat(); }
   const lines = Array.isArray(answer.lines) ? answer.lines : { error: answer.error || "?" };

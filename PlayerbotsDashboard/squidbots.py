@@ -375,10 +375,50 @@ def bot_names(ctx):
 
 
 def chat_answer(ctx, query, private):
-    """/api/chat for a query string: ?limit, kind, q, bot, players=1 (no bot's line)."""
+    """/api/chat for a query string: ?limit, kind, q, bot, players=1 (no bot's line). "playersChat": whether the server
+    writes what the players say (else Live chat shows the bots only)."""
     first = lambda key: (query.get(key) or [None])[0]  # noqa: E731
     hide = bot_names(ctx) if first("players") == "1" else None
-    return chat_feed(first("limit") or 100, first("kind"), first("q"), first("bot"), path=ctx.chat_log, hide=hide, private=private)
+    out = chat_feed(first("limit") or 100, first("kind"), first("q"), first("bot"), path=ctx.chat_log, hide=hide, private=private)
+    if isinstance(out, dict):
+        out["playersChat"] = players_chat_state()
+    return out
+
+
+_PLAYERS_CHAT = {"at": 0, "state": None}
+
+
+def players_chat_state():
+    """botconfig.players_chat of the CoA realm (every launcher realm's worldserver.conf is written from it), read again
+    every 30 s at most: Live chat asks every 5 s. None when it cannot be read."""
+    if time.time() - _PLAYERS_CHAT["at"] > 30:
+        try:
+            _PLAYERS_CHAT["state"] = botconfig.players_chat(CONTEXTS[0].config_dir) if CONTEXTS and CONTEXTS[0].config_dir else None
+        except OSError:
+            _PLAYERS_CHAT["state"] = None
+        _PLAYERS_CHAT["at"] = time.time()
+    return _PLAYERS_CHAT["state"]
+
+
+def record_players_chat():
+    """POST /api/chatlog, on this PC's page only: the players' chat lines into the CoA realm's worldserver.conf and its
+    template (a backup first), then ".reload config" on every running world that answers its console, so Live chat
+    shows the players at once; one that does not takes them at its next start. No settingsPage needed: nothing else
+    sets these lines, the launcher's own copy of the template included."""
+    if not CONTEXTS or not CONTEXTS[0].config_dir:          # a server whose files this dashboard does not know
+        raise FileNotFoundError("this server's worldserver.conf was not found")
+    changed, backup = botconfig.enable_logs(CONTEXTS[0].config_dir, CONFIG_BACKUPS, botconfig.PLAYERS_CHAT)
+    _PLAYERS_CHAT["at"] = 0
+    reloaded, later = [], []
+    for ctx in CONTEXTS:
+        if ctx.realm.disabled or not server_state(ctx).get("running"):
+            continue
+        try:
+            ra.command(ROOT, MONITOR._ra_port(ctx.realm), ".reload config", timeout=8)
+            reloaded.append(ctx.realm.key)
+        except Exception:                       # noqa: BLE001  no console: its next start reads the file
+            later.append(ctx.realm.key)
+    return {"changed": changed, "backup": backup, "reloaded": reloaded, "later": later, "playersChat": players_chat_state()}
 
 
 BAD_LINE = re.compile(r"error|warn|fail|crash|assert|exception", re.I)
@@ -874,6 +914,30 @@ def server_state(ctx):
     if crashes:
         state["lastCrash"] = datetime.datetime.fromtimestamp(max(crashes)).strftime("%d/%m %H:%M")
     return state
+
+
+_VERSION = {"key": None, "value": None}
+
+
+def server_version(root=None):
+    """The server's version, read from its files so that it shows with the world stopped too: CoA Bots' release.json
+    (version, core revision, build date), else the repack's RELEASE.json (release date, core revision). None without."""
+    root = ROOT if root is None else root
+    paths = [os.path.join(root or "", "CoA-Bots", "release.json"), os.path.join(root or "", "RELEASE.json")]
+    key = tuple(os.path.getmtime(p) if os.path.exists(p) else 0 for p in paths)
+    if key == _VERSION["key"] and root == ROOT:
+        return _VERSION["value"]
+    value = None
+    bots, repack = _load(paths[0], {}), _load(paths[1], {})
+    revision = lambda data, *names: next((str(data[n])[:8] for n in names if isinstance(data.get(n), str) and data[n]), "")  # noqa: E731
+    if isinstance(bots, dict) and isinstance(bots.get("version"), str):
+        value = {"bots": bots["version"][:20], "core": revision(bots, "botsCoreRevision", "sourceRevision"),
+                 "built": str(bots.get("built") or "")[:16]}
+    elif isinstance(repack, dict) and (repack.get("releaseDate") or repack.get("mainRevision")):
+        value = {"repack": str(repack.get("releaseDate") or "")[:10], "core": revision(repack, "mainRevision", "sourceRevision")}
+    if root == ROOT:
+        _VERSION.update(key=key, value=value)
+    return value
 
 
 def recent_crashes(folders, since):
@@ -1507,7 +1571,7 @@ MONITOR = monitor.Monitor(REALMS, ROOT, lambda key: live_count(context(key)),
                           live=lambda key: context(key).vivant.live_figures(),
                           refresh=lambda: refresh_realms())
 GM = gm.Gm(ROOT, mysql, os.path.join(HERE, "data", "gm-actions.jsonl"))
-REPORTS = reports.Reports(ROOT, mysql)
+REPORTS = reports.Reports(ROOT, mysql, closed=os.path.join(HERE, "data", "reports-closed.json"))
 SCHEDULE = schedule.Schedule(os.path.join(HERE, "data", "schedule.json"))
 ACCOUNTS = accounts.Accounts(mysql, lambda: [ra.account(ROOT)[0], "LOCAL", "AHBOT%", "RNDBOT%"] + [ctx.bot_like for ctx in CONTEXTS])
 # The server's settings belong to the launcher, which builds every .conf file again at each start: the dashboard
@@ -1839,6 +1903,75 @@ def publish_maps():
 # without a survey this hour wakes its modules and surveys (Vivant.unattended). A visitor or the public copy makes it a no-op.
 SURVEY_CHECK = 300
 SURVEY_STOP = threading.Event()
+
+
+# ---- Chat.log keeps the last days only (7 by default, "chatKeepDays" in dashboard.json; 0 keeps everything).
+# The game server appends to Chat.log and never trims it, and the players' whispers are in it: what is older than the
+# days kept is cut from the front of the file, in place. The server writes in append mode, so its next line still goes
+# to the end of the shortened file. A line it writes in the instant between the last read and the cut may be lost;
+# the cut runs once an hour at most and only when the oldest line is past the days kept.
+CHAT_STAMP = re.compile(rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
+CHAT_CHUNK = 1024 * 1024
+CHAT_KEEP_DAYS = SETTINGS.get("chatKeepDays", 7)
+if isinstance(CHAT_KEEP_DAYS, bool) or not isinstance(CHAT_KEEP_DAYS, int):     # true is not a number of days
+    CHAT_KEEP_DAYS = 7
+
+
+def _chat_when(line):
+    found = CHAT_STAMP.match(line)
+    if not found:
+        return None
+    try:
+        return datetime.datetime.strptime(found.group(1).decode("ascii"), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def chat_trim(path, days=7, now=None):
+    """Cut the lines older than `days` from the front of `path`. Returns the bytes removed (0: nothing to cut)."""
+    if not days or days <= 0 or not path or not os.path.exists(path):
+        return 0
+    cutoff = (now or datetime.datetime.now()) - datetime.timedelta(days=days)
+    with open(path, "r+b") as handle:
+        oldest = _chat_when(handle.readline())
+        if oldest is not None and oldest >= cutoff:
+            return 0                                            # the usual case: one line read
+        handle.seek(0)
+        offset = 0
+        for line in handle:                                     # the first dated line recent enough, else the end
+            when = _chat_when(line)
+            if when is not None and when >= cutoff:
+                break
+            offset += len(line)
+        start = offset
+        if start == 0:
+            return 0
+        read, write = start, 0
+        while True:
+            handle.seek(read)
+            block = handle.read(CHAT_CHUNK)
+            if not block:
+                break
+            handle.seek(write)
+            handle.write(block)
+            read += len(block)
+            write += len(block)
+        handle.truncate(write)
+        return start
+
+
+def chat_keep_loop():
+    """Once at start, then every hour: each realm's Chat.log loses what is older than CHAT_KEEP_DAYS."""
+    while True:
+        for path in sorted({ctx.chat_log for ctx in CONTEXTS if ctx.chat_log}):
+            try:
+                cut = chat_trim(path, CHAT_KEEP_DAYS)
+                if cut:
+                    print("Chat.log: %d bytes older than %d days removed (%s)" % (cut, CHAT_KEEP_DAYS, path), flush=True)
+            except OSError as error:       # locked or gone: the next hour tries again
+                print("Chat.log not trimmed:", error, flush=True)
+        if SURVEY_STOP.wait(3600):
+            return
 
 
 def survey_loop():
@@ -2265,9 +2398,23 @@ def schedule_loop():
                 print("Planned restart of %s failed:" % ctx.realm.key, error, flush=True)
 
 
+def report_action(ctx, body, by=None):
+    """Close a report from the game, or open it again: a mark of the dashboard's own, written to the GM journal too."""
+    action, kind = body.get("action"), str(body.get("kind") or "")
+    try:
+        ident = REPORTS.mark(ctx.realm.key, kind, body.get("id"), by or "", close=action == "reportclose")
+    except ValueError as error:
+        return {"ok": False, "command": action, "answer": str(error)}
+    answer = "closed" if action == "reportclose" else "open again"
+    GM.write(ctx.realm.key, action, "report %s %s" % (kind, ident), True, answer, by)
+    return {"ok": True, "command": "report %s %s" % (kind, ident), "answer": answer}
+
+
 def gm_run(ctx, body, by=None):
     if body.get("action") == "schedule":
         return schedule_action(ctx, body, by)
+    if body.get("action") in ("reportclose", "reportopen"):
+        return report_action(ctx, body, by)
     if body.get("action") == "newaccount":
         result = account_action(ctx, body, by)
     elif body.get("action") in ("restart", "stop", "cancelstop"):
@@ -2432,7 +2579,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/perf":
             ctx.vivant.watch_world()
             self._json(dict(MONITOR.series(ctx.realm.key, "week" if first("span") == "week" else "day"),
-                            realm=ctx.realm.public(), crashes=server_state(ctx), cores=procinfo.cores()))
+                            realm=ctx.realm.public(), crashes=server_state(ctx), cores=procinfo.cores(), version=server_version()))
         elif path == "/api/market":
             self._json(ctx.market.get())
         elif path == "/api/vivant":
@@ -2546,6 +2693,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json({"error": "%s: %s" % (type(error).__name__, error)}, 500)
                 return
             self._json(dict(pvp_setup(ctx), changed=changed))
+            return
+        if path == "/api/chatlog":
+            if not self._local_only():
+                return
+            try:
+                self._json(record_players_chat())
+            except Exception as error:           # noqa: BLE001
+                self._json({"error": "%s: %s" % (type(error).__name__, error)}, 500)
             return
         if path == "/api/gm":
             if not self._local_only():
@@ -2784,7 +2939,9 @@ def shared_files():
 
 
 ACCESS_SETTINGS = SETTINGS.get("access") if isinstance(SETTINGS.get("access"), dict) else {}
-ACCESS = access.Access(mysql, lambda: (ra.account(ROOT)[0], "local", "AHBOT"), ACCESS_SETTINGS)
+# The same names as ACCOUNTS keeps: banning a bots' or a service account from the page would break a realm.
+ACCESS = access.Access(mysql, lambda: [ra.account(ROOT)[0], "LOCAL", "AHBOT%", "RNDBOT%"] + [ctx.bot_like for ctx in CONTEXTS],
+                       ACCESS_SETTINGS)
 ACCESS_COOKIE = "squidbots_gm"
 ACCESS_BUSY = threading.BoundedSemaphore(4)       # each question to the database is a mysql.exe: a visitor cannot start hundreds
 ACCESS_NAMES = {"localhost", os.environ.get("COMPUTERNAME", "localhost").lower()}
@@ -2975,7 +3132,7 @@ class SharedHandler(LanHandler):
 
     def _perf(self, ctx, _who, _body):
         data = dict(MONITOR.series(ctx.realm.key, "week" if "span=week" in self.path else "day"),
-                    realm=ctx.realm.public(), crashes=server_state(ctx), cores=procinfo.cores())
+                    realm=ctx.realm.public(), crashes=server_state(ctx), cores=procinfo.cores(), version=server_version())
         data["state"] = {k: v for k, v in (data.get("state") or {}).items() if k != "raError"}
         return 200, data, {}
 
@@ -3008,6 +3165,8 @@ if __name__ == "__main__":
         print("Realms: %s" % ", ".join("%s (%s)" % (r.name, r.key) for r in REALMS), flush=True)
     MONITOR.start()
     threading.Thread(target=survey_loop, daemon=True).start()
+    if CHAT_KEEP_DAYS > 0:
+        threading.Thread(target=chat_keep_loop, daemon=True).start()
     if GM_ENABLED:
         threading.Thread(target=schedule_loop, daemon=True).start()
     if PUBLISH_DIR:

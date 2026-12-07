@@ -824,7 +824,7 @@ document.getElementById("langButton").addEventListener("click", () => {
   applyWords();
   showPage();
   if (LAST) render(LAST);
-  if (typeof renderFeed === "function") renderFeed();
+  if (typeof renderFeed === "function") renderFeed();          // private page only
   renderRealmSwitch();
   //End By leewheel
 });
@@ -1833,7 +1833,12 @@ function renderMap(data) {
 
   // The continent and zone maps extracted from the player's own client (tools/gen_art.py), served
   // by the local server and copied beside the public page (publish_maps in squidbots.py).
-  const W = 1002, H = 668;
+  //By leewheel 20261207 修复「地图不显示」：画布尺寸常量原来叫 W，遮蔽了全局语言词表对象 W（let W = WORDS[lang]），
+  //  于是下面 W.mapBotUnit(...) / W.mapBotsOf(...) 之类变成了 (1002).xxx = undefined，一调用就抛 TypeError。
+  //  异常发生在页签画完之后、地图塞进 holder 之前，所以页签照常显示、地图区永远空白 —— 与玩家截图完全一致。
+  //  画布常量改名 CW/CH，词表引用 W.xxx 保持不变。上游原文这里全是硬编码英文，没有这个遮蔽。
+  const CW = 1002, CH = 668;
+  //End By leewheel
   let view, image = null, dots, hits = "";
 
   if (zoom) {
@@ -1848,8 +1853,8 @@ function renderMap(data) {
       .filter(p => inBox(p.spot, 0.02));
     hits = continent.zones.map(z => {
       const n = counts[z.name] || 0;
-      return '<rect class="map-hit" data-zone="' + esc(z.name) + '" x="' + (z.x * W) + '" y="'
-        + (z.y * H) + '" width="' + (z.w * W) + '" height="' + (z.h * H) + '"><title>'
+      return '<rect class="map-hit" data-zone="' + esc(z.name) + '" x="' + (z.x * CW) + '" y="'
+        + (z.y * CH) + '" width="' + (z.w * CW) + '" height="' + (z.h * CH) + '"><title>'
         + esc(zoneTitle(z)) + (n ? " – " + n + W.mapBotUnit(n) : " – " + W.mapNoBot)
         + "</title></rect>";
     }).join("");
@@ -1860,20 +1865,20 @@ function renderMap(data) {
     : W.mapBotsOf(here.length, online.length);
 
   // Dots stay the same size on screen whether the view is a continent or a zone.
-  const radius = zoom ? 6.5 : (view.w * W) / 190;
+  const radius = zoom ? 6.5 : (view.w * CW) / 190;
   const dotMarks = dots.map(p =>
     '<circle class="map-bot ' + (p.b.f === "alliance" ? "alliance" : "horde")
     + (p.live ? "" : " stale") + (p.b.n === FOCUS ? " focused" : "") + '" data-name="' + esc(p.b.n) + '" tabindex="0" role="button" aria-label="'
-    + esc(p.b.n) + '" cx="' + (p.spot[0] * W).toFixed(1) + '" cy="' + (p.spot[1] * H).toFixed(1)
+    + esc(p.b.n) + '" cx="' + (p.spot[0] * CW).toFixed(1) + '" cy="' + (p.spot[1] * CH).toFixed(1)
     + '" r="' + radius.toFixed(2) + '" stroke-width="' + (radius / 3).toFixed(2) + '"></circle>').join("");
 
-  const vbW = view.w * W, vbH = view.h * H;
+  const vbW = view.w * CW, vbH = view.h * CH;
   holder.innerHTML = '<svg class="map-svg' + (image ? "" : " no-art") + '" style="aspect-ratio:' + vbW.toFixed(2) + "/"
-    + vbH.toFixed(2) + '" viewBox="' + (view.x * W) + " " + (view.y * H)
+    + vbH.toFixed(2) + '" viewBox="' + (view.x * CW) + " " + (view.y * CH)
     + " " + vbW + " " + vbH + '" preserveAspectRatio="xMidYMid meet" '
     + 'role="img" aria-label="' + esc(W.mapAriaLabel(zoom ? zoneTitle(zoom) : continentLabel(continent))) + '">'
-    + (image ? '<image href="' + image + '" x="0" y="0" width="' + W
-      + '" height="' + H + '" preserveAspectRatio="none"></image>' : "")
+    + (image ? '<image href="' + image + '" x="0" y="0" width="' + CW
+      + '" height="' + CH + '" preserveAspectRatio="none"></image>' : "")
     + hits + dotMarks + "</svg>"
     + '<div class="bot-card" id="botCard" hidden></div>'
     + (zoom ? '<div class="map-crumb"><button class="ghost" type="button" id="mapBack">'

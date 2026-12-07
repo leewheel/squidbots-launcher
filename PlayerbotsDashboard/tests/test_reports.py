@@ -72,10 +72,32 @@ class ReportsTest(unittest.TestCase):
                 return [["9", hexed("Aléa"), "2", hexed("Quick answer, thanks"), "1700000000"]]
             raise AssertionError(sql)
         got = reports.Reports(self.root, query).overview(Ctx())
-        self.assertEqual(got["bugs"], [{"id": 3, "kind": "Suggestion", "text": "More mounts\nplease", "open": True, "comment": ""}])
+        self.assertEqual(got["bugs"], [{"id": 3, "kind": "Suggestion", "text": "More mounts\nplease", "open": True, "comment": "", "closed": None}])
         self.assertEqual(got["surveys"][0]["name"], "Aléa")
         self.assertEqual(got["surveys"][0]["answers"], [{"question": 1, "answer": 4, "comment": ""}])
         self.assertNotIn("errors", got)
+
+    def test_staff_close_and_reopen(self):
+        """A report the staff closed (05/12): a mark of the dashboard's own, per realm, kept across reads."""
+        def query(sql):
+            if "information_schema" in sql:
+                return [["1"]]
+            if "bugreport" in sql:
+                return [["3", hexed("Bug"), hexed("Stuck"), "1", ""]]
+            return []
+        path = os.path.join(self.root, "data", "reports-closed.json")
+        rep = reports.Reports(self.root, query, closed=path)
+        self.assertEqual(rep.mark("coa", "bugs", "3", "MODO"), "3")
+        closed = rep.overview(Ctx())["bugs"][0]["closed"]
+        self.assertEqual(closed["by"], "MODO")
+        self.assertIsNone(reports.Reports(self.root, query, closed=path).overview(
+            type("C", (), {"realm": type("R", (), {"key": "other"})(), "db": Ctx.db})())["bugs"][0]["closed"])
+        rep.mark("coa", "bugs", 3, "MODO", close=False)
+        self.assertIsNone(rep.overview(Ctx())["bugs"][0]["closed"])           # the cache keeps the rows, not the marks
+        rep.mark("coa", "game", KEY, "MODO")
+        for kind, bad in (("game", "../x"), ("bugs", "-1"), ("bugs", "1; DROP"), ("tickets", "1"), ("surveys", "")):
+            with self.assertRaises(ValueError):
+                rep.mark("coa", kind, bad, "MODO")
 
     def test_one_source_failing_leaves_the_others(self):
         def query(sql):

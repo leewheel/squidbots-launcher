@@ -781,7 +781,9 @@ class ItemEventTest(unittest.TestCase):
     def test_origin_table_when_no_event_table(self):
         sheet, asked = self.sheet(["coa_item_origin"], [("1795590000", "equip", "4", "loot", "598", "", "2")])
         got = sheet._events(7)
-        self.assertEqual((got["from"], got["rows"][0]["name"], got["rows"][0]["source"]), ("origin", "Item 4", "loot"))
+        #By leewheel 20261207 汉化后物品名回落中文（webapp/armory.py 已用「物品 N」），断言同步为中文
+        self.assertEqual((got["from"], got["rows"][0]["name"], got["rows"][0]["source"]), ("origin", "物品 4", "loot"))
+        #End By leewheel
         self.assertIn("coa_item_origin", asked[-1])
 
     def test_no_block_on_an_older_server(self):

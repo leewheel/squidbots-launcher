@@ -1,4 +1,5 @@
 """What each page carries: View as and this machine's tools never reach the public site or the shared page."""
+import datetime
 import os
 import shutil
 import sys
@@ -180,12 +181,109 @@ class ZonesTest(unittest.TestCase):
             self.assertEqual(keys["Logger.chat." + kind], "4,Chat")
         self.assertNotIn("Logger.chat", keys)                          # it would pour the addons' messages in too
 
+    def test_players_chat_without_the_settings_page(self):
+        """A launcher's server (05/12): no settingsPage, so the players' chat is turned on from Live chat alone, in the
+        template the launcher starts from and in the running worldserver.conf, and nothing else of the journals."""
+        import botconfig, tempfile
+        with tempfile.TemporaryDirectory() as root:
+            modules = os.path.join(root, "CoA-Bots", "Core", "configs", "modules")
+            os.makedirs(modules)
+            os.makedirs(os.path.join(root, "Settings"))
+            live = os.path.join(root, "CoA-Bots", "Core", "configs", "worldserver.conf")
+            template = os.path.join(root, "Settings", "worldserver.conf.template")
+            for path in (live, template):
+                with open(path, "w", encoding="utf-8") as out:
+                    out.write("ChatLog.Enable = 0\nAppender.Chat = 2,4,1,Chat.log,a\n")
+            state = botconfig.players_chat(modules)
+            self.assertEqual((state["recorded"], state["next"]), (False, False))
+            changed, _ = botconfig.enable_logs(modules, os.path.join(root, "backups"), botconfig.PLAYERS_CHAT)
+            self.assertIn("ChatLog.Enable", changed)
+            self.assertTrue(all(k == "ChatLog.Enable" or k.startswith("Logger.chat.") for k in changed))
+            self.assertEqual((botconfig.players_chat(modules)["recorded"], botconfig.players_chat(modules)["next"]), (True, True))
+            for path in (live, template):
+                text = open(path, encoding="utf-8").read()
+                self.assertNotIn("BotLoot", text)                              # the other journals stay as they were
+                self.assertNotIn("StoreStatistics", text)
+            self.assertEqual(botconfig.enable_logs(modules, os.path.join(root, "backups"), botconfig.PLAYERS_CHAT)[0], [])
+        self.assertNotIn("/api/chatlog", squidbots.SharedHandler.POST)          # never from the shared page
+        self.assertEqual(access.levels({})["tickets"], 1)
+        for action in ("reportclose", "reportopen"):
+            self.assertEqual(access.KINDS[action], "tickets")                    # a moderator closes a report
+
+    def test_server_version_from_its_files(self):
+        """Shown on Server control with the world stopped too (05/12): CoA Bots' release.json, else the repack's."""
+        import json as _json
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(squidbots.server_version(root))
+            with open(os.path.join(root, "RELEASE.json"), "w", encoding="utf-8") as out:
+                _json.dump({"releaseDate": "2026-12-03", "mainRevision": "3164c0f4953adbb9"}, out)
+            self.assertEqual(squidbots.server_version(root), {"repack": "2026-12-03", "core": "3164c0f4"})
+            os.makedirs(os.path.join(root, "CoA-Bots"))
+            with open(os.path.join(root, "CoA-Bots", "release.json"), "w", encoding="utf-8") as out:
+                _json.dump({"version": "3.4.3", "built": "2026-12-05 13:02", "botsCoreRevision": "3164c0f4953adbb9"}, out)
+            self.assertEqual(squidbots.server_version(root), {"bots": "3.4.3", "core": "3164c0f4", "built": "2026-12-05 13:02"})
+            with open(os.path.join(root, "CoA-Bots", "release.json"), "w", encoding="utf-8") as out:
+                out.write("{broken")
+            self.assertEqual(squidbots.server_version(root)["repack"], "2026-12-03")
+
     def test_shared_routes(self):
         self.assertEqual(squidbots.SharedHandler.GET["/api/chat"], (1, "chat"))
         self.assertEqual(squidbots.SharedHandler.GET["/api/serverlogs"], (3, "server_logs"))
         page = squidbots.shared_files()["index.html"].decode("utf-8")
         self.assertIn('href="#livechat"', page)
 
+
+
+NOW = datetime.datetime(2026, 12, 20, 12, 0, 0)
+
+
+def line(days_ago, text):
+    return "%s Player Somebot says: %s\r\n" % ((NOW - datetime.timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S"), text)
+
+
+class ChatKeepTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.folder.name, "Chat.log")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def write(self, text):
+        with open(self.path, "w", encoding="utf-8", newline="") as out:
+            out.write(text)
+
+    def read(self):
+        with open(self.path, encoding="utf-8", newline="") as handle:
+            return handle.read()
+
+    def test_older_lines_cut(self):
+        old = line(9, "old") + "a line with no date\r\n" + line(8, "older")
+        self.write(old + line(6, "kept") + line(0, "now"))
+        self.assertEqual(squidbots.chat_trim(self.path, 7, NOW), len(old.encode("utf-8")))
+        self.assertEqual(self.read(), line(6, "kept") + line(0, "now"))
+        with open(self.path, "a", encoding="utf-8", newline="") as out:       # the server's next line
+            out.write(line(0, "after"))
+        self.assertTrue(self.read().endswith(line(0, "after")))
+
+    def test_recent_file_untouched(self):
+        text = line(3, "a") + line(1, "b")
+        self.write(text)
+        self.assertEqual(squidbots.chat_trim(self.path, 7, NOW), 0)
+        self.assertEqual(self.read(), text)
+
+    def test_all_old_or_off(self):
+        self.write(line(30, "a") + line(20, "b"))
+        self.assertEqual(squidbots.chat_trim(self.path, 0, NOW), 0)                # 0 keeps everything
+        self.assertGreater(squidbots.chat_trim(self.path, 7, NOW), 0)
+        self.assertEqual(self.read(), "")
+        self.assertEqual(squidbots.chat_trim(os.path.join(self.folder.name, "none.log"), 7, NOW), 0)
+
+    def test_large_file_in_chunks(self):
+        kept = "".join(line(1, "x" * 200) for _ in range(12000))             # past one chunk
+        self.write("".join(line(10, "y" * 200) for _ in range(3000)) + kept)
+        squidbots.chat_trim(self.path, 7, NOW)
+        self.assertEqual(self.read(), kept)
 
 if __name__ == "__main__":
     unittest.main()

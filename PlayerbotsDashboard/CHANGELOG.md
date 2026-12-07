@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.4.4 (for CoA Bots 3.4.4)
+
+- **Players' chat from Live chat**: Live chat says when the players' chat is not recorded (it then shows the bots only). On the server PC's dashboard, "Record the players' chat" turns it on, with no Settings page needed (a launcher's server has none): only the chat lines (ChatLog.Enable and the chat loggers) are written, in the file the server starts from and in the one it runs with, after a backup, then the running worlds read them again at once. The shared page only says it.
+- **Chat.log keeps 7 days**: the dashboard cuts the lines older than 7 days once an hour, since the players' whispers are in it (`"chatKeepDays"` in dashboard.json; 0 keeps everything).
+- **Game masters ban and unban**: level 2 by default, from the player's line (the account comes from the character); `"bans": 3` in `"access"` keeps it for administrators. A ban still never reaches an account of the GM's own level or higher.
+- **Server version**: Server control shows the server's version (CoA Bots, its core revision and build date, else the repack's release), read from the server's files, so it shows with the world stopped too.
+- **Close a report**: each report from the game has a Close button (moderators and up), and Reopen once closed; the closed ones are folded under the others and no longer count as new. Only the dashboard marks them: the game's tables, the bug-report spool and its relay keep them as they are. Each close is written to the GM journal.
+
 ## 3.4.3 (for CoA Bots 3.4.3)
 
 - **Shared page (optional, off by default)**: a second page for the other PCs of your network, turned on only when you give it a port ("access": {"port": ...} in dashboard.json). Visitors see the public pages; staff sign in with their game account from the bottom of the menu, which then shows who is signed in, their role and Sign out (the password never leaves the browser: the game's own SRP proof). Moderators (GM level 1) get the tickets, the reports and who is online; game masters (level 2) the GM page and its accounts; administrators (level 3) the server control and Minds.

@@ -6,16 +6,33 @@
 - the game's own "Report a bug / a suggestion" window: the characters database's bugreport table;
 - the survey a player fills in when a GM closes a ticket: gm_survey and gm_subsurvey.
 
-Nothing here writes anything, sends anything or follows a link: the page shows the issue's number, the relay sent it.
+Nothing here writes to the server, sends anything or follows a link: the page shows the issue's number, the relay sent it.
+A report the staff closed is marked in the dashboard's own data/reports-closed.json, nowhere else: the game's tables,
+the spool and the relay stay as they are.
 """
 import glob
+import json
 import os
 import re
 import sqlite3
+import threading
 import time
 
 KEY = re.compile(r"[1-9][0-9]{0,9}-[0-9a-f]{16,48}")
 MOST = 50
+KINDS = ("game", "bugs", "surveys")
+
+
+def report_id(kind, value):
+    """The id of a report of this kind, checked: a spool key, or a row's number. ValueError otherwise."""
+    if kind not in KINDS:
+        raise ValueError("Unknown kind of report.")
+    text = str(value if value is not None else "").strip()
+    if kind == "game" and KEY.fullmatch(text):
+        return text
+    if kind != "game" and text.isdigit() and 0 < int(text) < 2 ** 32:
+        return str(int(text))
+    raise ValueError("Unknown report.")
 
 
 def _hex(value):
@@ -23,8 +40,37 @@ def _hex(value):
 
 
 class Reports:
-    def __init__(self, root, query, keep=30):
+    def __init__(self, root, query, keep=30, closed=None):
         self.root, self.query, self.keep, self.kept = root, query, keep, {}
+        self.closed_path, self.lock = closed, threading.Lock()
+
+    # ---- what the staff closed: {realm: {"kind:id": {"by", "at"}}}
+    def _closed(self):
+        try:
+            with open(self.closed_path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def mark(self, realm, kind, value, by, close=True):
+        """Close (or open again) one report on this realm. Returns its id; ValueError for an unknown one."""
+        ident = report_id(kind, value)
+        if not self.closed_path:
+            raise ValueError("Closing reports is not set up here.")
+        with self.lock:
+            data = self._closed()
+            marks = data.setdefault(realm, {})
+            if close:
+                marks[kind + ":" + ident] = {"by": str(by or "")[:32], "at": round(time.time())}
+            else:
+                marks.pop(kind + ":" + ident, None)
+            os.makedirs(os.path.dirname(self.closed_path), exist_ok=True)
+            temporary = self.closed_path + ".tmp"
+            with open(temporary, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=1)
+            os.replace(temporary, self.closed_path)
+        return ident
 
     # ---- the CoA bug-report window
     def spool(self):
@@ -122,7 +168,7 @@ class Reports:
         """The three, each on its own: one that cannot be read leaves the others. The spool is the repack's CoA realm's."""
         key = (ctx.realm.key, spool)
         if key in self.kept and time.time() - self.kept[key]["at"] < self.keep:     # the GM page asks every 10 s
-            return self.kept[key]
+            return self._with_marks(ctx.realm.key, self.kept[key])
         out = {"issues": self.issues_url() if spool else "", "at": round(time.time())}
         for name, read in (("game", self.game if spool else list), ("bugs", lambda: self.bugs(ctx)), ("surveys", lambda: self.surveys(ctx))):
             try:
@@ -130,4 +176,14 @@ class Reports:
             except Exception as error:  # noqa: BLE001  shown on the page, the rest still is
                 out[name], out.setdefault("errors", {})[name] = [], (str(error).splitlines() or [""])[0][:200]
         self.kept[key] = out
-        return out
+        return self._with_marks(ctx.realm.key, out)
+
+    def _with_marks(self, realm, out):
+        """A copy of `out` whose every report says whether the staff closed it ("closed": {by, at} or None)."""
+        marks = self._closed().get(realm) or {} if self.closed_path else {}
+        ident = lambda kind, row: str(row.get("key") if kind == "game" else row.get("id"))  # noqa: E731
+        copy = dict(out)
+        for kind in KINDS:
+            if isinstance(out.get(kind), list):
+                copy[kind] = [dict(row, closed=marks.get(kind + ":" + ident(kind, row))) for row in out[kind]]
+        return copy

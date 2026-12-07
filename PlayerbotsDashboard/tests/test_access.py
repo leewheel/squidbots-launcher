@@ -32,6 +32,9 @@ class Fake:
             return [[str(self.levels[int(sql.split("id = ")[1].split(" ")[0])])]]
         if ".characters WHERE guid" in sql:
             return [[sql.split("guid = ")[1]]] if int(sql.split("guid = ")[1]) < 10 else []
+        if "SELECT a.username" in sql:
+            guid = int(sql.split("c.guid = ")[1])
+            return [[name] for name, (i, _p, _l) in NAMES.items() if i == guid]
         if "SELECT id FROM" in sql:
             name = sql.split("username = '")[1][:-1]
             return [[str(NAMES[name][0])]] if name in NAMES else []
@@ -136,7 +139,14 @@ class AccessTest(unittest.TestCase):
         check(modo, action="kick", guid=3)
         check(modo, action="revive", guid=1)                               # their own character
         check(chef, action="ban", account="joueur")
-        self.refused(lambda: check(modo, action="ban", account="JOUEUR"), 403)
+        check(modo, action="ban", account="JOUEUR")                         # a game master bans (the user, 05/12)
+        body = {"action": "unban", "guid": 3, "account": ""}                 # their list has no account names
+        self.access.check(modo, DB, 1, body)
+        self.assertEqual(body["account"], "JOUEUR")
+        self.refused(lambda: check(modo, action="ban", account="CHEF"), 403)  # a higher level
+        self.refused(lambda: check(modo, action="ban", guid=99, account=""), 404)
+        self.assertEqual(access.levels({"bans": 3})["bans"], 3)
+        self.assertEqual(access.levels({"bans": 1})["bans"], 2)               # never a moderator
         self.refused(lambda: check(modo, action="money", guid=3), 403)
         self.refused(lambda: check(modo, action="kick", guid=2), 403)      # a higher level
         check(chef, action="unstuck", guid=4)                              # the same level: help only
@@ -144,13 +154,18 @@ class AccessTest(unittest.TestCase):
         self.refused(lambda: check(chef, action="kick", guid=4), 403)      # the same level
         self.refused(lambda: check(chef, action="money", guid=2), 403)     # gold for oneself
         self.refused(lambda: check(chef, action="ban", account="CONSOLE"), 403)
+        bots = access.Access(self.fake.query, lambda: ["CONSOLE", "LOCAL", "AHBOT%", "RNDBOT%", "rndfp%"])
+        for name in ("RNDBOT12", "ahbot2", "LOCAL", "RNDFP7", "console"):              # bots and service: never from here
+            self.refused(lambda: bots.check(chef, DB, 1, {"action": "ban", "account": name}), 403)
+            self.refused(lambda: bots.check(chef, DB, 1, {"action": "unban", "account": name}), 403)
+        self.assertFalse(bots.refused("JOUEUR") or bots.refused("LOCALE"))
         self.refused(lambda: check(chef, action="gmlevel", account="JOUEUR"), 403)
         self.refused(lambda: check(chef, action="ahbot"), 403)
         self.refused(lambda: check(chef, action="kick", guid="3 OR 1"), 400)
         self.refused(lambda: check(chef, action="kick", guid=99), 404)
 
     def test_levels_in_settings(self):
-        self.assertEqual(access.levels({"moderate": 3, "power": 0, "gifts": "2"}), {"tickets": 1, "moderate": 3, "power": 3, "gifts": 3, "world": 3, "accounts": 2, "whispers": 1})
+        self.assertEqual(access.levels({"moderate": 3, "power": 0, "gifts": "2"}), {"tickets": 1, "moderate": 3, "power": 3, "gifts": 3, "world": 3, "accounts": 2, "whispers": 1, "bans": 2})
         self.assertEqual(access.levels({"whispers": 1})["whispers"], 1)
         self.assertEqual(access.levels({"tickets": 2, "moderate": 1})["tickets"], 2)
         self.assertEqual(access.levels({"moderate": 1})["moderate"], 2)          # only the tickets go down to a moderator
