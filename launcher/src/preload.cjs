@@ -140,6 +140,13 @@ contextBridge.exposeInMainWorld('launcher', Object.freeze({
   charsList: () => call('chars:list'),
   charsExport: name => call('chars:export', name),
   charsImport: account => call('chars:import', account),
+  //By leewheel 2026年12月7日 角色转服：列角色 / 预览 / 执行 / 列备份 / 恢复
+  transferRealmList: username => call('transfer:realmList', username),
+  transferPlan: options => call('transfer:plan', options),
+  transferRun: options => call('transfer:run', options),
+  transferList: () => call('transfer:list'),
+  transferRestore: file => call('transfer:restore', file),
+  onTransferProgress: on('transfer:progress'),
   addonStatus: () => call('addon:status'),
   liveStats: () => call('live:stats'),
   forceStopWorld: () => call('live:forceStopWorld'),

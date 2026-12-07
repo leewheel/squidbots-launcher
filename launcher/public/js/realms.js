@@ -161,7 +161,9 @@ function realmCard(realm, busy) {
 }
 
 function realmsPage() {
-  const head = `<div class="page-head"><div><p class="eyebrow">${esc(t('server.eyebrow', 'On this PC'))}</p><h1>${esc(t('tab.realms', 'Realms'))} <span class="pill warn">${esc(t('realms.beta', 'Beta'))}</span></h1></div></div>`;
+  //By leewheel 2026年12月7日 国度页标题旁加「角色转服」按钮：点开一个持久的转服界面（填账号→挑角色→转服）
+  const head = `<div class="page-head"><div><p class="eyebrow">${esc(t('server.eyebrow', 'On this PC'))}</p><h1>${esc(t('tab.realms', 'Realms'))} <span class="pill warn">${esc(t('realms.beta', 'Beta'))}</span></h1></div>
+    <div class="head-actions"><button class="button primary" data-action="transfer-dialog">${icon('swords')}${esc(t('transfer.title', '角色转服'))}</button></div></div>`;
   //By leewheel 2026-11-02 服务器信息还没读回来时先显示骨架，别闪一下"尚无服务器"
   if (!App.state.server) return `<div class="page classic">${head}${skeleton(3)}</div>`;
   if (!App.state.server.path) return `<div class="page classic">${head}${emptyState('globe', t('modules.noServer', 'No server yet'), t('modules.noServerText', 'Install or choose your server first.'))}</div>`;

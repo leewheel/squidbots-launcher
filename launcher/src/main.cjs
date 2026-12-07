@@ -46,6 +46,11 @@ const modules = require('./modules.cjs');
 const realms = require('./realms.cjs');
 //By leewheel 2026年11月19日 国度级维护（备份 / 恢复 / 重置世界）：只碰这个国度自己的角色库与机器人库，世界库共用不动
 const realmMaintenance = require('./realm-maintenance.cjs');
+//By leewheel 2026年12月7日 角色转服：把某账号在【一个国度】的角色搬到【另一个国度】。
+//  只搬角色个人数据（角色本体/金币/装备/背包仓库/任务/成就/天赋/宠物/邮件/COA 各系统进度），
+//  【绝不搬公会、好友、组队、私人频道、竞技场队伍等社交关系】——由表清单天然保证。
+//  执行时要求源/目标国度都停止（世界服正加载角色时改库会把数据弄坏）。
+const realmTransfer = require('./realm-transfer.cjs');
 //By leewheel 2026年11月16日 「By Me Some Token」打赏弹窗的二维码：现场生成，不读任何图片文件
 const payment = require('./payment.cjs');
 //End By leewheel
@@ -1167,7 +1172,7 @@ const anyRealmRunning = async () => (serverPath() ? (await realms.status(serverP
 const lendMysql = mysqlLender({ status: mysqlState, start: async id => { await serverControl()?.start(id); }, stopAll: async () => { await serverControl()?.stopAll(); }, realmRunning: anyRealmRunning });
 // The same, for an operation that starts MySQL by itself (the assembler, the repack's scripts).
 const afterMysql = mysqlLender({ status: mysqlState, start: async () => {}, stopAll: async () => { await serverControl()?.stopAll(); }, realmRunning: anyRealmRunning });
-const LENDS_MYSQL = new Set(['chars:list', 'chars:export', 'chars:import', 'sql:run', 'backup:create', 'backup:restore', 'bots:install']);
+const LENDS_MYSQL = new Set(['chars:list', 'chars:export', 'chars:import', 'sql:run', 'backup:create', 'backup:restore', 'bots:install', 'transfer:realmList', 'transfer:plan', 'transfer:run', 'transfer:list', 'transfer:restore']);
 const LEAVES_MYSQL = new Set(['network:save']);
 
 function handle(channel, action) {
@@ -2649,6 +2654,50 @@ function registerIpc() {
       if (!/success|loaded/i.test(answer)) throw new Error(answer || 'The world did not load the character.');
       return { answer };
     } finally { await fs.unlink(copy).catch(() => {}); }
+  });
+  //By leewheel 2026年12月7日 角色转服（Realm transfer）：把某账号在【一个国度】上的角色搬到【另一个国度】。
+  //  · transfer:realmList 列某账号在各国度的角色（不同国度分开列表）
+  //  · transfer:plan      零写入预览：只读，返回将搬运的角色要点（物品/邮件/宠物数量）
+  //  · transfer:run       执行转服（要求源与目标国度都已停止；先备份源角色，再搬，出错回滚）
+  //  · transfer:list      列已有的转服备份（可在 UI 上一键恢复）
+  //  · transfer:restore   把某份备份导回原国度
+  // 铁律：只搬个人数据，公会/好友/组队/频道/竞技场等社交关系一律不搬（表清单天然保证）。
+  const transferRealmTitle = key => (realmTransfer.REALMS[key] || {}).title || key;
+  const transferBusy = async keys => {
+    const list = (await realms.status(serverPath(), { live: false }).catch(() => ({ realms: [] }))).realms;
+    return list.filter(item => keys.includes(item.key) && ['running', 'starting', 'stopping'].includes(item.state)).map(item => item.key);
+  };
+  const transferOptions = options => ({
+    username: String(text(options?.username, 20) || '').trim(),
+    from: text(options?.from, 12),
+    to: text(options?.to, 12),
+    guids: Array.isArray(options?.guids) ? options.guids.map(Number).filter(Number.isFinite) : [],
+  });
+  handle('transfer:realmList', async username => {
+    await ensureMysql();
+    return realmTransfer.listAccountCharacters(serverPath(), text(username, 20));
+  });
+  handle('transfer:plan', async options => {
+    await ensureMysql();
+    return realmTransfer.plan(serverPath(), transferOptions(options));
+  });
+  handle('transfer:run', async options => {
+    const opts = transferOptions(options);
+    const busy = await transferBusy([opts.from, opts.to]);
+    if (busy.length) throw new Error(`转服要求源与目标国度都已停止服务：请先停掉 ${busy.map(transferRealmTitle).join('、')}，再转服。`);
+    await ensureMysql();
+    return realmTransfer.transfer(serverPath(), { ...opts, notify: line => send('transfer:progress', line) });
+  });
+  handle('transfer:list', async () => ({ backups: await realmTransfer.listTransfers(serverPath()) }));
+  handle('transfer:restore', async file => {
+    const name = text(file, 200);
+    const list = await realmTransfer.listTransfers(serverPath());
+    const entry = list.find(item => item.file === name || item.name === name);
+    if (!entry) throw new Error('找不到这份转服备份。');
+    const back = entry.from ? await transferBusy([entry.from]) : [];
+    if (back.length) throw new Error(`恢复要求目标国度停止服务：请先停掉 ${back.map(transferRealmTitle).join('、')}，再恢复。`);
+    await ensureMysql();
+    return realmTransfer.restore(serverPath(), entry.file, { notify: line => send('transfer:progress', line) });
   });
   //By leewheel 2026-11-02 建号后若选了 GM：用随包的 mysql 客户端补 account_access 表的一行。
   //（上游核心的 "account set gmlevel" 在本服上只打印成功、不落表，所以这里直接写库补齐。）
