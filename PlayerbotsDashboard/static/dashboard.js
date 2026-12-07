@@ -2572,8 +2572,13 @@ function renderOffline(data) {
   document.getElementById("stateText").textContent = W.stopped;
   document.getElementById("stateDot").className = "dot off";
   document.getElementById("updatedPill").textContent = W.updated("-");
-  LAST = data;
-  renderMap(data);
+  //By leewheel 20261207 bug_178 第二处：原来这里无条件 LAST = data，
+  //  catch 分支传进来的是空的 {}，把上一次渲染好的完整数据全冲掉了，
+  //  于是「卡片有数、横幅却说连不上」——玩家截图正是这个状态。
+  //  传进来的数据没有 server/totals 时保留 LAST 原样，绝不让一次取数失败抹掉整页。
+  if (data && (data.server || data.totals)) LAST = data;
+  renderMap(LAST || {});
+  //End By leewheel
 }
 
 //By leewheel 20261207 面板数据这一次没算出来时的降级渲染：保留页面、只把状态点置灰，
@@ -2598,9 +2603,14 @@ function renderStale(data) {
 async function refresh() {
   // A tab in the background asks nothing: the figures are read again the moment it is shown.
   if (document.hidden && LAST) return;
-  loadRealms();
-  await loadWorld();
-  await refreshLive();
+  //By leewheel 20261207 bug_178：这三步原来都裸在 try 外面，
+  //  loadWorld()/refreshLive() 任意一步抛错，整个 refresh 直接中断，
+  //  「载入中...」永远不消失、横幅留着上一次的错误状态 —— 和玩家截图一模一样。
+  //  现在每步各自兜底：失败只影响这一块，绝不打断后面的 stats 渲染。
+  try { await loadRealms(); } catch (error) { console.warn("国度列表读取失败：", error); }
+  try { await loadWorld(); } catch (error) { console.warn("地图数据读取失败：", error); }
+  try { await refreshLive(); } catch (error) { console.warn("实时状态读取失败：", error); }
+  //End By leewheel
   try {
     const answer = await fetch(realmFile(API) + (PUBLIC ? "?t=" + Date.now() : ""), { cache: "no-store" });
     const data = await answer.json();
@@ -2616,7 +2626,19 @@ async function refresh() {
     if (data && data.error) renderStale(data); else render(data);
     renderMap(data);
   } catch (error) {
-    renderOffline({});
+    //By leewheel 20261207 bug_178 真正的最后一处根因：
+    //  这一句原来是无条件 renderOffline({})。面板每 20 秒刷新一次，只要有一次 fetch
+    //  被瞬时中断（Electron 窗口重载、后端正忙、网络抖动），就把整个页面改成「服务器已停止」
+    //  +「游戏服务器连不上」横幅，而卡片还留着上一次的完整数据 —— 玩家反复看到的就是这一幕。
+    //  修法：已经有 LAST（说明面板连通、数据拿得到）时，一次取数失败只是跳过这一轮，
+    //  保留上一屏原样；只有从来没拿到过任何数据，才真的算「连不上」。
+    if (LAST) {
+      document.getElementById("offlineBanner").hidden = true;
+      console.warn("面板本次刷新失败，保留上一屏数据：", error);
+    } else {
+      renderOffline({});
+    }
+    //End By leewheel
   }
   document.getElementById("firstLoad").hidden = true;
 }
