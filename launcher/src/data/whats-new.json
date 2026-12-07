@@ -579,5 +579,26 @@
         "Realms page gained a filter: All, or one realm."
       ]
     }
+  },
+  {
+    "version": "1.0.202612071652",
+    "items": {
+      "zh": [
+        "新增「角色转服」：入口在「国度」页的右上角。填上游戏账号，点「列出所有角色」，就能看到这个账号在五个国度上分别有哪些角色。",
+        "可以把同一个国度上的一个或多个角色，转到另一个国度去玩。",
+        "转服只带走这几个角色本人的东西：金币、装备、背包与银行里的物品、完成的任务、成就、天赋、技能、宠物、邮件。",
+        "公会、好友、组队这些社交关系不会跟着角色走：转到新国度后，这些需要在那边重新建立。",
+        "转服前会自动把原角色完整备份一份。万一是转错了或后悔了，在同一个界面上点「恢复」，角色就能回到原来的国度。",
+        "转服时，来源国度和目标国度都需要先停止服务。启动器会先检查，没停会提示你先停掉再转。"
+      ],
+      "en": [
+        "New: Realm transfer — on the Realms page, top right. Enter a game account, click List all characters and see what that account has on each of the five realms.",
+        "Move one or several characters from one realm to another.",
+        "Only what belongs to the character itself travels: gold, gear, bag and bank items, completed quests, achievements, talents, skills, pets and mail.",
+        "Guild, friends and groups do not follow the character: they are rebuilt on the new realm.",
+        "The original character is fully backed up first. If you change your mind, Restore on the same screen brings it back to its original realm.",
+        "Both the source and the target realm must be stopped. The launcher checks this and asks you to stop them first."
+      ]
+    }
   }
 ]
