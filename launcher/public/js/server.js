@@ -593,17 +593,20 @@ function settingsView() {
   const key = realmKey || 'coa';
   const others = createdRealms().length > 1;
   const banner = !others ? '' : realmBanner(key, realmKey
-    ? t('realms.confRealm', 'Values marked "as CoA" follow Conquest of Azeroth. Change one and it becomes this realm\'s own; the lock marks the rules of its game mode.')
+    //By leewheel 20261208 bug_192 玩家要求配置文件里也别提 CoA：这里说的是"国度沿用了哪个值"，
+    // 玩家自己把 CoA 叫"基础"，改成「沿用基础」既保留意思，又不让 CoA 出现在国度的设置页上。
+    ? t('realms.confRealm', 'Values marked "along the base" are the base ones. Change one and it becomes this realm\'s own; the lock marks the rules of its game mode.')
     : t('realms.confCoa', 'These values are also those of the other realms, except the ones a realm changes for itself.'));
+  //End By leewheel
   App.state.confBody = body;
   //By leewheel 2026-11-03 国度设置页顶部：这个国度单独改过哪些（与主服不同的值），避免只看到一个数字不知道改了什么
   const changes = App.state.realmChanges;
   const changesPanel = !realmKey ? '' : `<details class="realm-changes"${changes?.count ? ' open' : ''}>
     <summary>${icon('info')}<span>${esc(t('conf.realmOwnTitle', '这个国度单独改过的设置：{n} 项', { n: changes?.count ?? 0 }))}</span></summary>
     ${!changes ? `<p class="muted small">${esc(t('conf.realmOwnLoading', '正在读取…'))}</p>`
-      : changes.count === 0 ? `<p class="muted small">${esc(t('conf.realmOwnNone', '没有单独改动：这个国度完全沿用主服（CoA）的设置。'))}</p>`
-      : `<p class="muted small">${esc(t('conf.realmOwnHint', '这些是这个国度与主服不同的值（粗体是它当前用的，括号里是主服的值）。没有必填项：想改哪项就改哪项，其余沿用主服。'))}</p>
-        <ul class="realm-change-list">${changes.items.map(item => `<li><code>${esc(item.key)}</code><span class="muted small">${esc(item.file)}</span><br><strong>${esc(item.value)}</strong>${item.base && item.base !== item.value ? ` <span class="muted small">（主服：${esc(item.base)}）</span>` : ''}</li>`).join('')}</ul>`}
+      : changes.count === 0 ? `<p class="muted small">${esc(t('conf.realmOwnNone', '没有单独改动：这个国度完全沿用基础档的设置。'))}</p>`
+      : `<p class="muted small">${esc(t('conf.realmOwnHint', '这些是这个国度与基础档不同的值（粗体是它当前用的，括号里是基础档的值）。没有必填项：想改哪项就改哪项，其余沿用基础档。'))}</p>
+        <ul class="realm-change-list">${changes.items.map(item => `<li><code>${esc(item.key)}</code><span class="muted small">${esc(item.file)}</span><br><strong>${esc(item.value)}</strong>${item.base && item.base !== item.value ? ` <span class="muted small">（基础档：${esc(item.base)}）</span>` : ''}</li>`).join('')}</ul>`}
   </details>`;
   const search = `<div class="conf-search">${icon('search')}<input id="conf-search" type="search" spellcheck="false" autocomplete="off" value="${esc(App.state.confSearch || '')}" placeholder="${esc(t('conf.searchHint', 'Search a setting: a word, a name, or a key of the .conf files'))}"></div>`;
   return `${banner}${changesPanel}${bar}${search}<div class="conf-layout">${nav}<div class="conf-pane" id="conf-pane">${confSearching() ? searchView() : body}</div></div>`;
@@ -708,8 +711,8 @@ function allKeysResults() {
 function originTag(setting) {
   if (!setting.origin) return '';
   if (setting.origin === 'mode') return `<span class="origin mode">${icon('key')}${esc(t('realms.fromMode', 'Set by the game mode'))}</span>`;
-  if (setting.origin === 'own') return `<span class="origin own">${esc(t('realms.fromRealm', 'This realm only'))}<button class="link-button" data-action="conf-reset" data-file="${esc(setting.file)}" data-key="${esc(setting.key)}">${icon('refresh')}${esc(t('realms.backToCoa', 'As CoA ({value})', { value: setting.coaValue }))}</button></span>`;
-  return `<span class="origin coa">${esc(t('realms.fromCoa', 'As CoA'))}</span>`;
+  if (setting.origin === 'own') return `<span class="origin own">${esc(t('realms.fromRealm', 'This realm only'))}<button class="link-button" data-action="conf-reset" data-file="${esc(setting.file)}" data-key="${esc(setting.key)}">${icon('refresh')}${esc(t('realms.backToCoa', 'Back to the base value ({value})', { value: setting.coaValue }))}</button></span>`;
+  return `<span class="origin coa">${esc(t('realms.fromCoa', 'Along the base'))}</span>`;
 }
 
 function patchConfBar() {

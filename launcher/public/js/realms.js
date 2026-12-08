@@ -132,7 +132,14 @@ function realmCard(realm, busy) {
   }
   const on = ['running', 'starting'].includes(realm.state) || working;
   const stat = (label, value, hint, of) => `<div${hint ? ` title="${esc(hint)}"` : ''}><dt>${esc(label)}</dt><dd>${value === null || value === undefined || value === '' ? '—' : esc(String(value))}${of ? `<small>/${esc(String(of))}</small>` : ''}</dd></div>`;
-  const stats = `<dl class="realm-stats">${stat(t('realms.players', 'Players'), realm.state === 'running' ? realm.players : null)}${realm.state === 'running' && Number.isFinite(realm.online) ? stat(t('realms.bots', 'Bots'), realm.online, t('realms.botsHint', 'Bots in game now, out of the number set for this realm.'), realm.bots) : stat(t('realms.bots', 'Bots'), realm.bots)}${stat(t('realms.port', 'Port'), realm.worldPort, t('realms.portHint', 'The game reaches this realm on this port (the realm list gives it to the client).'))}</dl>`;
+  //By leewheel 20261208 bug_192 国度的运行状态里补上内存占用：这个国度自己的世界服吃掉多少内存，
+  // 玩家开几个国度时要靠它判断还能不能再开一个（低内存提示里的"约需几 GB"就是这个量级）。
+  // 没在跑就不显示这一格，不拿 0 或 — 占地方。
+  const memoryStat = ['running', 'starting'].includes(realm.state) && realm.memory > 0
+    ? stat(t('realms.memory', 'Memory'), formatBytes(realm.memory), t('realms.memoryHint', '这个国度的世界服进程现在占用的内存。'))
+    : '';
+  //End By leewheel
+  const stats = `<dl class="realm-stats">${stat(t('realms.players', 'Players'), realm.state === 'running' ? realm.players : null)}${realm.state === 'running' && Number.isFinite(realm.online) ? stat(t('realms.bots', 'Bots'), realm.online, t('realms.botsHint', 'Bots in game now, out of the number set for this realm.'), realm.bots) : stat(t('realms.bots', 'Bots'), realm.bots)}${stat(t('realms.port', 'Port'), realm.worldPort, t('realms.portHint', 'The game reaches this realm on this port (the realm list gives it to the client).'))}${memoryStat}</dl>`;
   const startStop = on
     ? `<button class="button ghost small" data-action="realm-stop" data-key="${realm.key}" ${busy || realm.state === 'starting' ? 'disabled' : ''}>${icon('pause')}${esc(t('realms.stop', 'Stop'))}</button>`
     : `<button class="button primary small" data-action="realm-start" data-key="${realm.key}" ${busy || realm.state === 'queued' ? 'disabled' : ''}>${icon('play')}${esc(t('realms.start', 'Start'))}</button>`;
@@ -380,9 +387,11 @@ function realmModulesView(key) {
   const stopFirst = running ? `<p class="module-note">${icon('info')}${esc(t('realms.modStop', 'Stop this realm to switch a module: it is read when the realm starts.'))}</p>` : '';
   const cards = shown.map(module => {
     const info = REALM_MODULES[module.id];
+    //By leewheel 20261208 bug_192 国度页的模块来源也照这个口径：写「沿用基础」，不再提 CoA（玩家把 CoA 叫基础）。
     const tag = module.origin === 'own'
-      ? `<span class="origin own">${esc(t('realms.fromRealm', 'This realm only'))}<button class="link-button" data-action="realm-module" data-key="${key}" data-id="${module.id}" data-state="coa" ${running ? 'disabled' : ''}>${icon('refresh')}${esc(t('realms.backToCoa', 'As CoA ({value})', { value: module.coaOn ? t('realms.on', 'on') : t('realms.off', 'off') }))}</button></span>`
-      : `<span class="origin coa">${esc(t('realms.fromCoa', 'As CoA'))}</span>`;
+      ? `<span class="origin own">${esc(t('realms.fromRealm', 'This realm only'))}<button class="link-button" data-action="realm-module" data-key="${key}" data-id="${module.id}" data-state="coa" ${running ? 'disabled' : ''}>${icon('refresh')}${esc(t('realms.backToCoa', 'Back to the base value ({value})', { value: module.coaOn ? t('realms.on', 'on') : t('realms.off', 'off') }))}</button></span>`
+      : `<span class="origin coa">${esc(t('realms.fromCoa', 'Along the base'))}</span>`;
+    //End By leewheel
     return `<section class="panel module-card">${info.art ? moduleArt(info.art) : ''}<header><h2>${icon(info.icon)}${esc(info.title())}</h2><button class="switch ${module.on ? 'on' : ''}" data-action="realm-module" data-key="${key}" data-id="${module.id}" data-state="${module.on ? 'off' : 'on'}" ${running ? 'disabled' : ''} role="switch" aria-checked="${module.on}"><span></span></button></header>
       <p class="muted">${esc(t(info.textKey, info.text))}</p>
       <p class="module-origin">${tag}</p>${stopFirst}
@@ -397,7 +406,7 @@ function modulesRealmHead(key) {
   if (createdRealms().length < 2) return '';
   return realmPicker(key, 'modules-realm') + realmBanner(key, key === 'coa'
     ? t('realms.modCoa', 'The modules of Conquest of Azeroth. The other realms follow them, except the ones they change.')
-    : t('realms.modRealm', 'The modules of this realm. "As CoA" follows Conquest of Azeroth; switch one and it becomes this realm\'s own.'));
+    : t('realms.modRealm', 'The modules of this realm. "Along the base" means the base value; switch one and it becomes this realm\'s own.'));
 }
 
 Object.assign(App.actions, {

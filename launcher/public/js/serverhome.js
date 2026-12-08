@@ -417,7 +417,6 @@ function homeView() {
         ${foreign ? `<div class="button-row port-owner-row"><button class="button danger small" data-action="port-kill" data-port="${esc(foreign.port)}">${icon('warning')}<span>${esc(t('home.forceKillPort', '强制关闭占用程序'))}</span></button><button class="button ghost small" data-action="port-rescan">${icon('refresh')}<span>${esc(t('home.recheckPorts', '重新检查端口'))}</span></button><small class="muted">${esc(foreign.other || '')}</small></div>` : ''}
         ${startupFailView()}
         <div class="mini-services">${lights}</div>
-        ${realmStrip(info)}
         <div class="play-row"><div class="action-group">
           <div class="ag-split ${button[3]}">
             <button class="ag-main" data-action="${button[2]}" ${button[2] ? '' : 'disabled'} title="${esc(info.bots?.installed || info.botsBuiltIn ? t('home.withBots', 'Database, login, world and bots') : t('home.withoutBots', 'Database, login and world'))}">${icon(button[0])}<span>${esc(button[1])}</span></button>
@@ -719,8 +718,22 @@ App.pages.coadata = {
 // 抽成函数而不是复制两遍模板 —— 以后加一个服务（或者改内存显示口径）只改这一处。
 function serviceChips(info) {
   const services = (info && info.services) || [];
-  return services.map(service => `<span class="mini-service"><span class="light ${service.state === 'running' ? 'on' : service.state === 'starting' || service.state === 'stopping' ? 'busy' : 'off'}"></span>${esc(/world/i.test(service.id) && App.state.realms?.available ? realmShort('coa') : service.name)}${service.memory > 0 ? `<small class="mem" title="${esc(t('home.memHint', '这个服务当前占用的内存'))}">${formatBytes(service.memory)}</small>` : ''}</span>`).join('')
-    + (((info && info.realmsOn) || []).map(realm => `<span class="mini-service"><span class="light ${realm.state === 'running' && !App.state.stoppingAll ? 'on' : 'busy'}"></span>${esc(realmShort(realm.key))}</span>`).join(''));
+  const realmsOn = (info && info.realmsOn) || [];
+  //By leewheel 20261208 bug_192 玩家（QQ 82556538，2026-12-07 03:35）反馈：
+  // 只跑国度（鲜活世界）时，信息条里还挂着一条灰着的 CoA —— 截图里他用红框圈出来了，
+  // 看着像"明明启动了却少一个服务"。CoA 世界服是基础档：它自己没在跑、又有国度在跑的时候，
+  // 这一条只是陪衬，不再显示；它自己在跑或正在启停时照常显示 —— 真实状态不能藏。
+  const coaWorld = services.find(service => /world/i.test(service.id));
+  const coaIdle = !!coaWorld && realmsOn.length > 0 && !['running', 'starting', 'stopping'].includes(coaWorld.state);
+  const shown = coaIdle ? services.filter(service => service !== coaWorld) : services;
+  //End By leewheel
+  //By leewheel 20261208 bug_192 老大反馈：玩鲜活世界时，那个国度的运行状态没有内存占用数字
+  //（MySQL 和登录服都有，就它没有）。根因是 realms.status() 原来不返回 memory，现在后端补上了，
+  // 这里两个循环共用同一段模板，账目口径一致（没在跑就 0，0 就不显示）。
+  const mem = value => (value > 0 ? `<small class="mem" title="${esc(t('home.memHint', '这个服务当前占用的内存'))}">${formatBytes(value)}</small>` : '');
+  //End By leewheel
+  return shown.map(service => `<span class="mini-service"><span class="light ${service.state === 'running' ? 'on' : service.state === 'starting' || service.state === 'stopping' ? 'busy' : 'off'}"></span>${esc(/world/i.test(service.id) && App.state.realms?.available ? realmShort('coa') : service.name)}${mem(service.memory)}</span>`).join('')
+    + (realmsOn.map(realm => `<span class="mini-service"><span class="light ${realm.state === 'running' && !App.state.stoppingAll ? 'on' : 'busy'}"></span>${esc(realmShort(realm.key))}${mem(realm.memory)}</span>`).join(''));
 }
 
 //By leewheel 2026年12月2日 「机器人面板」页：机器人仪表盘直接嵌在启动器窗口里（iframe），不再弹系统浏览器。
@@ -1020,17 +1033,11 @@ function homeLinks() {
   return `<span class="news-links">${App.state.feed?.discord?.invite ? `<button class="link-button" data-action="feed-open" data-kind="discord">${icon('discord')}${esc(t('home.discordJoin', 'Join the Discord'))}</button>` : ''}</span>`;
 }
 
-//By leewheel 2026年11月19日 首页把**每一个已建的国度**都列成一行小卡片（含已停止/已关闭），
-// 一眼看出哪个在跑、哪个停了；点一下进国度页。少于两个国度时不显示（省地方）。
-function realmStrip(info) {
-  const list = (info.realms || []).filter(realm => realm.state !== 'absent');
-  if (list.length < 2) return '';
-  const stateText = state => ({
-    running: t('realms.running', '运行中'), starting: t('realms.starting', '启动中'), stopping: t('realms.stopping', '停止中'),
-    stopped: t('realms.stopped', '已停止'), disabled: t('realms.disabled', '已关闭'), foreign: t('realms.foreignShort', '端口被占'),
-  }[state] || state);
-  return `<div class="realm-strip">${list.map(realm => `<button class="realm-chip st-${esc(realm.state)}" data-tab="realms" title="${esc(`${realm.name || realmTitle(realm.key)} · ${t('realms.port', 'Port')} ${realm.worldPort}`)}"><i class="dot"></i><span>${esc(realmTitle(realm.key) || realm.name || realm.key)}</span><small>${esc(stateText(realm.state))}</small></button>`).join('')}</div>`;
-}
+//By leewheel 2026年12月8日 首页那排国度快捷条（Wildcard / Warcraft Reborn / Free Pick / Malfurion 一排小卡片）整个删除：
+// 老大 2026-12-08 指出纯属多此一举 —— 它上面那条 mini-services 已经在报在跑的服务跟内存了，
+// 这里再把每个国度连"已停止"一起列一遍，只是把停着的国度也摊在首页当噪音。
+// 国度本身的功能一点没少：顶栏「国度」页、国度卡片、国度切换器全都照旧（那里的 CoA 也必须保留，功能必需）。
+//End By leewheel
 
 function feedNewsRow(links = true) {
   const notes = App.state.notes || [];

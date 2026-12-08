@@ -496,6 +496,13 @@ function versionReady(version) {
 async function status(root, { live: withLive = true } = {}) {
   const version = botsVersion(root);
   const supported = fs.existsSync(worldExe(root)) && versionReady(version);
+  //By leewheel 20261208 bug_192 国度的运行状态要有内存占用：进程表（tasklist，4 秒缓存）本来就带回 memory，
+  // 但 status() 以前从不返回它 —— 只有 live:stats 那条路径事后一个个补（每个国度一次 tasklist），
+  // 于是首页那条信息条上鲜活世界的灯亮着、后面却没有内存数字，国度页也一样看不到。
+  // 这里一次取全，status() 的所有调用方（首页、国度页、控制台）都直接拿得到；不再需要事后补。
+  // 没装世界服时不必去查进程表（absent 的国度没有内存可显示）。
+  const procs = supported ? await worldProcesses() : [];
+  //End By leewheel
   const list = [];
   for (const [key, m] of Object.entries(MODES)) {
     const saved = await realmFile(root, key);
@@ -527,6 +534,10 @@ async function status(root, { live: withLive = true } = {}) {
       firstStart: !saved.startedOnce, worldPort: p.worldPort, raPort: p.raPort, bots, online: open ? botsOnline(root, key) : null,
       changed, autostart: saved.autostart === true, players: info?.players ?? null, characters: info?.characters ?? null, uptime: info?.uptime || '',
       tick: info?.tick ?? null, tickMean: info?.tickMean ?? null, pid: pid || null,
+      //By leewheel 20261208 bug_192 这个国度自己那份世界服的工作集（加载中也有：端口还没开、进程已经在吃内存了）。
+      // 没在跑就是 0，界面据此不显示，免得一排 0 MB 反而看不懂。
+      memory: pid ? (procs.find(row => row.pid === Number(pid))?.memory || 0) : 0,
+      //End By leewheel
     });
   }
   // Realms made before (a beta) stay reachable even on an older CoA Bots, to stop or remove them.

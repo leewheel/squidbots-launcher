@@ -1018,6 +1018,11 @@ async function serverInfo() {
   if (!config.server) return null;
   const folder = serverPath();
   const found = serverControl();
+  //By leewheel 20261208 bug_192 下面 realmsOn 和 realms 原来各调一次 realms.status()：同一次 serverInfo() 里
+  // 要跑两遍 netstat + tasklist（首页每 5~10 秒刷一次，纯属白烧，国度的归属判定也白算两遍）。
+  // 一次读回来两个字段共用。注意 status() 现在还会算国度的内存（见 realms.cjs），更不该读两遍。
+  const realmList = folder ? (await realms.status(folder, { live: false }).catch(() => ({ realms: [] }))).realms : [];
+  //End By leewheel
   return {
     path: folder,
     installed: !!folder && !!(await statOrNull(path.join(folder, config.server.requiredExecutable)).catch(() => null)),
@@ -1051,12 +1056,15 @@ async function serverInfo() {
     //By leewheel 2026年11月6日 内置机器人的“重建机器人”也要能用：没有外部命令时走模块自带的一次性删除开关
     canPurgeBots: !!config.server.commands.purgeBots || builtInBots(folder),
     // The extra realms whose world runs or starts: the home page counts the server as running with them alone.
-    realmsOn: folder ? (await realms.status(folder, { live: false }).catch(() => ({ realms: [] }))).realms.filter(realm => ['running', 'starting'].includes(realm.state)).map(realm => ({ key: realm.key, state: realm.state })) : [],
+    //By leewheel 20261208 bug_192 把国度的内存也带给首页信息条（realms.status() 现在自己算好），
+    // 否则信息条上只有 MySQL 和登录服有数字，正在跑的国度反而没有，玩家以为它没起来。
+    realmsOn: realmList.filter(realm => ['running', 'starting'].includes(realm.state)).map(realm => ({ key: realm.key, state: realm.state, memory: realm.memory || 0 })),
+    //End By leewheel
     //By leewheel 2026年11月19日 首页把**每一个**国度都列出来（含未创建/已关闭/停止），点一下进国度页。
     // 只读文件、不连库（live:false），不会拖慢首页。
-    realms: folder ? (await realms.status(folder, { live: false }).catch(() => ({ realms: [] }))).realms
+    realms: realmList
       .filter(realm => realm.state !== 'absent')
-      .map(realm => ({ key: realm.key, name: realm.name || '', state: realm.state, worldPort: realm.worldPort })) : [],
+      .map(realm => ({ key: realm.key, name: realm.name || '', state: realm.state, worldPort: realm.worldPort })),
   };
 }
 
@@ -2206,7 +2214,8 @@ function registerIpc() {
     // Their consoles are asked at most every 15 s (a world loaded with bots answers slowly).
     if (!liveRealms.at || Date.now() - liveRealms.at > 15000 || liveRealms.root !== serverPath()) {
       const list = (await realms.status(serverPath()).catch(() => ({ realms: [] }))).realms;
-      for (const realm of list) if (realm.state === 'running' && realm.pid) realm.memory = await live.processMemory(realm.pid);
+      //By leewheel 20261208 bug_192 realms.status() 现在自己带 memory（一次进程表取全，见 realms.cjs），
+      // 原来这里逐个国度再打一次 tasklist 纯属重复，删掉。live.cjs 的 withRealms 读的还是 realm.memory，不用改。
       liveRealms = { at: Date.now(), root: serverPath(), list };
     }
     // The crash reports of the last 7 days: does the server crash or not.
