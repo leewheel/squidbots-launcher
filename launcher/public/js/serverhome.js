@@ -721,11 +721,14 @@ function serviceChips(info) {
   const realmsOn = (info && info.realmsOn) || [];
   //By leewheel 20261208 bug_192 玩家（QQ 82556538，2026-12-07 03:35）反馈：
   // 只跑国度（鲜活世界）时，信息条里还挂着一条灰着的 CoA —— 截图里他用红框圈出来了，
-  // 看着像"明明启动了却少一个服务"。CoA 世界服是基础档：它自己没在跑、又有国度在跑的时候，
-  // 这一条只是陪衬，不再显示；它自己在跑或正在启停时照常显示 —— 真实状态不能藏。
+  // 看着像"明明启动了却少一个服务"。
+  //By leewheel 2026年12月8日 老大更正并定案（实弹：只勾 Malfurion，首页却先闪出「CoA 4.9 GB」）：
+  // 「我在国度里面勾选了什么，这个地方就应该显示什么国度，而不是 CoA 始终显示」。
+  // 现在只要信息条上有国度（含刚勾上、排队、启动中），CoA 这条基础档就不显示；
+  // 只有玩家真的没勾任何国度、CoA 自己是唯一世界服时才显示它。CoA 自己在跑时的真实状态在国度卡片上看，
+  // 这里不再拿它冒充"当前选择的国度"。
   const coaWorld = services.find(service => /world/i.test(service.id));
-  const coaIdle = !!coaWorld && realmsOn.length > 0 && !['running', 'starting', 'stopping'].includes(coaWorld.state);
-  const shown = coaIdle ? services.filter(service => service !== coaWorld) : services;
+  const shown = realmsOn.length > 0 && coaWorld ? services.filter(service => service !== coaWorld) : services;
   //End By leewheel
   //By leewheel 20261208 bug_192 老大反馈：玩鲜活世界时，那个国度的运行状态没有内存占用数字
   //（MySQL 和登录服都有，就它没有）。根因是 realms.status() 原来不返回 memory，现在后端补上了，
@@ -774,6 +777,10 @@ App.pages.dashboard = {
           <p class="cdc-eyebrow">SQUIDBOTS</p>
           <h2>${icon('layers')}${esc(t('dash.title', '机器人面板'))}</h2>
           <p>${esc(t('dash.notRunning', '面板现在没有运行。启动后直接在这里显示，不会打开浏览器。'))}</p>
+          //By leewheel 2026年12月8日 端口被别的程序（例如另一个整合包的世界服）占着时说清楚，
+          // 不再给一块白屏，也不让玩家对着「启动面板」反复点却没反应。
+          ${d.blockedBy ? `<p class="dash-blocked">${esc(t('dash.blocked', '面板端口 {port} 被别的程序占着（{who}），所以这里显示不了。关掉那个程序再启动面板。', { port: d.port || 8088, who: d.blockedBy }))}</p>` : ''}
+          //End By leewheel
           <p class="cdc-credit">${esc(t('dash.notRunningHint', '面板会占一点内存和 CPU：只是看数据的话，看完可以关掉。'))}</p>
         </div>
         <div class="cdc-side">
@@ -1117,7 +1124,15 @@ setTimeout(refreshLive, 1500);
 
 // ---------------------------------------------------------------- console
 App.state.consoleLog = [];
-const CONSOLE_QUICK = ['server info', 'account onlinelist', 'saveall', 'playerbots rndbot stats'];
+//By leewheel 2026年12月8日 快捷命令带中文标签：最后一项是玩家反馈的机器人卡死一键解卡
+const CONSOLE_QUICK = [
+  { command: 'server info', label: 'server info' },
+  { command: 'account onlinelist', label: 'account onlinelist' },
+  { command: 'saveall', label: 'saveall' },
+  { command: 'playerbots rndbot stats', label: 'playerbots rndbot stats' },
+  { command: 'coaworld recovery unstuck', labelKey: 'console.unstuckBots' },
+];
+//End By leewheel
 // The console page: the server commands, or SQL on the repack databases (for what the support asks).
 function consoleTabs() {
   const mode = App.state.consoleMode || 'commands';
@@ -1147,7 +1162,7 @@ function consoleView() {
   const realm = App.state.consoleRealm || 'coa';
   if (!App.state.realms && App.state.server?.path) loadRealms();
   return `<div class="page classic"><div class="srv-tabs-row console-row">${consoleTabs()}${realmPicker(realm, 'console-realm')}</div>${createdRealms().length > 1 ? realmBanner(realm, t('realms.consoleOn', 'The commands go to this realm only.')) : ''}<section class="panel console-panel">
-    <header><h2>${icon('terminal')}${esc(t('console.title', 'World console'))}</h2><div class="button-row">${CONSOLE_QUICK.map(command => `<button class="button ghost small" data-action="console-quick" data-command="${esc(command)}">${esc(command)}</button>`).join('')}<button class="button ghost small" data-action="chars-dialog">${icon('download')}${esc(t('chars.title', 'Export / import a character'))}</button></div></header>
+    <header><h2>${icon('terminal')}${esc(t('console.title', 'World console'))}</h2><div class="button-row">${CONSOLE_QUICK.map(quick => `<button class="button ghost small" data-action="console-quick" data-command="${esc(quick.command)}">${esc(quick.labelKey ? t(quick.labelKey, quick.command) : quick.label)}</button>`).join('')}<button class="button ghost small" data-action="chars-dialog">${icon('download')}${esc(t('chars.title', 'Export / import a character'))}</button></div></header>
     <p class="muted small">${esc(t('console.hint', 'The server commands, as in World_Console.bat (the worldserver must run). Up and down arrows bring back the last commands.'))}</p>
     <div class="console-log" id="console-log">${log || `<p class="muted">${esc(t('console.empty', 'Type a command below, for example server info.'))}</p>`}</div>
     <form class="console-form" id="console-form"><span>AC&gt;</span><input id="console-input" autocomplete="off" spellcheck="false" maxlength="500" placeholder="server info"><button class="button primary small" type="submit">${esc(t('console.send', 'Send'))}</button></form>
