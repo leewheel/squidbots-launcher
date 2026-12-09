@@ -298,7 +298,13 @@ async function processOf(root, key) {
   const expected = path.basename(String(state.exe || worldExe(root))).toLowerCase();
   //By leewheel 2026年11月15日 进程表只有映像名：映像名与记录一致即认，不再核对完整路径。
   const actual = row ? (row.file ? path.basename(row.file).toLowerCase() : String(row.name || '').toLowerCase()) : '';
-  if (!row || actual !== expected || (row.file && !insideRoot(root, row.file))) {
+  //By leewheel 2026年12月8日 老大实弹：只勾 Malfurion，首页却闪出「CoA 4.9 GB」。
+  // 根因之一：进程表有 4 秒缓存，国度刚 spawn 的那几秒查不到它的 PID，原来的 `!row` 就把
+  // .state.json 当过期删掉了 —— 国度进程从此变成"野进程"，主服 status() 认领它、显示成 CoA 加载中。
+  // 现在分两种：PID 明确还活着但表里暂时没有 → 认，且**绝不删记录**；
+  // 只有表里确实有这个 PID、却是对不上的程序（PID 被复用）才删。
+  if (!row) return Number(state.pid);
+  if (actual !== expected || (row.file && !insideRoot(root, row.file))) {
     try { await fsp.unlink(file); } catch {}
     return 0;
   }

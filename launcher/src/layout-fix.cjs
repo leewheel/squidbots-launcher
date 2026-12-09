@@ -22,7 +22,12 @@ const SERVER_DIRS = /^(configs|ClientData|mysql|Settings|logs|Crashes|reference|
 // 客户端：这些名字出现在根目录就归到 Client\
 const CLIENT_EXES = /^(ascension|wow|wow-64|ascension-64|mmgr64|wowerror|divxtac)\.exe$/i;
 const CLIENT_DLL = /^(d3d8|d3d9|d3d10core|d3d11|dxgi|dxvk|discord_game_sdk|divxdecoder|xviddecoder|extensions|memorybridge)\.(dll|conf|log)$/i;
-const CLIENT_DIRS = /^(Data|Interface|Fonts|Fonts\.loose|WTF|Cache|Language|Mapblp|x64|DLL_Logs|Screenshots|错误截图|Document)$/i;
+//By leewheel 2026年12月9日 去掉 Mapblp：那不是客户端目录，是老大汉化地图时建的 BLP 工具/素材工作区
+// （BlpShell.cs、_清单.tsv、注册BLP查看与预览.ps1、Cursor/ 等，几千个文件）。判据是客户端本体：
+// Ascension.exe 与 Extensions.dll 里 "Mapblp" 出现 0 次，客户端根本不读它。
+// 以前把它列在这里，首次归位会把它当客户端目录搬进 Client\；repack 的 Client 是从 chs 整体拷贝的，
+// 于是这份 650MB 的工作区一路被带进发布包、又被更新包扫进去，最后卡在「核对文件落地」。
+const CLIENT_DIRS = /^(Data|Interface|Fonts|Fonts\.loose|WTF|Cache|Language|x64|DLL_Logs|Screenshots|错误截图|Document)$/i;
 const CLIENT_FILES = /^(realmlist\.wtf|ascension\.ok|client-release\.json|hd_patches_description\.txt|readme\.txt|\.coa-races\.lock)$/i;
 
 const isLauncher = name => /^coa.*\.exe$/i.test(name) || /launcher/i.test(name) || name === 'Update' || name === '.coa-launcher';

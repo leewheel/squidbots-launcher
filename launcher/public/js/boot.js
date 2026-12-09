@@ -353,6 +353,10 @@ App.actions['whats-new-ok'] = () => dialog.close();
   $('#win-close').innerHTML = icon('close');
   const data = await App.api.bootstrap();
   Object.assign(App.state, { config: data.config, settings: data.settings, client: data.client, version: data.version, launcherUpdate: data.launcherUpdate });
+  //By leewheel 2026年12月9日 首帧就用后端那次廉价预检决定「国度」标签要不要出现（见 main.cjs 的 realmsPresent）：
+  // 不用等 realms:status 那份带统计的慢数据，避免启动头十几秒标签栏少一项。
+  App.state.realmsPresent = data.realmsPresent === true;
+  //End By leewheel
   applyTheme(data.settings.theme);
   await loadLocale(data.settings.language);
   $('#settings-button').title = t('settings.title', 'Settings');

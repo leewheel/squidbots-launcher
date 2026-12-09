@@ -736,7 +736,15 @@ function serviceChips(info) {
   const mem = value => (value > 0 ? `<small class="mem" title="${esc(t('home.memHint', '这个服务当前占用的内存'))}">${formatBytes(value)}</small>` : '');
   //End By leewheel
   return shown.map(service => `<span class="mini-service"><span class="light ${service.state === 'running' ? 'on' : service.state === 'starting' || service.state === 'stopping' ? 'busy' : 'off'}"></span>${esc(/world/i.test(service.id) && App.state.realms?.available ? realmShort('coa') : service.name)}${mem(service.memory)}</span>`).join('')
-    + (realmsOn.map(realm => `<span class="mini-service"><span class="light ${realm.state === 'running' && !App.state.stoppingAll ? 'on' : 'busy'}"></span>${esc(realmShort(realm.key))}${mem(realm.memory)}</span>`).join(''));
+    //By leewheel 2026年12月9日 老大实弹：服务器根本没启动，Malfurion 那个灯却在闪。
+    // 根因：昨天为了让信息条显示"玩家勾了哪个国度"，realmsOn 开始带 autostart 的 stopped 国度，
+    // 而这里的灯只写了「running → on，否则一律 busy」——停着的国度就被画成闪烁的忙灯。
+    // 灯必须照实：跑着才亮，正在启停/排队才闪，其余（停着、被关闭、端口被别人占）一律灰。
+    + (realmsOn.map(realm => {
+      const light = realm.state === 'running' && !App.state.stoppingAll ? 'on'
+        : ['starting', 'stopping', 'queued'].includes(realm.state) ? 'busy' : 'off';
+      return `<span class="mini-service"><span class="light ${light}"></span>${esc(realmShort(realm.key))}${mem(realm.memory)}</span>`;
+    }).join(''));
 }
 
 //By leewheel 2026年12月2日 「机器人面板」页：机器人仪表盘直接嵌在启动器窗口里（iframe），不再弹系统浏览器。
@@ -927,7 +935,11 @@ function playButton() {
 App.actions['game-play'] = button => guard(async () => {
   const info = App.state.server;
   const world = info?.services?.find(service => /world/i.test(service.id));
-  const startServer = !!info?.installed && !!world && world.state !== 'running' && !(info.realmsOn || []).length;
+  //By leewheel 2026年12月9日 realmsOn 现在也会带上"勾了随服务器启动但还停着"的国度，
+  // 判"要不要先帮玩家起服"只能数真正在跑/在起的，否则永远不算要启动。原先这里直接看 realmsOn.length 会因为
+  // 一个停着的 autostart 国度就把游戏按钮锁成"不用起服"，玩家点开始游戏反而连不上。
+  const realmLive = (info?.realmsOn || []).filter(realm => ['running', 'starting'].includes(realm.state)).length;
+  const startServer = !!info?.installed && !!world && world.state !== 'running' && !realmLive;
   if (startServer) toast(t('home.playStarting', 'The server starts first; the game opens as soon as the world is ready (a few minutes).'));
   const result = await App.api.gamePlay({ startServer });
   if (!result?.started) return;

@@ -62,10 +62,16 @@ test('启动前先分清端口是谁的：别人的程序占着要报错，不�
   assert.match(src, /Port \$\{saved\.worldPort\} was taken by another program while starting/, '启动过程中端口被抢也要报错并停掉刚起的进程');
 });
 
+//By leewheel 2026年12月8日 bug_启动器状态：老大只勾鲜活世界、没勾 CoA，首页却显示「CoA 6.5 GB」且灯闪。
+// 国度的 .state.json 会丢（processOf 在进程表暂时读不到时就自删），单靠它排除不住国度进程。
+// 现在 realmPids() 还要按国度 realm.json 里的 worldPort 取监听者 PID，所以变成异步，这里同步更新断言。
 test('主服不会把国度的世界服认成自己在加载（同一个 worldserver.exe）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'server-control.cjs'), 'utf8');
-  assert.match(src, /const others = realmPids\(this\.root\);/, '主服判定“加载中”时必须排除国度自己的进程');
+  assert.match(src, /const others = await realmPids\(this\.root\);/, '主服判定“加载中”时必须排除国度自己的进程');
   assert.match(src, /!others\.has\(row\.pid\)/);
+  assert.match(src, /async function realmPids\(root\)/, '国度 pid 判定要能异步查端口');
+  assert.match(src, /realm\?\.worldPort/, '状态文件丢了也要按国度端口认出它的世界服进程');
 });
+//End By leewheel
 
 test.after(() => { try { fs.rmSync(root, { recursive: true, force: true }); } catch {} });

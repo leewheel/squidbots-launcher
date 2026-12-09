@@ -6,6 +6,10 @@ const fsp = require('node:fs/promises');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+//By leewheel 2026年12月8日 面板状态要核对监听者是不是 python；复用进程表（一次 tasklist，缓存 3 秒），
+// 不再为一次状态查询冷启 PowerShell。
+const { processTable } = require('./proc-table.cjs');
+//End By leewheel
 
 const portOpen = port => new Promise(resolve => {
   const socket = net.connect({ host: '127.0.0.1', port });
@@ -65,10 +69,25 @@ class Dashboard {
     const { script, python } = this.paths(root);
     const available = fs.existsSync(script) && fs.existsSync(python);
     const port = await this.port(root);
-    const running = available && await portOpen(port);
+    const open = available && await portOpen(port);
+    //By leewheel 2026年12月8日 老大实弹：机器面板整页白屏。8088 被 E 盘另一个整合包的 worldserver.exe 占着，
+    // status() 原来只看「端口能连上」就报运行，于是把别人的世界服塞进 iframe，渲染出来是一片白。
+    // 现在要核对监听者：本启动器自己起的面板进程（child.pid）直接算；否则监听者必须是本包的 python.exe。
+    // 查不到 PID（权限/竞态）时宁可判「没在跑」，给玩家启动按钮，也不塞一个来路不明的页面。
+    let running = false;
+    let blockedBy = '';
+    if (open) {
+      const owner = await portOwnerPid(port);
+      const mine = !!this.child && this.root === root && Number(this.child.pid) === owner;
+      const row = (await processTable().catch(() => [])).find(item => item.pid === owner);
+      const minePython = !!row && /^python(?:w)?\.exe$/i.test(String(row.name || ''));
+      running = mine || minePython;
+      if (!running) blockedBy = owner ? `PID ${owner}` : '未知程序';
+    }
+    //End By leewheel
     let version = '';
     try { version = /^##\s*([\d.]+)/m.exec(fs.readFileSync(path.join(this.paths(root).folder, 'CHANGELOG.md'), 'utf8'))?.[1] || ''; } catch {}
-    return { available, running, managed: !!this.child && this.root === root, port, url: `http://localhost:${port}/`, version };
+    return { available, running, blockedBy, managed: !!this.child && this.root === root, port, url: `http://localhost:${port}/`, version };
   }
 
   //By leewheel 2026年11月8日 仪表盘必须连「这个整合包自己的」数据库和配置：

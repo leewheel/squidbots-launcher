@@ -44,7 +44,15 @@ const App = {
     //By leewheel 2026-11-02 把当前页写到 body[data-tab]，主页的北郡修道院背景按它显示
     document.body.dataset.tab = App.state.tab || '';
     // Server edition: Home, Realms, Modules on the left of the crest; Verification, Management and Console on its right.
-    const serverTabs = [['home', 'home', t('tab.home', 'Home')], ...(App.state.realms?.available ? [['realms', 'globe', t('tab.realms', 'Realms')]] : []), ['modules', 'addons', t('tab.modules', 'Modules')],
+    //By leewheel 2026年12月9日 老大实弹：一打开启动器「国度」标签不见了，以为被我删了。
+    // 根因不是删了，是**出现得太晚**：标签原来只认 realms 那份状态（第二个接口，还带 live 统计，最慢要十几秒），
+    // 而首页用的 serverInfo 早就回来了。这十几秒里标签栏就没有国度，看着像功能没了。
+    // 现在先用 serverInfo 已经带回的国度列表兜底（它同样是真实数据，没有国度就是空数组），
+    // 等 realms 状态回来再以它为准 —— 有国度立刻显示，不会闪没，也不会对没有国度的包误显示。
+    const realmsKnown = App.state.realms
+      ? !!App.state.realms.available
+      : (Array.isArray(App.state.server?.realms) && App.state.server.realms.length > 0) || App.state.realmsPresent === true;
+    const serverTabs = [['home', 'home', t('tab.home', 'Home')], ...(realmsKnown ? [['realms', 'globe', t('tab.realms', 'Realms')]] : []), ['modules', 'addons', t('tab.modules', 'Modules')],
       //By leewheel 2026年12月2日 「COA 数据信息」标签：资料站直接嵌在启动器里看（首页那张卡片也进这里）
       ['coadata', 'book', t('tab.coadata', '数据信息')],
       //By leewheel 2026年12月2日 「机器人面板」标签：机器人仪表盘直接嵌在启动器里看，不再开浏览器

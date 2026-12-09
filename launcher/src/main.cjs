@@ -1058,7 +1058,12 @@ async function serverInfo() {
     // The extra realms whose world runs or starts: the home page counts the server as running with them alone.
     //By leewheel 20261208 bug_192 把国度的内存也带给首页信息条（realms.status() 现在自己算好），
     // 否则信息条上只有 MySQL 和登录服有数字，正在跑的国度反而没有，玩家以为它没起来。
-    realmsOn: realmList.filter(realm => ['running', 'starting'].includes(realm.state)).map(realm => ({ key: realm.key, state: realm.state, memory: realm.memory || 0 })),
+    //By leewheel 2026年12月8日 老大：「我在国度里勾选了什么，信息条就该显示什么国度，不要始终显示 CoA」。
+    // 原来只收 running/starting：国度刚点启动、正在排队（queued）或勾了「随服务器启动」还没轮到它时，
+    // 这里空着，信息条就只剩 CoA 那条误判出来的加载灯。现在把这些"玩家已经勾了、马上要起"的国度也带上，
+    // 界面按勾选显示国度，CoA 那条由 serviceChips() 判断为陪衬后藏掉。
+    realmsOn: realmList.filter(realm => ['running', 'starting', 'queued'].includes(realm.state) || (realm.autostart && realm.state !== 'absent' && realm.state !== 'disabled')).map(realm => ({ key: realm.key, state: realm.state, memory: realm.memory || 0 })),
+    //End By leewheel
     //End By leewheel
     //By leewheel 2026年11月19日 首页把**每一个**国度都列出来（含未创建/已关闭/停止），点一下进国度页。
     // 只读文件、不连库（live:false），不会拖慢首页。
@@ -1203,7 +1208,25 @@ function registerIpc() {
     const layout = smokeDir ? { chinesePath: false, badFolders: [] } : startupLayout();
     const t2 = Date.now();
     launcherLog(`[boot] bootstrap clientInfo ${t1 - t0}ms / startupLayout ${t2 - t1}ms / 合计 ${t2 - t0}ms`);
-    return { config: publicConfig(), settings, client, version: appVersion(), launcherUpdate: launcherUpdates.status, smoke: !!smokeDir, whatsNew: whatsNew(), layout };
+    //By leewheel 2026年12月9日 老大实弹：「国度」标签在启动后有十几秒不出现，看着像被删了。
+    // 它原来要等 realms:status（带 live 统计，最慢十几秒）才渲染，而首屏早就在等 bootstrap。
+    // 这里只做一次极廉价的文件判断（服务器目录里有没有国度定义），首帧就能决定标签显隐，
+    // 等 realms 状态回来再以它为准。读不到就返回 false，绝不让首屏卡在这上面。
+    const realmsPresent = (() => {
+      const folder = serverPath();
+      if (!folder) return false;
+      try {
+        // ⚠️ 本文件的 fs 是 node:fs/promises，没有 readdirSync/existsSync，必须显式取同步模块
+        const sync = require('node:fs');
+        const dir = path.join(folder, 'Royaumes');
+        return sync.readdirSync(dir, { withFileTypes: true }).some(entry => {
+          if (!entry.isDirectory()) return false;
+          return sync.existsSync(path.join(dir, entry.name, 'realm.json'));
+        });
+      } catch { return false; }
+    })();
+    //End By leewheel
+    return { config: publicConfig(), settings, client, version: appVersion(), launcherUpdate: launcherUpdates.status, smoke: !!smokeDir, whatsNew: whatsNew(), layout, realmsPresent };
   });
   //End By leewheel
   //By leewheel 2026年11月7日 端口检查与强制关闭（启动器启动时自动扫一次，界面给按钮）

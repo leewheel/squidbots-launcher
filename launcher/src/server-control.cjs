@@ -355,7 +355,8 @@ class ServerControl {
     const rows = await runningInside();
     //By leewheel 2026年11月8日 只认本服务自己的 exe（MySQL 就是 Server\mysql\bin\mysqld.exe），
     // 包内别处的同名程序不再算成“本服务正在加载”；国度自己的世界服进程也要排除（同一个 exe）。
-    const others = realmPids(this.root);
+    //By leewheel 2026年12月8日 国度 pid 现在还要按端口取，realmPids() 改成异步了。
+    const others = await realmPids(this.root);
     return rows.find(row => this.ownsRow(service, row) && !others.has(row.pid)) || null;
     //End By leewheel
   }
@@ -366,7 +367,8 @@ class ServerControl {
     //By leewheel 2026年11月11日 首页要显示每个服务占多少内存：进程表一次查回来（缓存 4 秒），
     // 不要在 map 里为每个服务各打一次 PowerShell。
     const rows = await runningInside().catch(() => []);
-    const others = realmPids(this.root);
+    //By leewheel 2026年12月8日 国度 pid 除 .state.json 外还按端口取（见 realmPids），异步等待一次即可。
+    const others = await realmPids(this.root);
     const results = await Promise.all(this.services.map(async service => {
       const open = await portOpen(service.port);
       const transient = this.states.get(service.id);
@@ -851,23 +853,45 @@ class ServerControl {
 }
 
 //By leewheel 2026年11月8日 国度与主服共用同一个 worldserver.exe：国度在跑时，按 exe 路径归属会把国度进程
-// 认成主服“正在加载”，主服卡就永远转圈（8085 一直不开）。这里把国度自己的进程记录
-// （Royaumes\<key>\.state.json 里的 pid，且确认还活着）排除掉，主服只认剩下的那些。
-function realmPids(root) {
+// 认成主服“正在加载”，主服卡就永远转圈（8085 一直不开）。这里把国度自己的进程排除掉，主服只认剩下的那些。
+//By leewheel 2026年12月8日 bug_启动器状态：老大只勾了鲜活世界、没勾 CoA，首页却显示「CoA 6.5 GB」且灯在闪。
+// 根因：原来只从 Royaumes\<key>\.state.json 读国度 pid；那个文件会被 processOf() 在进程表暂时读不到时自删，
+// 而且手动起的国度根本不会写它。文件一丢，国度进程就被当成主服「正在加载」——灯闪 + 读到国度的 6.5 GB。
+// 现在补第二条判据：各国度 realm.json 里的 worldPort，监听它的 PID 一定是国度那份世界服。
+// 端口证据取自 listening() 的 3 秒 netstat 缓存，跟 status() 本来就要查的是同一次调用，零额外进程。
+async function realmPids(root) {
   const out = new Set();
-  try {
-    for (const entry of fs.readdirSync(path.join(root, 'Royaumes'), { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
+  let dirs = [];
+  try { dirs = fs.readdirSync(path.join(root, 'Royaumes'), { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch {}
+  // 证据一：国度自己的进程记录（启动器拉起的国度）
+  for (const entry of dirs) {
+    try {
+      const state = JSON.parse(fs.readFileSync(path.join(root, 'Royaumes', entry.name, '.state.json'), 'utf8'));
+      const pid = Number(state?.pid);
+      if (!pid) continue;
+      try { process.kill(pid, 0); out.add(pid); } catch {}
+    } catch {}
+  }
+  // 证据二：国度端口的监听者。状态文件丢了、或国度不是启动器起的，都靠这条兜住。
+  // 只认监听这个端口的 worldserver.exe，避免别人的程序碰巧占了 8485 就把主服判成 stopped。
+  const stdout = await listening().catch(() => '');
+  if (stdout) {
+    const rows = await runningInside().catch(() => []);
+    const worldPids = new Set(rows.filter(row => /^worldserver\.exe$/i.test(String(row.name || ''))).map(row => Number(row.pid)));
+    for (const entry of dirs) {
       try {
-        const state = JSON.parse(fs.readFileSync(path.join(root, 'Royaumes', entry.name, '.state.json'), 'utf8'));
-        const pid = Number(state?.pid);
-        if (!pid) continue;
-        try { process.kill(pid, 0); out.add(pid); } catch {}
+        const realm = JSON.parse(fs.readFileSync(path.join(root, 'Royaumes', entry.name, 'realm.json'), 'utf8'));
+        const port = Number(realm?.worldPort);
+        if (!port) continue;
+        const line = String(stdout).split(/\r?\n/).find(row => new RegExp(`:${port}\\s+\\S+\\s+LISTENING\\s+\\d+`).test(row));
+        const pid = Number(line?.trim().split(/\s+/).pop());
+        if (pid && worldPids.has(pid)) out.add(pid);
       } catch {}
     }
-  } catch {}
+  }
   return out;
 }
+//End By leewheel
 
 // netstat once for every question of the same tick (status() asks it for each running service).
 let netstatCache = { at: 0, job: null };

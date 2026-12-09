@@ -1058,6 +1058,9 @@ async function collectMpqPatchGroups(root) {
         for (const item of await walkFiles(full)) {
           groups.get(archiveRel).files.push({ file: item.file, arcName: item.rel.split(path.sep).join('\\') });
         }
+        //By leewheel 2026年12月9日 原来这里读 <档名>.listfile.txt 当“完整清单”，用来一次写出全量 listfile。
+        // 老大定案不再写 (listfile) 之后这条通道没有消费者了，直接停用：
+        // 清单唯一的作用就是写 listfile，留着只会让人以为包里少了份清单。
       } else {
         await walk(full);
       }
@@ -1654,8 +1657,10 @@ async function verifyInstalled({ folder, root, serverRoot, clientRoot }) {
   if (clientFrom) areas.push({
     label: 'Client', from: clientFrom, to: clientRoot,
     // data\mpq 是“注入进补丁档”的条目、data\dbc 是“注入进 MPQ + 拷进服务端 ClientData”，
-    // 这两类在客户端目录里本来就不该出现同名文件，不能按普通文件核对
-    skip: rel => /^data\/(mpq|dbc)(\/|$)/i.test(rel),
+    // 这两类在客户端目录里本来就不该出现同名文件，不能按普通文件核对。
+    //By leewheel 2026年12月9日 加上 mapblp：那是 BLP 工具工作区，applyUpdate 已经不复制它，
+    // 核对就必须同样跳过，否则包内残留 Mapblp 时又会报「目标位置没有这个文件」把整次更新判死。
+    skip: rel => /^data\/(mpq|dbc)(\/|$)/i.test(rel) || /^mapblp(\/|$)/i.test(rel),
   });
   for (const name of ['Runtime', 'CoA-Bots']) {
     const from = await findDir(content, [name]);
@@ -1843,7 +1848,11 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     //By leewheel 2026年11月5日 client\data\mpq\<档名>\<内部路径> 不是普通文件：要注入进 MPQ，不能照抄进 Client\
     result.client = await copyTree(clientFrom, clientRoot, {
       beforeOverwrite: snapshot.beforeOverwrite,
-      skip: rel => /^data\/mpq(\/|$)/i.test(rel),
+      //By leewheel 2026年12月9日 Mapblp 不是客户端资源，是老大汉化地图时建的工作区，客户端本体不读它
+      // （Ascension.exe / Extensions.dll 里 "Mapblp" 0 引用）。repack 的 Client 从 chs 整拷时把它带了进来，
+      // 打包又扫进了包，于是每次更新都往玩家客户端里塞几千个工具文件、还要逐个核对。
+      // 一律不复制：包里即使带了，也不落到玩家目录。
+      skip: rel => /^data\/mpq(\/|$)/i.test(rel) || /^mapblp(\/|$)/i.test(rel),
     });
     onLine(`客户端：${result.client} 个文件已放入 Client\\`);
   }
@@ -2023,16 +2032,104 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
         }
       }
       if (!fs.existsSync(workTarget)) throw new Error(`补丁档不存在，无法注入：${group.archiveRel}。更新中止`);
+      //By leewheel 2026年12月8日 分批注入：一次性把 1599 条塞进 patch-ZZM.mpq 会把归档写坏
+      // （实测 hiBlockPos 跑到 blockPos 前面，客户端整档读不到，中文地图与光标全丢）。
+      // 改成每批 80 条，逐批校验；同时新增的条目要登记进 (listfile)，否则按名字索引找不到。
       const items = [];
       for (const item of group.files) items.push({ arcName: item.arcName, content: await fsp.readFile(item.file) });
-      const outcome = mpq.injectMany(workTarget, items, { allowCreate: true, compress: true });
-      for (const one of outcome.results) {
-        if (!one.ok) throw new Error(`${group.archiveRel} 注入 ${one.arcName} 失败：${one.message || one.reason}。更新中止`);
-        result.mpqEntries = (result.mpqEntries || 0) + 1;
-        onLine(`注入 ${group.archiveRel} ← ${one.arcName}（${one.created ? '新增' : '替换'}，${(one.size / 1024).toFixed(0)} KB）`);
-        mpqDone++;
-        onPhaseProgress('mpq-entries', mpqDone, mpqTotal);
+      const MpqBatchSize = 80;
+      const addedArcNames = [];
+      //By leewheel 2026年12月9日 逐条核验：内容相同的**不替换**（老大 2026-12-09 定案）。
+      // injectMany 现在会先读档里现有字节逐字节比对，相同就原样跳过，只把"真变了"的写进去。
+      // 这里统计三个数：unchanged（内容没变、一个字没写）/ replaced（真的重写）/ created（新增）。
+      let mpqUnchanged = 0, mpqReplaced = 0, mpqCreated = 0;
+      for (let offset = 0; offset < items.length; offset += MpqBatchSize) {
+        const batch = items.slice(offset, offset + MpqBatchSize);
+        const outcome = mpq.injectMany(workTarget, batch, { allowCreate: true, compress: true });
+        for (const one of outcome.results) {
+          if (!one.ok) throw new Error(`${group.archiveRel} 注入 ${one.arcName} 失败：${one.message || one.reason}。更新中止`);
+          if (one.created) addedArcNames.push(one.arcName);
+          if (one.unchanged) {
+            mpqUnchanged++;
+          } else if (one.created) {
+            mpqCreated++;
+            result.mpqEntries = (result.mpqEntries || 0) + 1;
+            onLine(`注入 ${group.archiveRel} ← ${one.arcName}（新增，${(one.size / 1024).toFixed(0)} KB）`);
+          } else {
+            mpqReplaced++;
+            result.mpqEntries = (result.mpqEntries || 0) + 1;
+            onLine(`注入 ${group.archiveRel} ← ${one.arcName}（内容有变，重写，${(one.size / 1024).toFixed(0)} KB）`);
+          }
+          mpqDone++;
+          onPhaseProgress('mpq-entries', mpqDone, mpqTotal);
+        }
       }
+      if (mpqUnchanged) {
+        onLine(`${group.archiveRel} 核验完成：${mpqUnchanged} 条内容与档内一致，已跳过不替换`
+          + (mpqReplaced + mpqCreated ? `；${mpqReplaced} 条重写、${mpqCreated} 条新增` : '（本档无需改动）'));
+      }
+      result.mpqSkipped = (result.mpqSkipped || 0) + mpqUnchanged;
+      //End By leewheel
+      //By leewheel 2026年12月9日 新注入的条目必须登记进 (listfile)，否则 Ladik 这类工具会把它们
+      // 当成“没有路径的文件”显示在归档根目录（老大实弹：patch-ZZM.mpq 更新后根目录多出
+      // `Interface\Cursor\UnableRepeatableQuest2.blp` / `4.blp` 两个文件，就因为它们没进名单）。
+      // 上一次事故（listfile 被写成只剩 8 条）的根因不是“该不该写”，而是旧实现拿一份**残缺的名字集**
+      // 去覆盖整表：档里没有 listfile → base 为空 → 只把本次新增的 8 条写进去，原有 4635 条就此失名。
+      // 现在 appendToListfile 里有安全门：名单必须能覆盖档内**每一个文件条目**，覆盖不全就整份拒写
+      // （归档一字不改），所以只要档里已有一份完整 listfile，这次补登就是“原有全部 + 本次新增”，安全。
+      // 客户端找文件靠哈希表，不看 listfile；登记与否都不影响读取，登记是为了让归档“看得见、数得清”。
+      if (addedArcNames.length) {
+        try {
+          const reg = mpq.appendToListfile(workTarget, addedArcNames);
+          if (reg.ok) {
+            onLine(`${group.archiveRel} 新增 ${reg.added} 条并登记 (listfile)（清单共 ${reg.total} 条）`);
+          } else {
+            result.warnings.push(`${group.archiveRel} 新增 ${addedArcNames.length} 条，(listfile) 登记被安全门挡下（${reg.error || reg.reason}）：条目已在档内、客户端可正常读取，只是工具枚举看不到名字`);
+          }
+        } catch (error) {
+          result.warnings.push(`${group.archiveRel} 登记 (listfile) 出错：${error.message}（条目已注入，不影响客户端读取）`);
+        }
+      }
+      //End By leewheel
+      //By leewheel 2026年12月9日 【收尾：只修"表规模虚高"，绝不整档重压】
+      // 上一版这里是无条件 repackArchive（整档读完→全部重压→写新档→替换）。致命错误：
+      //   它在 patch-WB1(2.00 GB) / patch-WC2(2.08 GB) / patch-WC1(1.34 GB) 上跑，每个档要十几分钟，
+      //   主进程被同步的 zlib 占死，界面直接「未响应」——老大实弹卡在「注入客户端补丁档 1341/3164」，
+      //   下一条正是 2.00 GB 的 patch-WB1。老大判据：「LadiksMPQEditor 多少文件都没卡死过」，
+      //   说得对：Ladik 的 Add File 只往文件尾追加，从不重写整档，只有显式 compact 才碰全文件。
+      //
+      // 两条前提先纠正（都是我把"看着不对"当成"确实坏了"）：
+      //   ① 单块标志（0x81000200）不是坏档证据。真库 SFileReadFile.cpp:746 对单块走独立分支
+      //      ReadMpqFileSingleUnit（按 dwCmpSize 整块读），压根不看扇区偏移表。客户端原生档
+      //      patch-WB1 的 31 条、patch-ZZN 的 251 条就长这样，真库能正常读出来。
+      //      我按"改格式"去改它们 = 把好的改坏：patch-ZZN 实测 45 MB → 108 MB（整体压缩率 0.071，
+      //      拆成扇区后反而膨胀）。
+      //   ② 真正需要动手的只有一种：block/hash 表**规模虚高**（旧版启动器把 block 表翻倍扩过），
+      //      表现为真库数出的文件数虚高、Compact 报 10007(UNKNOWN_FILE_NAMES)。
+      //      这种情况**也不用重压内容**：只要重建两张表、把新表追加到文件尾、改 header 就行，
+      //      读的量是 99562*16 ≈ 1.6 MB，秒级。→ 走 rebuildTables。
+      //
+      // 体检本身是只读、只读两张索引表，毫秒级（inspectArchive）。
+      // 三种结局：needFull → 重建表；其余 → 一个字都不动，只打印一行结论。
+      try {
+        const health = mpq.inspectArchive(workTarget);
+        if (health.needFull) {
+          const rebuilt = mpq.rebuildTables(workTarget);
+          if (rebuilt.ok) {
+            onLine(`${group.archiveRel} 索引表重建：活条目 ${rebuilt.live}（原 block 表 ${health.blockEntries}、hash 表 ${health.hashEntries} → ${rebuilt.hashEntries}），`
+              + `块内容一条没动`);
+            result.mpqRepacked = (result.mpqRepacked || 0) + 1;
+          } else {
+            result.warnings.push(`${group.archiveRel} 索引表重建未完成（${rebuilt.reason}：${rebuilt.message || ''}），条目已在档内、客户端可正常读取`);
+          }
+        } else {
+          // 块格式本来就是真库格式（含客户端原生单块档），保持原样
+          onLine(`${group.archiveRel} 块格式已是真库格式（单块 ${health.single} / 多扇区 ${health.multi}），保持原样不重写`);
+        }
+      } catch (error) {
+        result.warnings.push(`${group.archiveRel} 归档体检出错：${error.message}（条目已注入，不影响客户端读取）`);
+      }
+      //End By leewheel
       //By leewheel 20261206 【服务端 DBC 同步，DBC 唯一落点是 mpq\<档名>\DBFilesClient\】
       // 老大 2026-12-06 定案：更新包不再有 client\data\dbc\ 这个目录，所有 DBC 只放
       //   client\data\mpq\patch-ZZN.mpq\DBFilesClient\<表名>.dbc
@@ -2065,12 +2162,11 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
         result.dbc.push({ table, archive: path.basename(workTarget), size: src.size, ok: true, file: `${group.archiveRel}/${item.arcName}`, serverPath: serverTarget, serverSize: dst.size });
       }
       //End By leewheel
-      const created = outcome.results.filter(one => one.created).map(one => one.arcName);
-      if (created.length) {
-        const listed = mpq.appendToListfile(workTarget, created, { compress: true });
-        if (!listed.ok) throw new Error(`${group.archiveRel} 的 (listfile) 登记失败：${listed.error}。更新中止`);
-        onLine(`${group.archiveRel} 新条目 ${created.length} 条已登记进 (listfile)`);
-      }
+      //By leewheel 2026年12月9日 老大实弹：执行更新报 `outcome is not defined`，卡在「写入客户端补丁档」。
+      // 上次把注入改成分批（每批 80 条）时，只把登记 (listfile) 挪进了上面的循环内（用 addedArcNames），
+      // 却把原来这段用 `outcome.results` 的旧代码留在了循环外 —— `outcome` 是块作用域，出了 for 就不存在，
+      // 于是整条更新流程在补丁档写完之后抛 ReferenceError，后面的 DBC、数据库、启动器全都没跑。
+      // 这段与循环内 2045-2048 完全重复（addedArcNames 就是 created），直接删除，不保留死代码。
     }
   }
 
