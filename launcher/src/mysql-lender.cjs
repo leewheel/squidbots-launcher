@@ -14,8 +14,14 @@ function mysqlLender({ status, start, stopAll, realmRunning }) {
     } finally {
       tasks--;
       if (tasks === 0 && stopAfter) {
-        const others = (await status()).some(service => service.id !== 'mysql' && ['running', 'starting'].includes(service.state));
-        if (!others && !(await realmRunning().catch(() => false))) await stopAll().catch(() => {});
+        const now = await status();
+        //By leewheel 20261211 采纳上游 87c3653：MySQL 从未启动时不该做整套停止。
+        //  实弹：「谁能加入」在「仅此电脑」下保存，MySQL 根本没起过，旧逻辑仍走 stopAll，
+        //  白白等 8 秒。只有 MySQL 真在运行时才需要收拾（别的国度/世界还在跑时也不动）。
+        const mysql = now.some(service => service.id === 'mysql' && ['running', 'starting'].includes(service.state));
+        const others = now.some(service => service.id !== 'mysql' && ['running', 'starting'].includes(service.state));
+        if (mysql && !others && !(await realmRunning().catch(() => false))) await stopAll().catch(() => {});
+        //End By leewheel
       }
     }
   };

@@ -35,6 +35,17 @@ async function tail(file, bytes = 4 * 1024 * 1024) {
   } finally { await handle.close(); }
 }
 
+//By leewheel 20261211 采纳上游 607a1ee：文件名里带 failed 的正常更新不算失败。
+//  实弹：rev_20261209_15_worldforged_failed_parachute_ground.sql 会被 DBUpdater 打成
+//  「>> Applying update "rev_…_failed_…sql" '382BE0E'...」，旧判据把它当失败，
+//  全服玩家的更新卡片都变红，其实是正常应用。这里先把引号里的文件名与哈希摘掉再判断；
+//  另外把 MySQL 的「ERROR nnnn」也纳入真正失败的判据。
+function updateFailed(line) {
+  const text = line.replace(/"[^"]*"|'[0-9A-F]{4,}'/gi, '""');
+  return /\bERROR \d{4}\b/.test(text) || /(failed|error).*(update|apply)|(update|apply).*(failed|error)|could not be applied/i.test(text);
+}
+//End By leewheel
+
 // What the last start of the worldserver did with the database updates.
 async function databaseUpdates(root) {
   const layout = serverLayout(root);
@@ -49,7 +60,7 @@ async function databaseUpdates(root) {
     // Never further back than this start's own banner: a failure of an earlier start is not this one's.
     const banner = lines.slice(0, from + 1).findLastIndex(line => /AzerothCore rev\./.test(line));
     const block = lines.slice(Math.max(0, from - 200, banner), start + 400);
-    const failed = block.filter(line => /(failed|error).*(update|apply)|(update|apply).*(failed|error)|could not be applied/i.test(line)).slice(0, 5);
+    const failed = block.filter(updateFailed).slice(0, 5);
     const applied = block.map(line => line.match(/Applied (\d+) quer/i)).filter(Boolean).reduce((sum, match) => sum + Number(match[1]), 0);
     return { failed, applied, at: log.mtime };
   }
@@ -233,4 +244,4 @@ const summary = checks => ({
   total: checks.length,
 });
 
-module.exports = { runChecks, summary, databaseUpdates, crashes, archiveCrashes };
+module.exports = { runChecks, summary, databaseUpdates, updateFailed, crashes, archiveCrashes };
