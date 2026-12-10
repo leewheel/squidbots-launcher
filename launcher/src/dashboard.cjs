@@ -87,7 +87,13 @@ class Dashboard {
     //End By leewheel
     let version = '';
     try { version = /^##\s*([\d.]+)/m.exec(fs.readFileSync(path.join(this.paths(root).folder, 'CHANGELOG.md'), 'utf8'))?.[1] || ''; } catch {}
-    return { available, running, blockedBy, managed: !!this.child && this.root === root, port, url: `http://localhost:${port}/`, version };
+    //By leewheel 20261210 修复 bug_210「机器人面板整页空白」
+    // iframe 地址原来是 http://localhost:<port>/，Electron 44（Chromium 138）在 conquest:// 这个
+    // secure 上下文里对 localhost 做了额外处理：请求拿不到面板页面，框里一片空白（实测同一份面板，
+    // 127.0.0.1 能完整渲染、localhost 空白）。面板的 python 服务只绑 IPv4 127.0.0.1，
+    // 所以这里一律用 127.0.0.1，和 portOpen/portOwnerPid 探测用的地址保持一致，不再依赖名字解析。
+    return { available, running, blockedBy, managed: !!this.child && this.root === root, port, url: `http://127.0.0.1:${port}/`, version };
+    //End By leewheel
   }
 
   //By leewheel 2026年11月8日 仪表盘必须连「这个整合包自己的」数据库和配置：

@@ -1870,6 +1870,30 @@ function registerIpc() {
       }
       update.last = result;
       if (!result.code && !result.error) await cleanAchievementsOnce(folder).catch(error => send('update:event', { event: 'warn', text: `Bot achievements not cleaned: ${error.message}` }));
+      //By leewheel 20261210 修复 bug_211「9 号更新之后很多人卡在验证成功、进不了世界」
+      // 病根：包把客户端 DBC 整批换掉（patch-ZZN.mpq 里 130 张），却没人清客户端的 Cache\WDB。
+      // 客户端拿旧 WDB 索引去套新表：认证过了、正在取角色列表那一步对不上，就永久卡在「验证成功」。
+      // 开发机测不出来，是因为这里的 Cache 是新生成或早清过的；玩家手里都是几版之前的老缓存。
+      // 只要这一次更新确实往客户端塞了补丁档（patch-* / 语言档 / content），就在应用成功后清一次缓存。
+      // Cache 是纯缓存，客户端下次启动自己重建；不清的代价是玩家卡登录，两种坏处里取轻的。
+      if (!result.code && !result.error) {
+        try {
+          const packageRoot = path.join(folder, update.manifest.package.folder);
+          const mpqDir = path.join(packageRoot, 'client', 'data', 'mpq');
+          const touchesClient = fs_exists(mpqDir) && (await fs.readdir(mpqDir))
+            .some(name => /^(?:patch-|enUS|zhCN|content)$/i.test(name));
+          if (touchesClient) {
+            const target = await gameFolder();
+            const wiped = await clientTools.clearCache(target);
+            if (wiped && wiped.freed) {
+              send('update:event', { event: 'info', text: `客户端缓存已清（释放 ${Math.round(wiped.freed / 1048576)} MB）：新内容要清掉它才不会卡在进入游戏。` });
+            }
+          }
+        } catch (error) {
+          send('update:event', { event: 'warn', text: `客户端缓存没清掉：${String((error && error.message) || error).slice(0, 160)}` });
+        }
+      }
+      //End By leewheel
     } catch (error) {
       // Cancelled by the player: nothing was changed, the update is offered again (and its download goes on where it stopped).
       update.last = error.launcherCode === 'cancelled' ? null : { code: 1, error: { code: error.launcherCode || 'launcher', text: error.message }, details: [], log: [], command: 'run' };

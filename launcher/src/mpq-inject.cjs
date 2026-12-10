@@ -653,7 +653,18 @@ function inspectArchive(file) {
     const bloat = referenced.size > 0 ? bc > referenced.size * 1.1 : false;
     const needFull = bloat;
     const needPatch = single > 0;
-    return { ok: true, size: archive.size, hashEntries: hc, blockEntries: bc, referenced: referenced.size, exists, single, multi, raw, bloat, needFull, needPatch };
+    //By leewheel 20261210 头部自洽体检：v1 头的 HiBlockTablePos64 必须指向文件内的“高位块表”。
+    // 合法值只有两种：0（本档没有高位块表）或 “block 表末尾之后、且整张表装得下”。
+    // 为什么必须加这一条：2026-12-09 14:23 那次更新用的旧版写 header 时漏了 HiBlockTablePos64，
+    // 把旧值 679,821,052 原样留在只剩 66 MB 的档里 —— 工具按规范“非 0 就去读”，一读就越界，
+    // patch-ZZN.mpq 当场打不开。更糟的是它永远不会自愈：内容全同的那批注入走 unchangedOnly
+    // 直接 return，连 header 都不重写，这个坏值就一直留着。
+    // 判据（三条同时成立才算坏）：本档有高表字段 / 位置非 0 / 既不覆盖 block 表末尾又装不下。
+    const blockTableEnd = archive.blockPos + bc * 16;
+    const headerBroken = !!archive.hasHigh && archive.hiBlockPos !== 0
+      && (archive.hiBlockPos < blockTableEnd || archive.hiBlockPos + bc * 2 > archive.size);
+    return { ok: true, size: archive.size, hashEntries: hc, blockEntries: bc, referenced: referenced.size, exists, single, multi, raw, bloat, needFull, needPatch, headerBroken };
+    //End By leewheel
   } finally {
     closeArchive(archive);
   }

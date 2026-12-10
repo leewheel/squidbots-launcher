@@ -2113,11 +2113,16 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
       // 三种结局：needFull → 重建表；其余 → 一个字都不动，只打印一行结论。
       try {
         const health = mpq.inspectArchive(workTarget);
-        if (health.needFull) {
+        //By leewheel 20261210 头部越界也要自愈（不只是“表虚高”才修）。
+        // 2026-12-09 14:23 那版写 header 时漏了 HiBlockTablePos64，把 679,821,052 留在只有 66 MB 的
+        // patch-ZZN.mpq 里，工具一打开就越界 → “打不开”。而它永远不会自愈：内容全同的那批注入
+        // 走 unchangedOnly 短路，连 header 都不重写。rebuildTables 只重建两张索引表、块内容一条不动，
+        // 正好把 header 重算成合法值（实测 679,821,052 → block 表末尾）。
+        if (health.needFull || health.headerBroken) {
           const rebuilt = mpq.rebuildTables(workTarget);
           if (rebuilt.ok) {
             onLine(`${group.archiveRel} 索引表重建：活条目 ${rebuilt.live}（原 block 表 ${health.blockEntries}、hash 表 ${health.hashEntries} → ${rebuilt.hashEntries}），`
-              + `块内容一条没动`);
+              + (health.headerBroken ? '头部越界已修正、' : '') + `块内容一条没动`);
             result.mpqRepacked = (result.mpqRepacked || 0) + 1;
           } else {
             result.warnings.push(`${group.archiveRel} 索引表重建未完成（${rebuilt.reason}：${rebuilt.message || ''}），条目已在档内、客户端可正常读取`);
@@ -2126,6 +2131,7 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
           // 块格式本来就是真库格式（含客户端原生单块档），保持原样
           onLine(`${group.archiveRel} 块格式已是真库格式（单块 ${health.single} / 多扇区 ${health.multi}），保持原样不重写`);
         }
+        //End By leewheel
       } catch (error) {
         result.warnings.push(`${group.archiveRel} 归档体检出错：${error.message}（条目已注入，不影响客户端读取）`);
       }
