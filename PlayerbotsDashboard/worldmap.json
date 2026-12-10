@@ -109,7 +109,7 @@
           },
           "h": 0.12093,
           "name": "DunMorogh",
-          "title": "Dun Morogh",
+          "title": "丹莫罗",
           "w": 0.12086,
           "x": 0.40179,
           "y": 0.55446
@@ -859,7 +859,7 @@
       },
       "mapId": 530,
       "name": "AzuremystIsle",
-      "title": "Azuremyst Isle"
+      "title": "秘蓝岛"
     },
     {
       "areaId": 3525,
@@ -871,7 +871,7 @@
       },
       "mapId": 530,
       "name": "BloodmystIsle",
-      "title": "Bloodmyst Isle"
+      "title": "秘血岛"
     },
     {
       "areaId": 3430,
@@ -883,7 +883,7 @@
       },
       "mapId": 530,
       "name": "EversongWoods",
-      "title": "Eversong Woods"
+      "title": "永歌森林"
     },
     {
       "areaId": 3433,
@@ -895,7 +895,7 @@
       },
       "mapId": 530,
       "name": "Ghostlands",
-      "title": "Ghostlands"
+      "title": "幽魂之地"
     },
     {
       "areaId": 3487,
@@ -907,7 +907,7 @@
       },
       "mapId": 530,
       "name": "SilvermoonCity",
-      "title": "Silvermoon City"
+      "title": "银月城"
     },
     {
       "areaId": 4080,
@@ -919,7 +919,7 @@
       },
       "mapId": 530,
       "name": "Sunwell",
-      "title": "Isle of Quel'Danas"
+      "title": "奎尔丹纳斯岛"
     },
     {
       "areaId": 3557,
@@ -931,7 +931,7 @@
       },
       "mapId": 530,
       "name": "TheExodar",
-      "title": "The Exodar"
+      "title": "埃索达"
     }
   ]
 }

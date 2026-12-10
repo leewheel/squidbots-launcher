@@ -143,7 +143,7 @@ const SERVER_WORDS = {
     srvTick: "服务器帧耗时", srvTickFoot: "最近若干次更新的平均值", srvPlayers: "在线玩家",
     srvBots: "在线机器人", srvRam: "内存占用", srvRamFoot: m => "今日峰值 " + m, srvCpu: "处理器",
     srvCpuFoot: (core, machine) => "单核的 " + core + " · 整机的 " + machine, srvCrashes: "最近 24 小时崩溃",
-    srvCrashesFoot: last => (last ? "最近一次 " + last : "无"), srvUptime: "已运行", srvStopped: "本国度的 worldserver 未在运行。",
+    srvCrashesFoot: last => (last ? "最近一次 " + last : "无"), srvUptime: "已运行", srvVersion: v => (v.bots ? "CoA 机器人 " + v.bots : "整合包 " + v.repack) + (v.core ? "，核心 " + v.core : "") + (v.built ? "，编译于 " + v.built : ""), srvStopped: "本国度的 worldserver 未在运行。",
     srvStarting: "worldserver 正在启动：世界即将开放。",
     srvConsoleOff: "世界控制台无响应：帧耗时与在线人数未知。",
     srvHealth: "运行状态", srvCharts: "历史曲线", srvDay: "24 小时", srvWeek: "7 天", srvEvents: "事件记录",
@@ -216,6 +216,12 @@ const SERVER_WORDS = {
     gmRepSurveys: "工单评价",
     gmRepOpen: "打开中",
     gmRepClosed: "已关闭",
+    //By leewheel 20261208 补齐上游新增的举报“关闭/重开/关闭人/已关闭计数”词条，否则 GM 面板回退英文
+    gmRepClose: "关闭",
+    gmRepReopen: "重新打开",
+    gmRepClosedBy: (by, at) => "已关闭" + (by ? "（" + by + "）" : "") + (at ? "，" + at : ""),
+    gmRepClosedList: n => "已关闭 " + n + " 条",
+    //End By leewheel
     gmRepAnswer: (q, a) => "问题 " + q + "：" + a,
     gmRepUnreadable: "读不出来",
     gmTicketsHelp: "玩家从游戏帮助窗口提交的请求。",

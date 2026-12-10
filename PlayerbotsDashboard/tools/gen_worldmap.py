@@ -42,6 +42,30 @@ def load(client_root):
     return json.load(open(path, encoding="utf-8-sig"))
 
 
+#By leewheel 20261210 地图区域名中文兜底（bug_212）
+# 本脚本取的是 AreaTable.dbc 的 enUS 槽（field 11）。本服那份 DBC 已整列汉化，所以绝大多数
+# 区域本来就是中文；但 Dun Morogh 与 7 个离岛（秘蓝岛、秘血岛、永歌森林、幽魂之地、银月城、
+# 奎尔丹纳斯岛、埃索达）在那张表里 8 个语言槽全是空的，脚本只好回退成 WorldMapAreaData 的
+# 英文美术名，面板上就露出英文（截图实拍 Dun Morogh）。
+# 这里按英文名补一层中文：DBC 里已有中文的不会命中，没中的才补；重新生成也不会再退回英文。
+ZH_TITLES = {
+    "Dun Morogh": "丹莫罗",
+    "Azuremyst Isle": "秘蓝岛",
+    "Bloodmyst Isle": "秘血岛",
+    "Eversong Woods": "永歌森林",
+    "Ghostlands": "幽魂之地",
+    "Silvermoon City": "银月城",
+    "Isle of Quel'Danas": "奎尔丹纳斯岛",
+    "The Exodar": "埃索达",
+}
+
+
+def zh_title(name):
+    """A zone's Chinese name when the table only carries its English one."""
+    return ZH_TITLES.get(name, name)
+#End By leewheel
+
+
 def area_titles(dbc_dir):
     """English zone names by area id, from AreaTable.dbc. WorldMapAreaData only carries
     the art folder name ("DunMorogh", "Aszhara"), which is not what players call a zone."""
@@ -59,7 +83,7 @@ def area_titles(dbc_dir):
         end = block.index(b"\0", row[11])          # field 11 is the English name
         name = block[row[11]:end].decode("utf-8", "replace")
         if name:
-            titles[row[0]] = name
+            titles[row[0]] = zh_title(name)        #By leewheel 20261210 空槽区域补中文
     return titles
 
 
@@ -116,13 +140,13 @@ def build(client_root, dbc_dir):
                 # Tagged to this continent but geographically elsewhere.
                 offworld.append({"name": entry["AreaName"], "areaId": entry["AreaID"],
                                  "mapId": map_id, "bounds": box_of(entry),
-                                 "title": titles.get(entry["AreaID"], entry["AreaName"])})
+                                 "title": titles.get(entry["AreaID"], zh_title(entry["AreaName"]))})
                 continue
             (x1, y1), (x2, y2) = corners
             zones.append({
                 "name": entry["AreaName"],
                 "areaId": entry["AreaID"],
-                "title": titles.get(entry["AreaID"], entry["AreaName"]),
+                "title": titles.get(entry["AreaID"], zh_title(entry["AreaName"])),
                 "bounds": box_of(entry),
                 "x": round(min(x1, x2), 5),
                 "y": round(min(y1, y2), 5),
