@@ -12,9 +12,13 @@
 //   ]
 // }
 // 规则：
-//  - set：找到 `key = ...` 这一行就只换值（保留行首空白和行内注释）；找不到就插到 anchor 那一行后面，
+//  - set：找到 `key = ...` 这一行——默认**跳过不写**，玩家自己调过的参数一律保留；
+//         只有补丁显式写 `force: true` 才换值。找不到才插到 anchor 那一行后面，
 //         没有 anchor 就追加到文件末尾（并标注由启动器补齐）。
-//  - line：找到以 prefix 开头的那一行整行替换。
+//By leewheel 2026年12月10日 原实现找到 key 就换值，会把玩家手动调过的参数冲掉；改为存在即跳过，
+// 需要强制更新的场景由补丁自行声明 force:true（例如修错误值），不影响机器人版本行等 line 模式。
+//End By leewheel
+//  - line：找到以 prefix 开头的那一行整行替换（强制，用于版本行这类必须随包更新的内容）。
 //  - 玩家自己改过的其它参数一行都不动；每个文件改之前留一份 .bak-时间戳。
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -52,6 +56,9 @@ function applyEntries(text, entries) {
     const value = String(entry.value ?? '');
     const rowIndex = lines.findIndex(line => new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`).test(line));
     if (rowIndex >= 0) {
+      //By leewheel 2026年12月10日 已存在即保留玩家值；只有补丁显式 force:true 才覆盖
+      if (!entry.force) continue;
+      //End By leewheel
       const parts = splitAssignment(lines[rowIndex], key);
       if (!parts) continue;
       const next = `${parts.head}${value}${parts.tail}`;
