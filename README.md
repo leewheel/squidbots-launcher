@@ -314,6 +314,10 @@ npm run dist:obf
 发版：把 `dist/CoA-Launcher-<版本>.exe` 传到 `squidbots-launcher` 仓库对应的
 `COA-LAUNCHER-<版本>` Release，再提交 `launcher-release.json`；线上只留最新一份。
 
+> 📕 **发版的完整规则见 [`AGENTS.md`](AGENTS.md)**：版本号规则、三重核对、部署目标、
+> 发版说明写法、SSH 推送通道、Release 五步（草稿→上传→核 digest→发布→删旧）、
+> jsDelivr 刷新、收尾清单，以及启动器内置更新器必须遵守的口径，全部在里面。
+
 开发模式（不改动发布目录）：
 
 ```bash
