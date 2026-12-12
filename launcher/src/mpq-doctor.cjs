@@ -5,6 +5,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const os = require('os');
 
 const mpq = require('./mpq-inject.cjs');
 const storm = require('./mpq-storm.cjs');
@@ -279,13 +280,35 @@ async function repair(file, { extraNames = [], dir = null, onLine = () => {} } =
   if (afterHeader.unnamed) {
     const recovered = await recoverNames(file, { extraNames, dir });
     if (!recovered.names.length) {
-      fail.push(`${afterHeader.unnamed} 个条目没有名字，候选池 ${recovered.pool} 条里撞不上哈希（名字可能不是游戏内路径）`);
+      //By leewheel 20261213 两条都补上（bug_219：玩家点了修复，只看到"修复不了"）：
+      // ① 哈希反查一条都没撞上时，交给 StormLib 的 rescue 再试一遍 —— 它按候选清单逐个真打开一遍，
+      //    对哈希表本身有毛病的档比我们在 JS 里算槽位更宽容；
+      // ② 报错必须说人话。以前 push 的是内部错误码（listfile-incomplete），玩家看到等于没说。
+      let rescued = null;
+      try {
+        const list = path.join(os.tmpdir(), `coa-rescue-names-${Date.now()}.txt`);
+        const names = new Set([...(namePool.names() || []), ...manifestNames(file), ...readNames(file)]);
+        fs.writeFileSync(list, [...names].join('\r\n'), 'utf8');
+        rescued = await storm.rescue(file, list).catch(error => ({ ok: false, error: error.message }));
+        if (rescued && rescued.ok) actions.push(`StormLib 按候选清单实测补名字：登记 ${rescued.rescued ?? rescued.added ?? '若干'} 条（块内容零改动）`);
+        try { fs.rmSync(list, { force: true }); } catch { /* 临时清单删不掉不影响结果 */ }
+      } catch (error) { rescued = { ok: false, error: error.message }; }
+      const left = diagnose(file).unnamed;
+      if (!left) {
+        // StormLib 补上了，下面不用再报错
+      } else {
+        fail.push(`这份档里有 ${left} 个文件没有名字，任何已知清单里都找不到（候选池 ${recovered.pool} 条 + StormLib 兜底都没撞上），`
+          + `就地补全会把索引写成残缺的，所以没动它。这些名字多半来自更早版本的补丁档，`
+          + `只能重新安装一次客户端补丁（更新包里那一份），或者把客户端 Data 目录下的这个档删掉再更新一次。`
+          + (rescued && !rescued.ok && rescued.error ? `（StormLib 兜底也没成功：${rescued.error}）` : ''));
+      }
     } else {
       const appended = mpq.appendToListfile(file, recovered.names.map(item => item.name));
       if (appended.ok) {
         actions.push(`补名字：候选池 ${recovered.pool} 条里哈希对上 ${recovered.names.length}/${recovered.targets} 个，写回 (listfile) 共 ${appended.total} 条（块内容零改动）`);
       } else {
-        fail.push(`补名字失败：${appended.message || appended.reason || '原因不明'}`);
+        //By leewheel 20261213 优先用 error（中文说明），reason 只是内部错误码
+        fail.push(`补名字被拒：${appended.error || appended.message || `覆盖不全（${appended.reason || '原因不明'}）`}`);
       }
       const left = diagnose(file).unnamed;
       if (left) fail.push(`补名字后仍有 ${left} 个条目没名字`);

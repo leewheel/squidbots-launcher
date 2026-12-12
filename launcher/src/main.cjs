@@ -1906,8 +1906,11 @@ function registerIpc() {
           if (touchesClient) {
             const target = await gameFolder();
             const wiped = await clientTools.clearCache(target);
-            if (wiped && wiped.freed) {
-              send('update:event', { event: 'info', text: `客户端缓存已清（释放 ${Math.round(wiped.freed / 1048576)} MB）：新内容要清掉它才不会卡在进入游戏。` });
+            if (wiped && (wiped.freed || wiped.kept)) {
+              //By leewheel 20261213 物品名缓存要留着（bug_218）：删了它，收藏界面那几万个物品要重新逐条问服务端，
+              // 队列来不及回，整页显示成未知物品。这里把"留了几份"一起告诉玩家，省得以为缓存没清干净。
+              const keptText = wiped.kept ? `，物品名缓存保留 ${wiped.kept} 份` : '';
+              send('update:event', { event: 'info', text: `客户端缓存已清（释放 ${Math.round(wiped.freed / 1048576)} MB${keptText}）：新内容要清掉它才不会卡在进入游戏。` });
             }
           }
         } catch (error) {
