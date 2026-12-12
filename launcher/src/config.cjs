@@ -99,6 +99,10 @@ function validate(raw) {
     // 老玩家的 launcher.config.json 里没有这两项，所以默认值必须写死在这里（不能只靠配置文件）。
     launcherUpdateRepo: /^[\w.-]+\/[\w.-]+$/.test(String(raw.launcherUpdateRepo || '')) ? String(raw.launcherUpdateRepo) : 'leewheel/squidbots-launcher',
     launcherUpdateBranch: /^[\w.\-/]{1,60}$/.test(String(raw.launcherUpdateBranch || '')) ? String(raw.launcherUpdateBranch) : 'main',
+    //By leewheel 20261212 更新包检查的 GitHub API 地址：留空 = 官方 api.github.com（默认）。
+    // 注释里早就写了“可用 githubApi 指一个镜像地址”，但 validate() 从没把它带出来，
+    // 配置写了也不生效（main 里读到的恒是 undefined）。这里补上，只接受 https，避免被指到明文代理。
+    githubApi: serviceUrl(raw.githubApi, 'githubApi', trusted, { optional: true }),
     // The signed news feed: download links (repack, client), known repack releases, news. Read every 30 min.
     feedUrl: serviceUrl(raw.feedUrl, 'feedUrl', trusted, { optional: true }),
     launcherUpdateKey: raw.launcherUpdateKey ? (publicKey(raw.launcherUpdateKey), String(raw.launcherUpdateKey)) : '',

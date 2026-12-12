@@ -444,7 +444,7 @@ function homeView() {
         <span class="chip classic-folder" title="${esc(info.path)}">${icon('folder')}<span>${esc(info.path)}</span></span>
       </div>
       <aside class="classic-side">${updateCard()}${componentCards()}
-        <button class="side-card" ${s.update?.state?.state === 'available' ? 'data-action="update-open"' : 'data-tab="verify"'}>${icon('layers')}<span><strong>${esc(t('home.core', 'Core'))}</strong><small>${esc(info.lastUpdate?.version ? t('home.updatedTo', '已更新 {v}', { v: prettyUpdateVersion(info.version || info.lastUpdate.version) }) : (prettyUpdateVersion(info.version || info.details?.release || '') || '—'))}</small></span>${s.config.hasUpdates ? `<span class="card-tool" role="button" data-action="update-check" title="${esc(t('settings.checkRepack', 'Check for a repack and bots update'))}">${icon('refresh')}</span>` : ''}${s.updates.core || s.update?.state?.state === 'available' ? '<i class="dot"></i>' : icon('next')}</button>
+        <button class="side-card" ${s.update?.state?.state === 'available' ? 'data-action="update-open"' : 'data-tab="verify"'}>${icon('layers')}<span><strong>${esc(t('home.core', 'Core'))}</strong><small>${esc(info.lastUpdate?.version ? t('home.updatedTo', '已更新 {v}', { v: prettyUpdateVersion(info.version || info.lastUpdate.version) }) : (prettyUpdateVersion(info.version || info.details?.release || '') || '—'))}</small></span>${`<span class="card-tool" role="button" data-action="release-check" title="${esc(t('release.check', 'Check for an update package'))}">${icon('refresh')}</span>`}${s.updates.core || s.update?.state?.state === 'available' ? '<i class="dot"></i>' : icon('next')}</button>
         <button class="side-card" data-tab="verify">${icon('bot')}<span><strong>${esc(t('home.botsCard', 'Bots'))}</strong><small>${esc(info.bots?.installed ? `${info.bots.version}${info.bots.builtFor ? ` · ${shortRelease(info.bots.builtFor)}` : ''}` : info.botsBuiltIn ? `${t('bots.builtin', 'Built into the core')}${info.botVersion ? ` · v${info.botVersion}` : ''}` : t('bots.notInstalled', 'Not installed'))}</small></span><span class="card-tool" role="button" data-action="srv-tab" data-id="settings" title="${esc(t('srv.tab.settings', 'Server settings'))}">${icon('settings')}</span>${s.updates.bots ? '<i class="dot"></i>' : icon('next')}</button>
         <button class="side-card verify-card ${verifyState}" data-tab="verify">${icon('shield')}<span><strong>${esc(t('tab.verify', 'Verification'))}</strong><small>${esc(verifyText)}</small></span>${icon('next')}</button>
         ${addonCard()}
@@ -2255,6 +2255,11 @@ Object.assign(App.actions, {
   'verify-update': () => showReleaseUpdate(),
   //By leewheel 2026年11月4日 首页横幅上的“立即更新”：直接打开同一个更新弹窗
   'release-open': () => showReleaseUpdate(),
+  //By leewheel 20261212 手动检查更新包：自动检查每次启动只跑一次（releaseAutoPromise 有缓存），
+  // 网络抖一下就会一直停在「已是最新」，玩家连个重试入口都没有。首页「核心」卡片右上角这个刷新
+  // 以前挂的是 update-check（那是整合包/机器人组件更新，源没配置时点下去只会报错），现在改成
+  // 直接打开更新窗口走 release:check —— 和自动检查同一套判定，有更新就能装，没有就明说已是最新。
+  'release-check': () => showReleaseUpdate(),
   //By leewheel 2026年11月8日 横幅上的「忽略」：立刻隐藏横幅，并把版本记进设置，之后不再提示这一个版本
   'release-ignore': async target => {
     const version = String(target?.dataset?.version || App.state.releaseAvailable?.version || '');

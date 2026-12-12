@@ -21,7 +21,7 @@ function tokenDialogOpen() {
       <h2 class="token-title">${TOKEN_TITLE}</h2>
       <p class="token-sub">${TOKEN_SUB}</p>
       <div class="token-qr" id="token-pay">${skeleton(3)}</div>
-      <p class="token-note">仅用于本项目的Token购买(￥10元)</p>
+      <p class="token-note">丰俭随意，不强求，不奢望</p>
       <footer class="dialog-foot token-foot">
         <button class="button ghost" type="button" data-action="token-no">滚!臭要饭的!</button>
         <button class="button primary" type="button" data-action="token-paid">大爷赏你了</button>

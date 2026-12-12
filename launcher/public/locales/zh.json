@@ -1870,6 +1870,7 @@
   "release.page": "发布页",
   "release.history": "更新记录",
   "release.start": "开始更新",
+  "release.check": "检查更新包",
   "release.files": "服务端 {s} 个 / 客户端 {c} 个",
   "release.doneToast": "更新完成：服务端 {s} 个文件、客户端 {c} 个文件、注入 {d} 张表",
   "release.noHistory": "还没有更新记录。",

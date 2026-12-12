@@ -13,7 +13,7 @@ const path = require('node:path');
 const payment = require('../src/payment.cjs');
 
 const EXPECTED_URL = 'https://github.com/leewheel/squidbots-launcher/blob/main/TOKEN.md';
-const EXPECTED_PAY = 'wxp://f2f1xK54LfOF4fuSPzcKvYk77whnJPVjCDvJz5yCorxdJ0SKYJ-i3Hx6CQvFkYWtvCGJ';
+const EXPECTED_PAY = 'wxp://f2f0IjJeGECiUbG1e_Doe-fvAjSFtFRogly-HGmH2c1feOE';
 
 test('二维码指向 TOKEN.md 页面（微信只认链接，纯文字码不显示）', () => {
   assert.equal(payment.QR_URL, EXPECTED_URL);

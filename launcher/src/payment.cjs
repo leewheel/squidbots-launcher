@@ -16,8 +16,12 @@ const QR_URL = 'https://github.com/leewheel/squidbots-launcher/blob/main/TOKEN.m
 // 页面正文（与 TOKEN.md 保持一致，留一份在代码里便于核对内容改没改）
 const QR_TEXT = '经过16日晚间的测试，共获取善款40元整，我倒贴10元后购买了腾讯1000点积分，由此可见呵.....感谢四位大佬！';
 
-// 收款码：微信个人收款码，解码老大给的 10yuanToken.png 得到的原文，逐字符核对过，别手改
-const PAY_URL = 'wxp://f2f1xK54LfOF4fuSPzcKvYk77whnJPVjCDvJz5yCorxdJ0SKYJ-i3Hx6CQvFkYWtvCGJ';
+// 收款码：微信个人收款码。
+//By leewheel 20261212 老大换了收款码：源图 G:\WOW-COA\Document\微信收款码.jpg。
+// 这里存的是**从那张图里解出来的链接**，不是图本身 —— 界面上的码仍由下面的 codeOf() 现场画，
+// 所以要求「实时生成、不许插入图片」这条依然成立（仓库里没有这张 jpg，打包也不带）。
+// 解出来之后按 1280/900/640/480/360 五种尺寸各解一次，五次结果逐字符一致才写进来，别手改。
+const PAY_URL = 'wxp://f2f0IjJeGECiUbG1e_Doe-fvAjSFtFRogly-HGmH2c1feOE';
 
 /**
  * 现场生成二维码，返回 PNG 的 data URL（界面直接用 <img src> 贴上去）。
