@@ -15,7 +15,7 @@ const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { portOpen, listening, runningInside } = require('./server-control.cjs');
+const { portOpen, listening, runningInside, WORLD_READY, WORLD_READY_GRACE } = require('./server-control.cjs');
 const { validate } = require('./server-config.cjs');
 //By leewheel 20261201 与 server-config.cjs 用同一份合并目录（含鲜活世界选项），否则国度的“单独改过哪些”认不出这些键
 const CATALOG = require('./catalog.cjs');
@@ -947,6 +947,10 @@ async function start(root, key, { timeout = 1200 } = {}) {
   await sql(root, `UPDATE acore_auth.realmlist r JOIN acore_auth.realmlist c ON c.id = 1 SET r.name = '${String(saved.name || MODES[key].name).replace(/'/g, '')}', r.port = ${saved.worldPort}, r.address = c.address, r.localAddress = c.localAddress WHERE r.id = ${saved.id}`).catch(() => {});
   const child = launch(root, key, 'started by the launcher');
   const deadline = Date.now() + timeout * 1000;
+  //By leewheel 20261212 国度也要等「世界初始化完成」才算启动成功：端口开了只是网络层起来了，
+  // 数据库/地图/机器人还在加载。主服那边同样改成认这行（见 server-control.cjs 的 WORLD_READY）。
+  const consoleLog = path.join(dirOf(root, key), 'Logs', 'world-console.log');
+  let portAt = 0;
   skipped.delete(key);
   //By leewheel 20261118 bug137：判定的两次机会。跟随服务器启动时主服 worldserver 正在加载，
   // netstat/进程表都是滞后的，一次判定失败就 kill 会误杀自己的实例（老大实弹：Reborn 跟随启动报 8285 被抢占，
@@ -963,7 +967,15 @@ async function start(root, key, { timeout = 1200 } = {}) {
       const ownerPid = (await listenOwners(true)).get(Number(saved.worldPort)) || 0;
       const mine = ownerPid === child.pid
         || (procs.length ? !!(await ownWorldPid(root, saved.worldPort, true)) : pidAlive(child.pid));
-      if (mine) { await markStarted(root, key); return; }
+      if (mine) {
+        //By leewheel 20261212 确认是自己的进程之后，还要等它把「World Initialized」打完。
+        // 以前这里直接 markStarted 返回，跟随启动时登录服就在国度还在加载时起来了。
+        // 认不到那一行（换了核心文案）时最多再等 5 分钟，然后按旧行为放行 —— 不能把已经能玩的国度判成失败。
+        if (!portAt) portAt = Date.now();
+        if (consoleShowsReady(consoleLog) || Date.now() - portAt >= WORLD_READY_GRACE) { await markStarted(root, key); return; }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        continue;
+      }
       if (++strangerTries < 2) { await new Promise(resolve => setTimeout(resolve, 2000)); continue; }
       try { child.kill(); } catch {}
       throw new Error(`Port ${saved.worldPort} was taken by another program while starting. Stop it and start again.`);
@@ -973,6 +985,22 @@ async function start(root, key, { timeout = 1200 } = {}) {
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
   throw new Error(`${saved.name} did not open port ${saved.worldPort} in time.`);
+}
+
+//By leewheel 20261212 国度的世界服日志（Royaumes\<key>\Logs\world-console.log，每次启动前换成新文件）
+// 里有没有「初始化完成」那一行。只读末尾 512 KB，理由同 server-control 里那份实现。
+function consoleShowsReady(file) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.size) return false;
+    const from = Math.max(0, stat.size - 512 * 1024);
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buffer = Buffer.alloc(stat.size - from);
+      fs.readSync(fd, buffer, 0, buffer.length, from);
+      return WORLD_READY.test(buffer.toString('utf8'));
+    } finally { fs.closeSync(fd); }
+  } catch { return false; }
 }
 
 function launch(root, key, why, env) {

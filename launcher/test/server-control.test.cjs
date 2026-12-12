@@ -139,3 +139,51 @@ test('启动进行中、端口未开：报 starting', async t => {
   assert.equal(row.state, 'starting');
 });
 //End By leewheel
+
+//By leewheel 20261212 世界服「启动完成」的判据回归测试。
+// 老大实测的问题：worldserver 端口一开（8085 早在数据库/地图加载前就 bind），启动器就判定启动完成，
+// 紧接着去起 authserver —— 玩家看到的是「世界服还没启动完，登录服已经起来了」。
+// 现在要等核心自己打印完成行，这个测试钉住「哪一行算完成、哪一行不算」。
+test('世界服只有日志里出现完成行才算启动完成（端口开着不算）', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coa-ready-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
+  const log = path.join(root, 'logs', 'launcher-world.log');
+  const found = new ServerControl({ root, services: [] });
+
+  assert.equal(found.logShowsReady('world'), false, '日志还没建 → 未就绪');
+
+  // 这个阶段端口已经在听，但核心还在加载：必须判未就绪
+  fs.writeFileSync(log, [
+    '==== 2026-12-12T06:00:00.000Z started by the launcher ====',
+    'Initializing Scripts...',
+    'Initialize Data Stores...',
+    '>> Initialized 113 Data Stores in 846 ms',
+    '>> Pool handling system initialized, 2812 pools will be spawned by default in 36 ms',
+    'Initializing SpellInfo Precomputed Data...',
+  ].join('\r\n'));
+  assert.equal(found.logShowsReady('world'), false, '还在初始化 → 未就绪（以前这里就已经算成功了）');
+
+  // 实测日志里那一行（发布端 12-07 与 12-11 两份都长这样）
+  fs.appendFileSync(log, '\r\nWORLD: World Initialized In 0 Minutes 36 Seconds\r\n');
+  assert.equal(found.logShowsReady('world'), true, '出现「World Initialized In」→ 就绪');
+
+  // 同一处的另一行：核心自报 ready（换核心版本时用它兜底）
+  fs.writeFileSync(log, 'AzerothCore rev. b952d7098aeb 2026-12-11 05:29:21 +0800 (main branch) (Win64, RelWithDebInfo, Static) (worldserver-daemon) ready...\r\n');
+  assert.equal(found.logShowsReady('world'), true, '出现「(worldserver-daemon) ready...」→ 就绪');
+});
+
+test('startAll 的顺序不变：数据库 → 世界服 → 其它，登录服永远最后', async () => {
+  const order = [];
+  const found = new ServerControl({
+    root: ROOT,
+    services: [
+      { id: 'mysql', name: 'MySQL', port: 13996, exe: 'mysql/bin/mysqld.exe', args: [], cwd: '.', alternatives: [] },
+      { id: 'world', name: '世界服', port: 18095, exe: 'worldserver.exe', args: [], cwd: '.', alternatives: [] },
+      { id: 'auth', name: '登录服', port: 13724, exe: 'authserver.exe', args: [], cwd: '.', alternatives: [] },
+    ],
+  });
+  found.start = async id => { order.push(id); };
+  await found.startAll();
+  assert.deepEqual(order, ['mysql', 'world', 'auth'], '登录服必须在世界服之后');
+});

@@ -20,6 +20,14 @@ const PASSWORD = /^[\x21-\x7E]{6,16}$/;
 // 自己的超时到了之后，只要日志还在增长就继续等，最长 20 分钟；日志连续 3 分钟不动才算卡住。
 const UPDATING_MAX = 20 * 60 * 1000;
 const LOGS_QUIET = 3 * 60 * 1000;
+//By leewheel 20261212 世界服的「端口已监听」不等于「已经能玩」：8085 在网络层初始化时就 bind，
+// 而数据库、地图、机器人、DBC 全在之后才加载。旧判据只看端口，于是 startAll 立刻接着起 authserver，
+// 玩家看到的就是「世界服还没启动完，登录服已经起来了」—— 这时登录会卡住或直接进不去。
+// 现在世界服必须等到它自己打印的那两行里的一句（AzerothCore 的完成标志），才允许置为 running。
+const WORLD_READY = /(?:worldserver-daemon\)\s*ready|WORLD:\s*World Initialized In\s+\d+\s+Minutes?)/i;
+// 万一哪天换了核心、日志文案变了：端口开了以后最多再等这么久，仍没有那行就按旧行为放行。
+// 方向必须是「等不到也继续」，不能因为一句日志把一台其实已经起来的服务器判成启动失败。
+const WORLD_READY_GRACE = 5 * 60 * 1000;
 
 //By leewheel 2026-11-05 启动世界服前自动修复远程控制台（RA）配置
 // 发布版主服 worldserver.conf 把 Ra.Enable 留成了 0，3443 端口根本没有监听：
@@ -261,6 +269,25 @@ class ServerControl {
   //End By leewheel
 
   logFile(id) { return path.join(this.root, 'logs', `launcher-${id}.log`); }
+
+  //By leewheel 20261212 世界服「初始化完成」的实测判据：读启动器接管的 stdout 日志
+  // （logs\launcher-world.log，每次启动前都会被换成新文件），看核心有没有打印完成行。
+  // 只读末尾 512 KB：日志可以很大，但这两行一定在启动过程收尾处；整份读进来在慢盘上会拖慢状态轮询。
+  // 读不到文件（还没建、被占用、别人启动的）一律返回 false —— 调用方有 5 分钟的宽限，不会卡死。
+  logShowsReady(id) {
+    const file = this.logFile(id);
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.size) return false;
+      const from = Math.max(0, stat.size - 512 * 1024);
+      const fd = fs.openSync(file, 'r');
+      try {
+        const buffer = Buffer.alloc(stat.size - from);
+        fs.readSync(fd, buffer, 0, buffer.length, from);
+        return WORLD_READY.test(buffer.toString('utf8'));
+      } finally { fs.closeSync(fd); }
+    } catch { return false; }
+  }
 
   //By leewheel 2026年11月19日 端口被「别的整合包」的程序占着吗？更新之前必须先问这一遍：
   // 整合包的脚本是按 exe 路径认「自己的 MySQL」的。若某个副本的 .state 记着原始实例的进程，
@@ -531,7 +558,12 @@ class ServerControl {
         if (id === 'world' && this.states.get(id) !== 'stopping') {
           const alive = async () => (await this.processAlive('world')) || !!(await this.strayProcess(service));
           if (await alive()) {
-            const late = await this.waitWhileUpdating(service, began, { alive });
+            //By leewheel 20261212 由脚本拉起世界服时同样要认完成行：端口后来开了不代表初始化完了。
+            const late = await this.waitWhileUpdating(service, began, {
+              alive,
+              open: async () => (await portOpen(service.port))
+                && (this.logShowsReady(id) || Date.now() - began >= WORLD_READY_GRACE),
+            });
             if (late === 'open') { if (id === 'auth') await this.onAuthStarted?.().catch(() => {}); return; }
           }
         }
@@ -588,6 +620,17 @@ class ServerControl {
     child.once('error', () => { this.children.delete(id); this.states.delete(id); });
     await this.emit();
     const deadline = Date.now() + service.startTimeout * 1000;
+    //By leewheel 20261212 世界服：端口开了不等于初始化完了，要等日志里的完成行（见 WORLD_READY 注释）。
+    const waitForReadyLine = /world/i.test(id);
+    let portOpenedAt = 0;
+    const settle = async () => {
+      this.states.delete(id);
+      await this.emit();
+      if (id === 'auth') await this.onAuthStarted?.().catch(() => {});
+    };
+    const readyToServe = () => !waitForReadyLine
+      || this.logShowsReady(id)
+      || (portOpenedAt > 0 && Date.now() - portOpenedAt >= WORLD_READY_GRACE);
     while (Date.now() < deadline) {
       //By leewheel 2026年11月11日 玩家点了「停止」（stop() 把状态置为 stopping）：启动等待立刻让位，
       // 直接返回、不报任何错——正在加载的世界服被叫停时，以前这里会一直等到子进程被 stop
@@ -601,7 +644,11 @@ class ServerControl {
         const why = await this.explainFailure(id);
         throw new Error(why ? `${service.name} 启动失败：${why}` : `${service.name} 启动过程中退出了。日志在 logs\\launcher-${id}.log`);
       }
-      if (await portOpen(service.port)) { this.states.delete(id); await this.emit(); if (id === 'auth') await this.onAuthStarted?.().catch(() => {}); return; }
+      if (await portOpen(service.port)) {
+        if (!portOpenedAt) portOpenedAt = Date.now();
+        //By leewheel 20261212 端口开只说明网络层起来了；世界服要等核心把完成行打完才算启动成功。
+        if (readyToServe()) { await settle(); return; }
+      }
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     //By leewheel 2026年11月11日 超时收尾同样要让位给「玩家点了停止」：这不算启动失败。
@@ -611,8 +658,16 @@ class ServerControl {
     // 继续等最多 20 分钟；日志连续 3 分钟一个字节都不动，才算真的卡住，按原来的提示报失败。
     // 只有世界服这样等：数据库/登录服没有“应用 SQL 更新”这一步，等下去只会把真故障藏起来。
     if (id === 'world' && this.children.has(id)) {
-      const late = await this.waitWhileUpdating(service, deadline);
-      if (late === 'open') { this.states.delete(id); await this.emit(); return; }
+      //By leewheel 20261212 兜底这一段也要认完成行：否则端口早就开着，这里会立刻返回 'open'，
+      // 把「日志还在加载、其实没就绪」的世界服当成启动成功，authserver 又会被提前拉起。
+      const late = await this.waitWhileUpdating(service, deadline, {
+        open: async () => {
+          if (!(await portOpen(service.port))) return false;
+          if (!portOpenedAt) portOpenedAt = Date.now();
+          return readyToServe();
+        },
+      });
+      if (late === 'open') { await settle(); return; }
       if (this.states.get(id) === 'stopping') return;
     }
     this.states.delete(id);
@@ -934,5 +989,5 @@ function runningInside() {
 //By leewheel 2026-11-05 导出 RA 配置自愈函数，供回归测试直接验证
 //By leewheel 2026年11月8日 顺带导出进程表与端口表的查询（都带缓存），国度的归属判定复用同一份，
 // 免得状态页每隔 5 秒把 PowerShell 和 netstat 各跑两次。
-module.exports = { ServerControl, validateServices, validateCommand, portOpen, ensureWorldConsole, listening, runningInside, normalizeServerRoot, serverDirIn };
+module.exports = { ServerControl, validateServices, validateCommand, portOpen, ensureWorldConsole, listening, runningInside, normalizeServerRoot, serverDirIn, WORLD_READY, WORLD_READY_GRACE };
 //End By leewheel
