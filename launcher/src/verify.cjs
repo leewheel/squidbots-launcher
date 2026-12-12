@@ -148,6 +148,19 @@ async function runChecks({ root, inspect, control, backup, repack, botsPackage, 
         { archives: list.length, bad: bad.length, warn: warn.length, list: detail || '—' },
         bad.length || warn.length ? 'fix:mpq' : '');
     } catch (error) { add('mpq', 'mpq.files', 'info', { error: error.message }); }
+
+    //By leewheel 20261212 登录端口体检：3724 是客户端写死的登录端口，服务端必须能绑上。
+    // 2026-12-12 实弹：Windows 把 3721-3820 整段留给了虚拟化/容器服务（WSL2、Hyper-V、Docker），
+    // authserver 绑 3724 直接 WSAEACCES 退出，而启动器只看退出码 → 误报"缺运行库或文件损坏"。
+    // 这里先读系统保留表（不需要管理员），再真绑一次，能立刻说清是"被保留"还是"能起"。
+    try {
+      const ports = require('./port-doctor.cjs');
+      const rows = await ports.diagnose([3724]);
+      const bad = rows.filter(row => row.blocked);
+      add('services', 'services.loginPort', bad.length ? 'bad' : 'ok',
+        { port: 3724, reserved: bad.length ? bad[0].reserved : '', code: bad.length ? bad[0].code : '' },
+        bad.length ? 'fix:ports' : '');
+    } catch (error) { add('services', 'services.loginPort', 'info', { port: 3724, error: error.message }); }
   } catch { /* 目录检查失败不影响其它自检项 */ }
 
   // ---- core

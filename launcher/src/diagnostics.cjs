@@ -99,6 +99,11 @@ const WORLD_RULES = [
 const AUTH_RULES = [
   { match: /(Could not connect to MySQL|Can't connect to MySQL server|Access denied for user)/i, reason: '登录服连不上数据库，或账号密码不对（configs\\authserver.conf 里的 LoginDatabaseInfo）', hint: '先启动数据库；账号密码必须是 acore / acore。' },
   { match: /Unknown database '([^']+)'/i, reason: '数据库里没有 acore_auth 这个库', hint: '用备份恢复数据库。' },
+  //By leewheel 20261212 端口被“系统保留”不是被别的程序占：Windows 报的是 WSAEACCES
+  //（以一种访问权限不允许的方式做了一个访问套接字的尝试），原「已被占用」那条匹配不到，
+  // 于是整条失败掉到“程序自己报错退出”，把玩家引去查运行库和文件损坏 —— 2026-12-12 实弹。
+  // 这条必须排在“占用”之前。
+  { match: /(Could not bind to 127\.0\.0\.1:\d+|以一种访问权限不允许的方式|StartNetwork failed to bind socket acceptor)/i, reason: '登录服端口 3724 被系统保留或被别的程序独占，绑不上', hint: '到「检查」页点「修复端口」：它会调整系统动态端口范围并重启网络地址转换服务，几秒钟完成。' },
   { match: /(Realm server port|already in use|Address already in use)/i, reason: '登录服端口（3724）被占用', hint: '用「强制关闭占用程序」后再启动。' },
 ];
 

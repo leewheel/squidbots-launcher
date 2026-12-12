@@ -2187,6 +2187,25 @@ async function applyUpdate({ root, world, serverRoot, clientRoot, onPhase = () =
     }
   }
 
+  //By leewheel 20261212 【兜底：补丁档全部写完，再用 StormLib 本体复核一遍档头】
+  // 2026-12-12 事故复盘：旧版写档头时漏更新 HiBlockTablePos64，客户端一读就越界，
+  // 判"文件损坏"，整个整合包起不来（玩家实弹）。上面每条档注入完都有 JS 侧自检 +
+  // rebuildTables，但那是我们自己的判据；这里直接用 StormLib 打开整目录，只有"真打不开"
+  // 才动手 —— 而且只改档头那 8 个字节，块内容一条不碰。
+  // 判据保守：小于 4GB 的档不可能存在 >4GB 文件，所以真实高位块表无意义，归零一定安全。
+  try {
+    const doctor = require('./mpq-doctor.cjs');
+    const dataDir = clientFrom ? path.join(clientFrom, 'Data') : '';
+    if (dataDir && fs.existsSync(dataDir)) {
+      const healed = await doctor.healHeaders(dataDir);
+      if (healed.length) onLine(`补丁档档头兜底复核：已修正 ${healed.join('、')}`);
+      else onLine('补丁档档头兜底复核：全部正常');
+    }
+  } catch (error) {
+    result.warnings.push(`补丁档档头兜底复核没跑起来：${error.message}（不影响已注入的条目）`);
+  }
+  //End By leewheel
+
   // 4) DBC 落点守则：唯一合法位置是 client\data\mpq\<档名.mpq>\DBFilesClient\<表名>.dbc
   //By leewheel 20261206 老大 2026-12-06 定案，废除 client\data\dbc\ 这条老通道：
   //  ① DBC 只许放在 client\data\mpq\patch-ZZN.mpq\DBFilesClient\ 下（按档名分目录）；

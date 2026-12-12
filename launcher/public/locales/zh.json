@@ -1967,5 +1967,11 @@
   "check.mpq.files.bad.title": "补丁档索引有问题",
   "check.mpq.files.bad.text": "{bad} 个档的索引或清单对不上（{list}）：工具里会显示成 File0000001.xxx。修复只补清单和索引，内容一个字节都不动。",
   "check.mpq.files.info.title": "没读到补丁档",
-  "check.mpq.files.info.text": "{error}"
+  "check.mpq.files.info.text": "{error}",
+  "check.services.loginPort.ok.title": "登录端口正常",
+  "check.services.loginPort.ok.text": "3724 能绑上，客户端可以连进来。",
+  "check.services.loginPort.bad.title": "登录端口 3724 被系统留走了",
+  "check.services.loginPort.bad.text": "Windows 把 3724 所在的一整段留给了虚拟化或容器服务（保留区间 {reserved}），登录服绑不上端口就会当场退出。点「修复端口」，在弹出的管理员确认里点「是」，几秒钟就好；客户端的登录端口是固定的，不能改成别的端口。",
+  "check.services.loginPort.info.title": "没查到登录端口状态",
+  "check.services.loginPort.info.text": "{error}"
 }
