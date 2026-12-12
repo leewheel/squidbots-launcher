@@ -274,11 +274,12 @@ const FIXES = {
   //By leewheel 20261212 登录端口被系统保留（3721-3820 这段常被 WSL2/Hyper-V/Docker 留走）：
   // authserver 绑 3724 会 WSAEACCES 直接退出。修法走提权：动态端口范围挪到 49152 起，
   // 再重启 winnat 释放已经占着的那批。客户端端口写死 3724，服务端不能改端口，只能修系统。
-  ports: async ({ onLine = () => {} } = {}) => {
+  ports: async ({ root = '', onLine = () => {} } = {}) => {
     const ports = require('./port-doctor.cjs');
-    const before = await ports.diagnose([3724]);
+    //By leewheel 20261212 带 root：登录服自己在跑时 3724 绑不上是正常的，不能据此弹提权修复
+    const before = await ports.diagnose([3724], { root });
     if (!before.some(row => row.blocked)) return { ok: true, alreadyFree: true, before };
-    const result = await ports.fix({ onLine });
+    const result = await ports.fix({ onLine, root });
     const after = result.diagnosed.find(row => row.port === 3724) || {};
     if (after.blocked) {
       throw new Error(`端口 3724 还是绑不上${after.reserved ? `（系统保留 ${after.reserved}）` : ''}：${after.code || ''}。`

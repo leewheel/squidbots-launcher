@@ -165,10 +165,19 @@ async function runChecks({ root, inspect, control, backup, repack, botsPackage, 
     // 这里先读系统保留表（不需要管理员），再真绑一次，能立刻说清是"被保留"还是"能起"。
     try {
       const ports = require('./port-doctor.cjs');
-      const rows = await ports.diagnose([3724]);
+      //By leewheel 20261212 带 root 才能分清"登录服自己占着"和"被外人占着"：
+      // 服务运行中时 3724 一定绑不上，老写法把这件事报成"被系统留走了"，检查页常年飘红。
+      const rows = await ports.diagnose([3724], { root });
       const bad = rows.filter(row => row.blocked);
+      const serving = rows.find(row => row.serving);
       add('services', 'services.loginPort', bad.length ? 'bad' : 'ok',
-        { port: 3724, reserved: bad.length ? bad[0].reserved : '', code: bad.length ? bad[0].code : '' },
+        {
+          port: 3724,
+          reserved: bad.length ? (bad[0].reserved || '—') : '',
+          code: bad.length ? (bad[0].code || '—') : '',
+          serving: !!serving,
+          pid: serving ? serving.pid : 0,
+        },
         bad.length ? 'fix:ports' : '');
     } catch (error) { add('services', 'services.loginPort', 'info', { port: 3724, error: error.message }); }
   } catch { /* 目录检查失败不影响其它自检项 */ }
