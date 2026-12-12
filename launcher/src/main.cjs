@@ -1147,6 +1147,20 @@ async function gameFolder() {
   return info.path;
 }
 
+//By leewheel 20261212 启动即自救：旧版启动器注入 MPQ 时把档头的高位块表偏移留在了旧位置，
+// 客户端读档直接报"文件损坏"，整个整合包起不来（2026-12-12 线上实弹）。
+// 这里在后台静默扫一遍客户端 Data，只把错的那个 8 字节归零 —— 不读清单、不动任何条目内容，
+// 也不阻塞界面；没装游戏、缺组件、修不了，全部静默跳过，不影响启动。
+async function autoHealMpq() {
+  if (smokeDir) return;   // 冒烟测试不碰玩家文件
+  try {
+    const folder = await gameFolder();
+    const doctor = require('./mpq-doctor.cjs');
+    const healed = await doctor.healHeaders(path.join(folder, 'Data'));
+    if (healed.length) console.log('[mpq] 已自动修正档头偏移：' + healed.join('、'));
+  } catch { /* 没装游戏或缺 mpqtool.exe 都不影响启动 */ }
+}
+
 // Is the realm the player chose answering? (its login port, 3724 unless the address says otherwise)
 function probe(address) {
   const [host, port] = address.split(':');
@@ -5134,7 +5148,7 @@ if (!smokeDir && !app.requestSingleInstanceLock()) {
   });
 } else {
   app.on('second-instance', () => showWindow());
-  app.whenReady().then(main).catch(error => { dialog.showErrorBox(boxText('launchFailed')[0], error.message); app.quit(); });
+  app.whenReady().then(main).then(() => { autoHealMpq(); }).catch(error => { dialog.showErrorBox(boxText('launchFailed')[0], error.message); app.quit(); });
   //By leewheel 2026年11月9日 启动器自更新的最后一步：退出前把已下载的新版换上去。
   //By leewheel 2026年11月15日 由 Update.exe 执行（唯一入口）：它会强杀整棵进程树再覆盖，
   // 所以这里只负责“把更新器拉起来”，本进程紧接着退出。

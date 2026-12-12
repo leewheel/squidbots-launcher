@@ -1958,5 +1958,14 @@
   "home.updateNew": "有 {n} 个新版本可以装，点开即可安装",
   "home.updateRunning": "正在更新，点开看进度",
   "dash.realmNotRunning": "{name} 现在没有运行：面板里会是空的。先在首页把它启动起来。",
-  "dash.serverNotRunning": "服务器现在没有运行：面板里会是空的。先在首页启动服务器。"
+  "dash.serverNotRunning": "服务器现在没有运行：面板里会是空的。先在首页启动服务器。",
+  "verify.group.mpq": "补丁档",
+  "check.mpq.files.ok.title": "补丁档账目正常",
+  "check.mpq.files.ok.text": "{archives} 个补丁档，索引、清单、块号都对得上。",
+  "check.mpq.files.warn.title": "部分补丁档格式非原生",
+  "check.mpq.files.warn.text": "{archives} 个档里有大面积单块压缩条目（{list}）：客户端能读，工具枚举会出错。修复会整档重压。",
+  "check.mpq.files.bad.title": "补丁档索引有问题",
+  "check.mpq.files.bad.text": "{bad} 个档的索引或清单对不上（{list}）：工具里会显示成 File0000001.xxx。修复只补清单和索引，内容一个字节都不动。",
+  "check.mpq.files.info.title": "没读到补丁档",
+  "check.mpq.files.info.text": "{error}"
 }

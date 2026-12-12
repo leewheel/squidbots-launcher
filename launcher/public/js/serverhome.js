@@ -11,6 +11,13 @@ function newsCards(list) {
 
 // ---------------------------------------------------------------- the checks, in words
 const CHECK_TEXT = {
+  //By leewheel 20261212 补丁档账目：文件本身没坏，坏的是索引/(listfile)，修起来只重排表不动内容
+  'mpq.files': {
+    ok: ['补丁档账目正常', '{archives} 个补丁档，索引、清单、块号都对得上。'],
+    warn: ['部分补丁档格式非原生', '{archives} 个档里有单块压缩条目（{list}）：客户端能读，Ladik 这类工具枚举会出错。修复会整档重压（耗时跟档大小走）。'],
+    bad: ['补丁档索引有问题', '{bad} 个档的索引或清单对不上（{list}）：工具里会把文件显示成 File0000001.xxx 摆在根目录，注入新内容也会被挡。修复只补清单和索引，一个字节的内容都不动。'],
+    info: ['没读到补丁档', '{error}'],
+  },
   //By leewheel 2026年11月11日 目录完整性两条（老大要求）：缺件时直接把缺的文件名摆出来
   'layout.server': {
     ok: ['Server 目录完整', 'authserver.exe、worldserver.exe、mysql、configs 都在。'],
@@ -201,7 +208,7 @@ function checkText(check) {
   return [t(`check.${check.id}.${check.state}.title`, entry[0], data), t(`check.${check.id}.${check.state}.text`, entry[1], data)];
 }
 
-const GROUPS = [['core', 'layers', 'Core'], ['bots', 'bot', 'Bots'], ['services', 'play', 'Services'], ['settings', 'settings', 'Settings'], ['database', 'database', 'Database'], ['setup', 'folder', 'Install'], ['health', 'shield', 'Health']];
+const GROUPS = [['core', 'layers', 'Core'], ['bots', 'bot', 'Bots'], ['services', 'play', 'Services'], ['settings', 'settings', 'Settings'], ['database', 'database', 'Database'], ['mpq', 'layers', 'Patch files'], ['setup', 'folder', 'Install'], ['health', 'shield', 'Health']];
 
 function verifyView() {
   const v = App.state.verify;

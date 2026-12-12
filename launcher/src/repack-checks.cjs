@@ -271,6 +271,17 @@ async function setConf(file, key, value) {
 }
 
 const FIXES = {
+  //By leewheel 20261212 MPQ 补丁档：先补 (listfile) 里缺的名字，再重建 hash/block 两表。
+  // 块内容一根字节都不动（rebuildTables 只重排索引），修完必须仍能逐条读回原文。
+  mpq: async ({ root }) => {
+    const doctor = require('./mpq-doctor.cjs');
+    const data = path.join(path.dirname(path.resolve(root)), 'Client', 'Data');
+    const result = await doctor.repairAll(data);
+    if (result.results.length && !result.repaired) {
+      throw new Error(`MPQ 修复一个都没成功（共 ${result.results.length} 个档）：${result.results[0].error || '原因见日志'}`);
+    }
+    return result;
+  },
   // 7: the database updates of the core are applied by the worldserver itself.
   updates: async ({ root }) => {
     const file = path.join(root, 'Settings/worldserver.conf.template');

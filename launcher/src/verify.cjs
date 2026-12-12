@@ -132,6 +132,22 @@ async function runChecks({ root, inspect, control, backup, repack, botsPackage, 
     const listOf = side => (side?.problems || []).filter(item => item.severity === 'bad').map(item => item.rel).join('、');
     add('setup', 'layout.server', report.server.ok ? 'ok' : 'bad', { list: listOf(report.server) || '—' });
     add('setup', 'layout.client', report.client.ok ? 'ok' : 'bad', { list: listOf(report.client) || '—' });
+
+    //By leewheel 20261212 客户端补丁档账目体检：hash/block 表规模、清单位置、(listfile) 名字覆盖、头部指针。
+    // 治的是「Ladik 里根目录多出一堆 File0000001.xxx」这类病：文件没丢，是归档账目错了，
+    // 而且这种档在注入新条目时会被安全门判"清单残缺"整份拒写，越积越乱（patch-B / patch-CS 实弹）。
+    // 只读扫描，2 秒内跑完 83 个档；有问题才出现「修复」按钮。
+    try {
+      const doctor = require('./mpq-doctor.cjs');
+      const data = path.join(path.dirname(path.resolve(root)), 'Client', 'Data');
+      const list = await doctor.scan(data);
+      const bad = list.filter(item => item.state === 'bad');
+      const warn = list.filter(item => item.state === 'warn');
+      const detail = [...bad, ...warn].map(item => item.name).slice(0, 5).join('、');
+      add('mpq', 'mpq.files', bad.length ? 'bad' : warn.length ? 'warn' : 'ok',
+        { archives: list.length, bad: bad.length, warn: warn.length, list: detail || '—' },
+        bad.length || warn.length ? 'fix:mpq' : '');
+    } catch (error) { add('mpq', 'mpq.files', 'info', { error: error.message }); }
   } catch { /* 目录检查失败不影响其它自检项 */ }
 
   // ---- core

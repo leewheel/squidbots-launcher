@@ -396,17 +396,38 @@ function injectMany(file, items, { dryRun = false, allowCreate = false, compress
       // 名字只能从 (listfile) 读。2026-12-09 实弹：patch-ZZM.mpq 的 (listfile) 被写成了只剩 8 条，
       // 此刻若扩容，新表里就只剩这 8 个名字，其余四千多个条目的哈希槽全部蒸发 —— 那才是真写坏。
       // 所以先验覆盖度：名单必须能把每一个已用槽位都认领回来，少一个就拒绝扩容（本批失败，不写盘）。
+      //By leewheel 20261212 三处修正（都是同一类：把"不该算的东西"算进了分母）：
+      // ① 保留条目（(attributes)/(signature)/(listfile)…）本来就不在 (listfile) 名单里，
+      //    必须按名字补进新表（否则扩容时被静默丢掉），但不能算进"必须被名单覆盖"的分母；
+      // ② 0xFFFFFFFE 是 Blizzard 合法删除标记、块号越界的槽是无意义残留，两者都不能算；
+      // ③ 分母和覆盖度都改成"按块号去重"，不再拿槽位数和块数直接比。
+      const RESERVED_NAMES = ['(listfile)', '(attributes)', '(signature)', '(user data)', '(patch_metadata)'];
       const names = (entryList(file) || []).slice();
-      if (!names.some(name => /^\(listfile\)$/i.test(name))) names.push('(listfile)');
-      const total = countedHashUsed();
+      const reservedBlocks = new Set();
+      for (const special of RESERVED_NAMES) {
+        const at = slotOf(hash, hashEntries, special);
+        if (at < 0) continue;
+        const b = hash.readUInt32LE(at * 16 + 12);
+        if (b === 0xFFFFFFFF) continue;
+        reservedBlocks.add(b);
+        if (!names.some(name => name.toLowerCase() === special)) names.push(special);
+      }
+      const usedBlocks = new Set();
+      for (let i = 0; i < hashEntries; i++) {
+        const b = hash.readUInt32LE(i * 16 + 12);
+        if (b === 0xFFFFFFFF || b === 0xFFFFFFFE) continue;
+        if (b >= blockEntries || reservedBlocks.has(b)) continue;
+        usedBlocks.add(b);
+      }
       const covered = new Set();
       for (const name of names) {
         const at = slotOf(hash, hashEntries, name);
-        if (at >= 0) covered.add(hash.readUInt32LE(at * 16 + 12));
+        if (at < 0) continue;
+        const b = hash.readUInt32LE(at * 16 + 12);
+        if (b === 0xFFFFFFFF || b === 0xFFFFFFFE || b >= blockEntries || reservedBlocks.has(b)) continue;
+        covered.add(b);
       }
-      // 名单里多一个 (listfile) 也无妨：它在旧表里没有就是认领不到，不会虚增覆盖度
-      const coveredCount = covered.size;
-      if (coveredCount < total) return -1;
+      if (covered.size < usedBlocks.size) return -1;
       const fresh = Buffer.alloc(target * 16, 0xFF);
       let placed = 0;
       for (const name of names) {
@@ -419,7 +440,7 @@ function injectMany(file, items, { dryRun = false, allowCreate = false, compress
         placed++;
       }
       // 放进去的数量还必须够：够不上就说明有槽位被挤掉，同样拒绝
-      if (placed < total) return -1;
+      if (placed < usedBlocks.size + reservedBlocks.size) return -1;
       hash = fresh;
       hashEntries = target;
       return placed;
@@ -1340,6 +1361,12 @@ function appendToListfile(file, names, { compress = true, manifest = null } = {}
       for (let i = 0; i < check.hashEntries; i++) {
         const block = check.hashTable.readUInt32LE(i * 16 + 12);
         if (block === 0xFFFFFFFF || reserved.has(block)) continue;
+        //By leewheel 20261212 安全门必须只数"真的存在的块"。
+        // 实弹：patch-B.MPQ 里有 22 个槽指向块号 3184 以后的空块（历史表重建残留），
+        // 这里没做 range 判断 → used 被抬到 2068，而任何名字集合最多只能认领 2046 个真实块
+        // → 每次登记 (listfile) 都被判"残缺"整份拒写 → 新注入的条目在 Ladik 里只能显示成
+        // File0000001.xxx 裸露在归档根目录（老大 2026-12-12 实弹）。
+        if (block >= check.blockEntries) continue;
         used++;
       }
       for (const name of base.concat(add)) {
