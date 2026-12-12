@@ -169,6 +169,7 @@ it only answers on this PC. `dashboard.json` is read at start: restart the dashb
 `"whispers": 1|2|3|4` (staff can read whispers to act on abuse; requires chat logging to be turned on. The level that
 reads them in Live chat: 1, every staff member, by default; 4, nobody). The page on
 `localhost:8088` is never opened to the network.
+
 ## Logs some cards need
 
 Add these to `worldserver.conf` and restart; until then the cards stay empty and say so.
@@ -204,8 +205,10 @@ Chat.log keeps the last 7 days: the dashboard cuts older lines once an hour (`"c
 changes the number of days; 0 keeps everything). Live chat offers **Record the players' chat** on the server PC's own
 page when the players' lines are missing.
 
-The Chat & Loot and PvP pages offer a **Turn the journals on** button when these lines are missing:
-it sets the required ones in place, after a backup of `worldserver.conf`.
+The Loot card (Living world) and the PvP page offer a **Turn the journals on** button on the server PC's own page when
+these lines are missing, with or without the Settings page: it sets the required ones in place, after a backup of
+`worldserver.conf`, then the running game server reads them again. A line the running `worldserver.conf` already has
+(CoA Bots writes the bots' loggers into it at every start) is not added to the template it is rebuilt from.
 
 ## The Settings page
 

@@ -409,6 +409,13 @@ def record_players_chat():
         raise FileNotFoundError("this server's worldserver.conf was not found")
     changed, backup = botconfig.enable_logs(CONTEXTS[0].config_dir, CONFIG_BACKUPS, botconfig.PLAYERS_CHAT)
     _PLAYERS_CHAT["at"] = 0
+    reloaded, later = reload_worlds()
+    return {"changed": changed, "backup": backup, "reloaded": reloaded, "later": later, "playersChat": players_chat_state()}
+
+
+def reload_worlds():
+    """".reload config" on every running world that answers its console (it reads its journal lines again too):
+    (reloaded, later), the realms that take the file at their next start in `later`."""
     reloaded, later = [], []
     for ctx in CONTEXTS:
         if ctx.realm.disabled or not server_state(ctx).get("running"):
@@ -418,7 +425,21 @@ def record_players_chat():
             reloaded.append(ctx.realm.key)
         except Exception:                       # noqa: BLE001  no console: its next start reads the file
             later.append(ctx.realm.key)
-    return {"changed": changed, "backup": backup, "reloaded": reloaded, "later": later, "playersChat": players_chat_state()}
+    return reloaded, later
+
+
+def turn_journals_on():
+    """POST /api/logs, on this PC's page only, with or without settingsPage (a player's server built by hand, 09/12): the
+    journal lines missing from the CoA realm's worldserver.conf (and its template), a backup first, the launcher's own
+    loggers left to it on its server. Then the running worlds read them again."""
+    if not CONTEXTS or not CONTEXTS[0].config_dir:          # a server whose files this dashboard does not know
+        raise FileNotFoundError("this server's worldserver.conf was not found")
+    ctx = CONTEXTS[0]
+    changed, backup = botconfig.enable_logs(ctx.config_dir, CONFIG_BACKUPS)
+    _PLAYERS_CHAT["at"] = 0
+    reloaded, later = reload_worlds() if changed else ([], [])
+    return dict(botconfig.log_setup(ctx.config_dir), changed=changed, backup=backup, reloaded=reloaded, later=later,
+                serverRunning=server_state(ctx).get("running", False))
 
 
 BAD_LINE = re.compile(r"error|warn|fail|crash|assert|exception", re.I)
@@ -2763,7 +2784,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             self._json(art_status())
             return
-        if path in ("/api/logs", "/api/config") and not CONFIG_EDIT:
+        if path == "/api/config" and not CONFIG_EDIT:
             self._json({"error": NO_CONFIG}, 403)
             return
         if path == "/api/logs":
@@ -2771,15 +2792,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             # A launcher realm's worldserver.conf is written again at every start from the CoA realm's: the journals
             # are turned on there, and every realm has them from its next start.
-            ctx = CONTEXTS[0]
             try:
-                changed, backup = botconfig.enable_logs(ctx.config_dir, CONFIG_BACKUPS)
+                self._json(turn_journals_on())
             except Exception as error:           # noqa: BLE001
                 self._json({"error": "%s: %s" % (type(error).__name__, error)}, 500)
-                return
-            self._json(dict(botconfig.log_setup(ctx.config_dir), changed=changed,
-                            backup=os.path.basename(backup) if backup else None,
-                            serverRunning=server_state(ctx).get("running", False)))
             return
         if path != "/api/config":
             self.send_error(404)

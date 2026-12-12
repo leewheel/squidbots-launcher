@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.5 (2026-12-10, for CoA Bots 3.4.7)
+
+- **Journals on a server without the launcher**: the Loot card and the PvP page offer **Turn the journals on** on the server PC's page, with no Settings page needed, and it writes the bots' loot and CoA journals too (BotLoot, CoaBots), which nothing else writes on a server built by hand (Docker, say). Before, only the players' chat could be turned on there, and the Loot card pointed to a button that was not shown. The running worlds read the lines again at once. A line the running worldserver.conf already has (CoA Bots writes the bots' loggers at every start) is not added to its template.
+
 ## 3.4.4 (for CoA Bots 3.4.4)
 
 - **Players' chat from Live chat**: Live chat says when the players' chat is not recorded (it then shows the bots only). On the server PC's dashboard, "Record the players' chat" turns it on, with no Settings page needed (a launcher's server has none): only the chat lines (ChatLog.Enable and the chat loggers) are written, in the file the server starts from and in the one it runs with, after a backup, then the running worlds read them again at once. The shared page only says it.

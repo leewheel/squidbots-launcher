@@ -508,9 +508,17 @@ def enable_logs(conf_dir, backup_dir, lines=None):
                if path and os.path.exists(path)]
     if not targets:
         raise FileNotFoundError("%s not found next to %s" % (WORLDSERVER, conf_dir))
+    # Decided from what the running worldserver.conf holds, never from the folder's name (a server built by hand may
+    # have a CoA-Bots folder and a template too, 09/12): a line it already has was written by whatever starts the server
+    # (CoA Bots' start writes the bots' loggers into its copy at every start, in place), so the template does not get it.
+    # A line it lacks is written in both: the start that rebuilds the file sets an existing key in place, never twice.
+    template, live = worldserver_template(conf_dir), worldserver_conf(conf_dir)
+    running = _log_values(live) if os.path.exists(live) else {}
     changed = []
     for path in targets:
-        for key in _write_log_lines(path, backup_dir, lines):
+        wanted = [(key, value) for key, value in (lines or LOG_LINES)
+                  if not (path == template and _log_line_ok(key, running.get(key)))]
+        for key in (_write_log_lines(path, backup_dir, wanted) if wanted else []):
             if key not in changed:
                 changed.append(key)
     return changed, ", ".join(os.path.basename(path) for path in targets) if changed else None
