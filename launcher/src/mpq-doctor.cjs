@@ -4,7 +4,6 @@
 // 判据只认"能不能解开、认不认得出名字、表里有没有指向不存在的块"，不靠 flags 猜。
 const fs = require('fs');
 const fsp = fs.promises;
-const os = require('os');
 const path = require('path');
 
 const mpq = require('./mpq-inject.cjs');
@@ -88,9 +87,12 @@ function diagnose(file) {
   if (out.singles >= 8 && out.singlesRatio > 0.25) out.issues.push('singles');
   const bad = out.dangling || out.unnamed || out.headerBroken;
   out.state = bad ? 'bad' : 'ok';
-  // 能就地修的两类：名字覆盖不全（要有名字来源）、槽/头部异常（重排表即可）
-  out.fixable = !!(out.dangling || out.headerBroken
-    || (out.unnamed && candidateNames(file, []).length));
+  // 能就地修的三类：槽/头部异常（重排表或改 8 字节）、表规模异常（重排表）、
+  // 名字覆盖不全（候选池 + 哈希反查把名字定死后并进清单）。
+  //By leewheel 20261212 以前这里要求"档旁必须有 .listfile.txt"才算可修，
+  // 而真实补丁档旁边从来没有这个文件 —— 结果 fixable 恒为 false，
+  // 界面上点了「修复」实际什么都没做（2026-12-12 patch-B 实弹）。
+  out.fixable = !!(out.dangling || out.headerBroken || out.bloat || out.unnamed);
   return out;
 }
 
@@ -137,43 +139,125 @@ async function scan(dir) {
   return list;
 }
 
-// 候选名字来源：调用方给的名字 + 档旁清单
-function candidateNames(file, extra) {
-  const out = [];
+//By leewheel 20261212 清越界索引槽（dangling 的兜底修法）
+// 为什么要有这一步：dangling = hash 表里有槽指向一个并不存在的 block（历史上"删条目只清块标记、
+// 没清 hash 索引"留下的垃圾）。工具枚举时把它当活条目列出来，点开却读不出内容。
+// 首选修法是 mpq.rebuildTables()（顺带扔掉空洞块），但它要求每个活条目都能配上名字，
+// 名字不全时会整份拒绝；兜底就只把这些越界槽标成空闲（0xFFFFFFFF），**块数据一个字节都不动**。
+function clearDanglingSlots(file) {
+  const archive = mpq.openArchive(file, { writable: true });
+  try {
+    const limit = archive.blockEntries;
+    let cleared = 0;
+    for (let i = 0; i < archive.hashEntries; i++) {
+      const at = i * 16 + 12;
+      const b = archive.hashTable.readUInt32LE(at);
+      if (b === 0xFFFFFFFF || b === DELETED || b < limit) continue;
+      archive.hashTable.writeUInt32LE(0xFFFFFFFF, at);
+      cleared++;
+    }
+    if (!cleared) return { ok: true, cleared: 0 };
+    const raw = mpq.encrypt(archive.hashTable, mpq.HASH_TABLE_KEY);
+    fs.writeSync(archive.fd, raw, 0, raw.length, archive.hashPos);
+    fs.fsyncSync(archive.fd);
+    return { ok: true, cleared };
+  } finally {
+    mpq.closeArchive(archive);
+  }
+}
+//End By leewheel
+
+//By leewheel 20261212 候选名字池：调用方给的名字 + 档旁清单 + **同目录其它档的 (listfile)**
+// 为什么要读别人的清单：patch-B 这类档里"有块没名字"的条目，是旧注入器写完内容却没登记名字留下的，
+// 名字本身并没有丢 —— 客户端别处的档里（common.MPQ、patch-A/C/... 甚至上一版同名档）都还写着同一个路径。
+// 把这些路径收集起来当候选池，再用哈希撞，就能把名字定死，不用猜。
+async function collectCandidateNames(file, extraNames = [], dir = null) {
+  const pool = new Set();
   const push = value => {
-    const text = String(value || '').trim();
-    if (text) out.push(text);
+    const text = String(value || '').replace(/\//g, '\\').trim();
+    if (text) pool.add(text);
   };
-  for (const name of (Array.isArray(extra) ? extra : [])) push(name);
+  for (const name of (Array.isArray(extraNames) ? extraNames : [])) push(name);
   for (const name of manifestNames(file)) push(name);
-  return [...new Set(out)];
+  if (!dir) return pool;
+
+  const self = path.resolve(file).toLowerCase();
+  const files = [];
+  const walk = async folder => {
+    let entries = [];
+    try { entries = await fsp.readdir(folder, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (/\.mpq$/i.test(entry.name) && path.resolve(full).toLowerCase() !== self) files.push(full);
+    }
+  };
+  await walk(dir);
+  for (const other of files) {
+    let names = null;
+    try { names = mpq.entryList(other); } catch { names = null; }
+    for (const name of (names || [])) push(name);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  return pool;
 }
 
-//By leewheel 20261212 导出/回填内部条目：StormLib 重排索引表时会把 (attributes) 的
-// 扇区校验表重建为空（实测 44,584 → 8 字节），所以先原样取出、修完原样写回，
-// 保证"内容一个字节都不动"。回填走的是 injectFile 写单条目，不重排任何表。
-function exportEntry(file, name) {
+//By leewheel 20261212 名字哈希反查：hash 表每个槽位存着"文件名哈希 A/B"，只要拿候选池里的名字
+// 算出同样的两个哈希，就唯一确定这个名字属于这个块（哈希相等 + 落槽一致，不是猜）。
+// 返回 [{ name, block }]，一个块只认第一个命中的名字。
+async function recoverNames(file, { extraNames = [], dir = null } = {}) {
+  const archive = mpq.openArchive(file);
+  const targets = new Map();   // block -> { slot, key }
   try {
-    const raw = mpq.readEntry(file, name);
-    return raw ? Buffer.from(raw) : null;
-  } catch { return null; }
-}
+    const reserved = new Set();
+    for (const special of RESERVED) {
+      const r = mpq.findSlot(archive, special);
+      if (r.blockIndex >= 0 && r.blockIndex !== 0xFFFFFFFF && r.blockIndex < archive.blockEntries) reserved.add(r.blockIndex);
+    }
+    const named = new Set();
+    for (const name of (mpq.entryList(file) || [])) {
+      const r = mpq.findSlot(archive, name);
+      if (r.blockIndex >= 0 && r.blockIndex !== 0xFFFFFFFF) named.add(r.blockIndex);
+    }
+    for (let i = 0; i < archive.hashEntries; i++) {
+      const b = archive.hashTable.readUInt32LE(i * 16 + 12);
+      if (b === 0xFFFFFFFF || b === DELETED || b >= archive.blockEntries) continue;
+      if (named.has(b) || reserved.has(b) || targets.has(b)) continue;
+      targets.set(b, {
+        slot: i,
+        key: (archive.hashTable.readUInt32LE(i * 16) >>> 0) + '|' + (archive.hashTable.readUInt32LE(i * 16 + 4) >>> 0),
+      });
+    }
+  } finally {
+    mpq.closeArchive(archive);
+  }
+  if (!targets.size) return { ok: true, names: [], targets: 0, pool: 0 };
 
-function restoreEntry(file, name, buffer) {
-  if (!buffer || !buffer.length) return false;
-  try {
-    const result = mpq.injectFile(file, name, buffer, { compress: true });
-    return !!(result && result.ok);
-  } catch { return false; }
+  const pool = await collectCandidateNames(file, extraNames, dir);
+  const found = [];
+  const wanted = new Map();
+  for (const [block, info] of targets) wanted.set(info.key, block);
+  for (const name of pool) {
+    if (!wanted.size) break;
+    const key = (mpq.hashString(name, 1) >>> 0) + '|' + (mpq.hashString(name, 2) >>> 0);
+    const block = wanted.get(key);
+    if (block === undefined) continue;
+    wanted.delete(key);
+    found.push({ name, block });
+  }
+  return { ok: true, names: found, targets: targets.size, pool: pool.size };
 }
+//End By leewheel
 
-// 单档修复：所有写操作都交给 StormLib（mpqtool 子进程），不占主线程。
-// 1) 有块没名字 → rescue 补清单（只补清单 + 重排表，文件数据零搬运）
-// 2) 大面积单块压缩 → compact 整档归一化（逐扇区原样搬运）
-async function repair(file, { extraNames = [], onLine = () => {} } = {}) {
+// 单档修复：写操作优先交给 StormLib（mpqtool 子进程），表结构类的用本进程的索引重排。
+// 1) 头部高位块表偏移错了 → 只改 8 字节
+// 2) 有块没名字 → 用候选池 + 哈希反查把名字定死，再并进 (listfile)
+// 3) 越界索引槽 / 表规模异常 → 重排 hash/block 两表（块内容零搬运）
+async function repair(file, { extraNames = [], dir = null, onLine = () => {} } = {}) {
   const before = diagnose(file);
   const actions = [];
-  if (before.state === 'ok') return { ok: true, before, after: before, actions };
+  const fail = [];
+  if (before.state === 'ok') return { ok: true, before, after: before, actions, error: '' };
 
   if (!storm.available())
     throw new Error('缺少 mpqtool.exe（StormLib 组件），无法修复 MPQ');
@@ -186,31 +270,45 @@ async function repair(file, { extraNames = [], onLine = () => {} } = {}) {
     actions.push('修正头部高位块表偏移（只改 8 字节，文件内容零改动）');
   }
 
-  if (before.unnamed) {
-    const names = candidateNames(file, extraNames);
-    if (!names.length) {
-      actions.push(`跳过补清单：${before.unnamed} 个条目没有名字来源（档旁缺 ${before.name}.listfile.txt）`);
+  // 1) 有块没名字：候选池哈希反查 → 并进 (listfile)。名字来自客户端自己的别的档，不做任何猜测。
+  let afterHeader = diagnose(file);
+  if (afterHeader.unnamed) {
+    const recovered = await recoverNames(file, { extraNames, dir });
+    if (!recovered.names.length) {
+      fail.push(`${afterHeader.unnamed} 个条目没有名字，候选池 ${recovered.pool} 条里撞不上哈希（名字可能不是游戏内路径）`);
     } else {
-      const listFile = path.join(os.tmpdir(), `coa-mpq-names-${process.pid}-${Date.now()}.txt`);
-      fs.writeFileSync(listFile, names.join('\r\n') + '\r\n', 'utf8');
-      const attributes = exportEntry(file, '(attributes)');
-      let result;
-      try {
-        result = await storm.rescue(file, listFile);
-      } finally {
-        try { fs.unlinkSync(listFile); } catch { /* 临时文件删不掉不影响结果 */ }
+      const appended = mpq.appendToListfile(file, recovered.names.map(item => item.name));
+      if (appended.ok) {
+        actions.push(`补名字：候选池 ${recovered.pool} 条里哈希对上 ${recovered.names.length}/${recovered.targets} 个，写回 (listfile) 共 ${appended.total} 条（块内容零改动）`);
+      } else {
+        fail.push(`补名字失败：${appended.message || appended.reason || '原因不明'}`);
       }
-      restoreEntry(file, '(attributes)', attributes);
-      if (result.readable === false)
-        throw new Error(`${before.name} 补清单之后档不可读`);
-      actions.push(`补清单：候选 ${result.candidates} 个，实际登记 ${result.added} 个名字（补后清单 ${result.listedAfter} 条）`);
-      if (result.headerFixed) actions.push(result.headerNote || '已修正头部高位块表偏移');
+      const left = diagnose(file).unnamed;
+      if (left) fail.push(`补名字后仍有 ${left} 个条目没名字`);
+    }
+  }
+
+  // 2) 索引表账目错（越界槽 / 表规模异常）：重排 hash/block 两表，块内容零搬运。
+  afterHeader = diagnose(file);
+  if (afterHeader.dangling || afterHeader.bloat) {
+    try {
+      const rebuilt = mpq.rebuildTables(file);
+      if (rebuilt.ok) {
+        actions.push(`重排索引表：活条目 ${rebuilt.live} 个，块表 ${rebuilt.oldBlockEntries} → ${rebuilt.live}，hash 容量 ${rebuilt.oldHashEntries} → ${rebuilt.hashEntries}（块内容零搬运）`);
+      } else {
+        const fell = clearDanglingSlots(file);
+        if (fell.ok && fell.cleared) actions.push(`清掉 ${fell.cleared} 个越界索引槽（块内容零改动；表重排被拒：${rebuilt.message || rebuilt.reason || '原因不明'}）`);
+        else fail.push(`索引表没能重排：${rebuilt.message || rebuilt.reason || '原因不明'}`);
+      }
+    } catch (error) {
+      fail.push(`索引表重排出错：${error.message}`);
     }
   }
 
   const after = diagnose(file);
   actions.forEach(onLine);
-  return { ok: after.state === 'ok', before, after, actions };
+  if (after.state !== 'ok' && !fail.length) fail.push(after.issues.join(',') || '未查明原因');
+  return { ok: after.state === 'ok', before, after, actions, error: fail.join('；') };
 }
 
 async function repairAll(dir, opts = {}) {
@@ -219,11 +317,23 @@ async function repairAll(dir, opts = {}) {
   const results = [];
   for (const item of targets) {
     if (opts.onLine) opts.onLine(`修复 ${item.name}…`);
-    try { results.push(await repair(item.file, { onLine: opts.onLine })); }
-    catch (error) { results.push({ ok: false, file: item.file, error: error.message }); }
+    try {
+      //By leewheel 20261212 修一个档要知道它自己叫什么、在哪个目录 —— 名字反查要读同目录其它档的清单。
+      results.push(Object.assign({ file: item.file, name: item.name }, await repair(item.file, { dir, onLine: opts.onLine })));
+    } catch (error) {
+      results.push({ ok: false, file: item.file, name: item.name, error: error.message, actions: [] });
+    }
     await new Promise(resolve => setImmediate(resolve));
   }
-  return { scanned: list.length, repaired: results.filter(r => r.ok).length, results };
+  const failed = results.filter(result => !result.ok);
+  return {
+    scanned: list.length,
+    repaired: results.filter(result => result.ok).length,
+    fixable: targets.length,
+    unrecoverable: list.filter(item => item.state !== 'ok' && !item.fixable).length,
+    failed,
+    results,
+  };
 }
 
 //By leewheel 20261212 轻量头部探针：只读 64 字节，毫秒级判断高位块表偏移有没有错。
@@ -284,7 +394,7 @@ async function healHeaders(dir) {
   return healed;
 }
 
-module.exports = { diagnose, scan, repair, repairAll, probeHeader, healHeaders };
+module.exports = { diagnose, scan, repair, repairAll, probeHeader, healHeaders, recoverNames };
 
 // 命令行入口：node src/mpq-doctor.cjs <客户端Data目录> [--fix]
 // 只读体检默认输出一张表；加 --fix 就地修（补清单 + 重建索引表，内容不动）。

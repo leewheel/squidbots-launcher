@@ -288,12 +288,26 @@ const FIXES = {
   },
   //By leewheel 20261212 MPQ 补丁档：先补 (listfile) 里缺的名字，再重建 hash/block 两表。
   // 块内容一根字节都不动（rebuildTables 只重排索引），修完必须仍能逐条读回原文。
-  mpq: async ({ root }) => {
+  //By leewheel 20261212 MPQ 补丁档：先给"有块没名字"的条目把名字定死（候选池 + 哈希反查），
+  // 再重排 hash/block 两表。块内容一根字节都不动（只重排索引 / 只并清单）。
+  //By leewheel 20261212 以前这里只在"一个都没成功"时才报错，于是
+  // ①没有可修目标（fixable 恒为 false）时悄悄返回成功，界面还弹「已修复」；
+  // ②两个档里修好一个、另一个原样不动，也算成功。
+  // 玩家看到的就是"点了修复没反应、检查还是红的"。现在只要还剩问题就如实抛错，把档名和原因说清楚。
+  mpq: async ({ root, onLine = () => {} } = {}) => {
     const doctor = require('./mpq-doctor.cjs');
     const data = path.join(path.dirname(path.resolve(root)), 'Client', 'Data');
-    const result = await doctor.repairAll(data);
-    if (result.results.length && !result.repaired) {
-      throw new Error(`MPQ 修复一个都没成功（共 ${result.results.length} 个档）：${result.results[0].error || '原因见日志'}`);
+    const result = await doctor.repairAll(data, { onLine });
+    if (!result.fixable) {
+      throw new Error(result.unrecoverable
+        ? `没有能就地修的补丁档：${result.unrecoverable} 个档的问题不是索引/清单类的（多半是内容损坏），只能重新下载对应的补丁档。`
+        : '没找到需要修复的补丁档。');
+    }
+    if (result.failed.length) {
+      const first = result.failed.slice(0, 3)
+        .map(item => `${item.name || path.basename(item.file || '')}（${item.error || '原因见日志'}）`)
+        .join('、');
+      throw new Error(`${result.failed.length}/${result.fixable} 个补丁档没修好：${first}`);
     }
     return result;
   },

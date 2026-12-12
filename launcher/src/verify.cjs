@@ -143,10 +143,20 @@ async function runChecks({ root, inspect, control, backup, repack, botsPackage, 
       const list = await doctor.scan(data);
       const bad = list.filter(item => item.state === 'bad');
       const warn = list.filter(item => item.state === 'warn');
-      const detail = [...bad, ...warn].map(item => item.name).slice(0, 5).join('、');
+      const broken = [...bad, ...warn];
+      //By leewheel 20261212 只有真正能就地修的时候才给「修复」按钮：
+      // fixable 以前恒为 false（要求档旁有 .listfile.txt），按钮却照样出现，
+      // 点下去什么都没做还弹「已修复」——玩家看到的就是"功能无效"。
+      const fixable = broken.filter(item => item.fixable).length;
+      const stuck = broken.length - fixable;
+      const detail = broken.map(item => item.name).slice(0, 5).join('、');
       add('mpq', 'mpq.files', bad.length ? 'bad' : warn.length ? 'warn' : 'ok',
-        { archives: list.length, bad: bad.length, warn: warn.length, list: detail || '—' },
-        bad.length || warn.length ? 'fix:mpq' : '');
+        {
+          archives: list.length, bad: bad.length, warn: warn.length, fixable, stuck,
+          list: detail || '—',
+          stuckText: stuck ? `其中 ${stuck} 个档的问题在索引之外（内容本身坏了），只能重新下载对应的补丁档。` : '',
+        },
+        fixable ? 'fix:mpq' : '');
     } catch (error) { add('mpq', 'mpq.files', 'info', { error: error.message }); }
 
     //By leewheel 20261212 登录端口体检：3724 是客户端写死的登录端口，服务端必须能绑上。

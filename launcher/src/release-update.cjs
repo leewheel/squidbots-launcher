@@ -1082,6 +1082,22 @@ async function readDbcMap(world) {
   return null;
 }
 
+//By leewheel 20261212 单条目注入必须顺手把名字登记进 (listfile)。
+// injectFile 只负责写内容，不碰清单；新表（allowCreate）落地后就成了"有块没名字"：
+// Ladik 里显示成 File0000001.xxx 摆在根目录，下一次注入还会被清单安全门整份拒写。
+// patch-B.MPQ 里那 7 个 Interface 文件就是这么留下的（2026-12-12 实测，7 个名字全靠哈希反查才定死）。
+// 这里只做"补登记"，成功与否都不影响本次注入的结论，失败只记一行提示。
+function registerArchivedName(archive, arcName, notify) {
+  try {
+    const reg = mpq.appendToListfile(archive, [arcName]);
+    if (reg && reg.ok === false && notify) notify(`⚠ ${path.basename(archive)} 的 (listfile) 没能补登记 ${arcName}：${reg.message || reg.reason || '原因不明'}`);
+    return reg;
+  } catch (error) {
+    if (notify) notify(`⚠ ${path.basename(archive)} 的 (listfile) 补登记失败：${error.message}`);
+    return null;
+  }
+}
+
 // 把 dbc 注入客户端补丁档：先按映射，找不到就扫描所有档里含该表的那个
 //By leewheel 2026年11月26日 规则变更（老大定案）：改过的 DBC 一律进 patch-ZZN.mpq。
 // ZZN 是最后加载的补丁档，放这里必然盖掉 patch-M / patch-S / patch-ZG 里的旧版本，
@@ -1111,6 +1127,8 @@ async function injectDbc(clientRoot, dbcFile, { map = null, onLine = () => {} } 
     // 实测 248 MB 压到 17.6 MB，注入约 14 秒，读回记录数与中文都正常。
     const result = mpq.injectFile(archive, arcName, payload, { compress: true, allowCreate: true });
     //End By leewheel
+    //By leewheel 20261212 注入成功就把名字补登记进 (listfile)，别留下"有块没名字"
+    if (result && result.ok) registerArchivedName(archive, arcName, onLine);
     onLine(`已注入 ${table} → ${path.basename(archive)}（${(payload.length / 1024).toFixed(0)} KB）`);
     return { table, archive: path.basename(archive), size: payload.length, ok: result.ok };
   }
@@ -1131,6 +1149,8 @@ async function injectIntoArchive(clientRoot, archive, dbcFile, { map = null, onL
       //By leewheel 20261121 同上：按更新包指定档注入时也要压缩，否则补丁档会被未压缩的大表顶爆 4 GB。
       const result = mpq.injectFile(archive, arcName, payload, { compress: true, allowCreate: true });
       //End By leewheel
+      //By leewheel 20261212 同上：按更新包指定档注入后也要把名字补登记进 (listfile)
+      if (result && result.ok) registerArchivedName(archive, arcName, line => warnings.push(line));
       onLine(`已注入 ${table} → ${path.basename(archive)}（按更新包指定）`);
       return { table, archive: path.basename(archive), size: payload.length, ok: result.ok };
     }
