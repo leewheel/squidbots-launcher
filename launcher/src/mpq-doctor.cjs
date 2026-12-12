@@ -8,6 +8,7 @@ const path = require('path');
 
 const mpq = require('./mpq-inject.cjs');
 const storm = require('./mpq-storm.cjs');
+const namePool = require('./mpq-namepool.cjs');
 
 const RESERVED = ['(listfile)', '(attributes)', '(signature)', '(user data)', '(patch_metadata)'];
 const DELETED = 0xFFFFFFFE;   // Blizzard 合法删除标记，不是坏槽
@@ -179,6 +180,9 @@ async function collectCandidateNames(file, extraNames = [], dir = null) {
   };
   for (const name of (Array.isArray(extraNames) ? extraNames : [])) push(name);
   for (const name of manifestNames(file)) push(name);
+  //By leewheel 20261212 随包发布的候选池必须一起算：真机实测（COA-RECHECK-PACK）本机 64 个档里
+  // 一处都没有这些路径的明文，光靠同目录档永远反查不出来，只有池子里才有。
+  for (const name of namePool.names()) push(name);
   if (!dir) return pool;
 
   const self = path.resolve(file).toLowerCase();

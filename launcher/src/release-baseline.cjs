@@ -87,4 +87,67 @@ async function writeBaseline(root, { version = '', at = '' } = {}) {
   return entry;
 }
 
-module.exports = { BASELINE, dateOf, readBaseline, writeBaseline };
+//By leewheel 20261212 基线对齐（治"再也不提示游戏更新"这个病）
+// 现象：玩家还在 2026.12.09，启动器却一直说「已是最新」，网络上有 12.11 的包也不提示，
+// 只剩启动器自己在更新。
+// 根因：12.12 那个空壳 Release（COA-UPDATE-202612120735，0 个资产）被当成"装过了"写进基线，
+// 基线日期被推到 20261212；而 baselineCovered 会把"发布日期早于基线"的补丁全部记成
+// "整合包已自带"（12.11 那条就这么被补记进 history，origin=baseline）。
+// 于是 current 看着像 12.11、queue 为空，玩家被永久钉在 12.09。
+// 规则：**磁盘上的 RELEASE.json 才是事实**。基线日期高于磁盘声明日期时按磁盘重写（这里允许回落），
+// 同时把 origin=baseline 且日期晚于磁盘的补记条目从历史里摘掉，让队列重新算。
+// 只动"补记"条目，玩家真正装过的记录（origin 不是 baseline）一律不碰。
+async function reconcile({ root = '', serverRoot = '' } = {}) {
+  const out = { changed: false, baseline: null, removed: 0, disk: null };
+  if (!root || !serverRoot) return out;
+  const disk = readDiskRelease(serverRoot);
+  out.disk = disk;
+  if (!disk.date) return out;
+
+  const saved = readJson(path.join(root, BASELINE));
+  const savedDate = Number(saved?.date) || dateOf(saved?.version);
+  if (saved && savedDate > disk.date) {
+    const entry = { version: disk.version, date: disk.date, at: new Date().toISOString() };
+    const file = path.join(root, BASELINE);
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(file, JSON.stringify(entry, null, 2), 'utf8');
+    out.changed = true;
+    out.baseline = entry;
+    out.reason = `基线 ${saved.version || savedDate} 高于磁盘 ${disk.version || disk.date}，按磁盘重写`;
+  }
+
+  const historyFile = path.join(root, '.coa-launcher/update-history.json');
+  const history = readJson(historyFile);
+  if (Array.isArray(history)) {
+    const kept = history.filter(item => {
+      if (!item || String(item.origin || '') !== 'baseline') return true;
+      const stamp = dateOf(item.version) || dateOf(item.at);
+      return !(stamp && stamp > disk.date);
+    });
+    if (kept.length !== history.length) {
+      await fsp.writeFile(historyFile, JSON.stringify(kept.slice(-200), null, 2), 'utf8');
+      out.removed = history.length - kept.length;
+      out.changed = true;
+    }
+  }
+  return out;
+}
+
+// 只读磁盘声明（RELEASE.json / repack.json），不看 baseline.json —— 对齐时磁盘才是事实来源
+function readDiskRelease(serverRoot) {
+  const release = readJson(path.join(serverRoot, 'RELEASE.json'));
+  if (release) {
+    const version = String(release.releaseId || release.releaseDate || '').trim();
+    const date = dateOf(release.releaseId) || dateOf(release.releaseDate);
+    if (date) return { version, date };
+  }
+  const repack = readJson(path.join(serverRoot, 'Settings', 'repack.json'));
+  if (repack) {
+    const version = String(repack.coreVersion || '').trim();
+    const date = dateOf(version);
+    if (date) return { version, date };
+  }
+  return { version: '', date: 0 };
+}
+
+module.exports = { BASELINE, dateOf, readBaseline, writeBaseline, reconcile, readDiskRelease };

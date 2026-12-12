@@ -564,6 +564,13 @@ async function coreVersionLabel(folder) {
     });
     if (baseline.date) candidates.push({ label: updateVersionLabel(baseline.version), date: baseline.date });
   } catch {}
+  //By leewheel 20261212 磁盘上的 RELEASE.json / repack.json 也算一个候选：
+  // 基线被空壳 Release 顶高、历史记录又落后时，光靠前两条会把核心那栏钉在旧日期上
+  // （老大截图：包里明明是 12.11，卡片还写 2026.12.09，于是以为"更新没生效"）。
+  try {
+    const disk = releaseBaseline.readDiskRelease(folder || serverPath() || '');
+    if (disk.date) candidates.push({ label: updateVersionLabel(disk.version), date: disk.date });
+  } catch {}
   //By leewheel 2026年11月8日 第三候选：更新历史里最后一条真正装过的版本。
   // last-update.json 缺失/写坏（老大机器上就是这个状态：历史有 11.08、核心那栏却显示旧的整合包 ID）
   // 时，靠它也能把“已经装到哪一版”如实显示出来。
@@ -3507,8 +3514,13 @@ function registerIpc() {
     const root = launcherRootFolder();
     const installed = await releaseUpdate.installedVersion(root);
     const coreRelease = serverPath() ? String(inspectRepack(serverPath()).release || '') : '';
+    //By leewheel 20261212 先对齐基线（磁盘为准），再算队列：空壳 Release 把基线推到未来之后，
+    // 12.11 那条会被当成"整合包已自带"补记进历史，玩家从此收不到任何游戏更新提示。
+    await releaseBaseline.reconcile({ root, serverRoot: serverPath() || path.join(root, 'Server') }).catch(() => {});
     const history = await releaseUpdate.readHistory(root);
-    const current = installed || coreRelease;
+    //By leewheel 20261212 当前版本以**磁盘上真实的**RELEASE.json 为准：历史记录可能被空壳 Release 顶高，
+    // 那样会把还停在旧包的玩家判成"已是最新"。
+    const current = coreRelease || installed;
     //By leewheel 2026年11月8日 基线取代 builtAt：不再用 worldserver.exe 的修改时间去猜“内容已在包里”
     const baseline = currentBaseline(root);
     let releases = [];
@@ -3562,7 +3574,12 @@ function registerIpc() {
       try {
         const root = launcherRootFolder();
         const installed = await releaseUpdate.installedVersion(root);
-        const current = installed || (serverPath() ? String(inspectRepack(serverPath()).release || '') : '');
+        const coreRelease = serverPath() ? String(inspectRepack(serverPath()).release || '') : '';
+        //By leewheel 20261212 与 release:check 同一口径：先按磁盘对齐基线，再以磁盘版本为当前版本。
+        // 自动检查是玩家最常走的路径，这里不同步的话，手动点「检查更新」能看到新版本、
+        // 开机自动查却永远说「已是最新」（2026-12-12 实弹）。
+        await releaseBaseline.reconcile({ root, serverRoot: serverPath() || path.join(root, 'Server') }).catch(() => {});
+        const current = coreRelease || installed;
         const history = await releaseUpdate.readHistory(root);
         //By leewheel 2026-11-05 自检改按"还缺几个补丁"判断：第一次运行 history 为空时要能发现全部补丁，
         // 而不是只看最新一个；全部装完后 pending 为空就不会再弹更新。
