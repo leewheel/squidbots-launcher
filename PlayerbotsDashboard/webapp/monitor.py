@@ -119,18 +119,18 @@ class Monitor:
         """The realm's worldserver pid: the one the launcher or manage.py recorded, when it is still a worldserver;
         for the CoA realm without a record, the worldserver of this repack that no other realm claims."""
         pid = realm.pid()
-        if pid and procinfo.path_of(pid).lower().endswith("worldserver.exe") and (realm.key != "coa" or pid not in others):
+        if pid and procinfo.is_world(procinfo.path_of(pid)) and (realm.key != "coa" or pid not in others):
             return pid
         # No record (a world started by hand or by a script): the worldserver listening on the realm's world port.
         if realm.world_port:
             pid = procinfo.listeners().get(realm.world_port, 0)
-            if pid and pid not in others and procinfo.path_of(pid).lower().endswith("worldserver.exe"):
+            if pid and pid not in others and procinfo.is_world(procinfo.path_of(pid)):
                 return pid
         if realm.key != "coa":
             return 0
         # Every realm runs the same worldserver.exe: the CoA realm never takes a world another realm recorded, or one
         # listening on another realm's port (a realm the dashboard does not know yet, say).
-        running = procinfo.find("worldserver.exe")
+        running = procinfo.find(procinfo.WORLD)
         if self.coa_exe:
             for candidate, path in running.items():
                 if candidate not in others and os.path.normcase(os.path.normpath(path)) == os.path.normcase(self.coa_exe):

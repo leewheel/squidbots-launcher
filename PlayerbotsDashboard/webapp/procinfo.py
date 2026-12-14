@@ -1,5 +1,6 @@
 """Memory and processor time of the worldservers, read from Windows directly (psapi, kernel32): no PowerShell and no
-tasklist started every minute. Elsewhere, or when Windows refuses, every answer is empty and the page says nothing.
+tasklist started every minute. On Linux the same answers come from /proc (end of this file). Elsewhere, or when the
+system refuses, every answer is empty and the page says nothing.
 """
 import ctypes
 import os
@@ -145,3 +146,107 @@ class CpuMeter:
 
 def cores():
     return os.cpu_count() or 1
+
+
+# ---- Linux: the same answers read from /proc (a server built by hand or run in Docker). The reading of /proc/<pid>/stat
+# and /proc/<pid>/exe follows the Linux support worldofd2 and N3rdmade wrote for this dashboard (MIT).
+_PROC = "/proc"
+_LINUX = not _OK and os.name == "posix" and os.path.isdir(_PROC)
+_readlink = os.readlink
+
+
+def is_world(path):
+    """True when `path` is a worldserver: worldserver.exe on Windows, worldserver on Linux."""
+    return os.path.basename(str(path or "")).lower() in ("worldserver.exe", "worldserver")
+
+
+WORLD = "worldserver.exe" if os.name == "nt" else "worldserver"
+
+
+def _linux_pids():
+    try:
+        return [int(name) for name in os.listdir(_PROC) if name.isdigit()]
+    except OSError:
+        return []
+
+
+def _linux_path_of(pid):
+    try:
+        path = _readlink(os.path.join(_PROC, str(int(pid)), "exe")) if pid else ""
+    except (OSError, ValueError):
+        return ""
+    return path[:-len(" (deleted)")] if path.endswith(" (deleted)") else path
+
+
+def _linux_listeners():
+    """{port: pid} of the TCP ports a process listens on: the sockets of /proc/net/tcp(6) in state LISTEN, then the
+    process that holds each one (only the processes this account may read: the dashboard's own user's)."""
+    inodes = {}
+    for table in ("tcp", "tcp6"):
+        try:
+            with open(os.path.join(_PROC, "net", table), encoding="ascii", errors="replace") as handle:
+                next(handle, None)
+                for line in handle:
+                    fields = line.split()
+                    if len(fields) > 9 and fields[3] == "0A":
+                        inodes[fields[9]] = int(fields[1].rsplit(":", 1)[1], 16)
+        except (OSError, ValueError, IndexError):
+            continue
+    found = {}
+    if not inodes:
+        return found
+    for pid in _linux_pids():
+        folder = os.path.join(_PROC, str(pid), "fd")
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            try:
+                target = _readlink(os.path.join(folder, name))
+            except OSError:
+                continue
+            if target.startswith("socket:[") and target[8:-1] in inodes:
+                found.setdefault(inodes[target[8:-1]], pid)
+    return found
+
+
+class _LinuxCpuMeter:
+    """CpuMeter from /proc/<pid>/stat (utime + stime) and /proc/<pid>/status (VmRSS)."""
+
+    def __init__(self):
+        self.last = {}
+        try:
+            self.ticks = os.sysconf("SC_CLK_TCK") or 100
+        except (AttributeError, ValueError, OSError):
+            self.ticks = 100
+
+    def sample(self, pid):
+        try:
+            with open(os.path.join(_PROC, str(int(pid)), "stat"), encoding="utf-8", errors="replace") as handle:
+                data = handle.read()
+            fields = data[data.rfind(")") + 2:].split()   # the name, in brackets, may hold spaces
+            if not fields or fields[0] in ("Z", "X"):
+                raise ValueError("gone")
+            busy = (int(fields[11]) + int(fields[12])) / self.ticks
+            started = int(fields[19])
+            ram = None
+            with open(os.path.join(_PROC, str(int(pid)), "status"), encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    if line.startswith("VmRSS:"):
+                        ram = int(line.split()[1]) // 1024
+                        break
+        except (OSError, ValueError, IndexError, TypeError):
+            self.last.pop(pid, None)
+            return None
+        now = time.time()
+        cpu = None
+        before = self.last.get(pid)
+        if before and before[2] == started and now > before[0]:     # same process, not a new one with the same pid
+            cpu = round(max(0.0, (busy - before[1]) / (now - before[0]) * 100), 1)
+        self.last[pid] = (now, busy, started)
+        return {"ramMo": ram, "cpu": cpu}
+
+
+if _LINUX:
+    pids, path_of, listeners, CpuMeter = _linux_pids, _linux_path_of, _linux_listeners, _LinuxCpuMeter

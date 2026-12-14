@@ -1,7 +1,7 @@
 """The worldserver's remote console (RA): one command, its answer. The same account and the same rules as the launcher
 (src/live.cjs): 127.0.0.1 only, the repack's account from Settings\\repack.json (raUsername / raPassword, "local" by
-default), and the connection is never closed while the world may still write its answer, because cores before CoA
-Bots 2.4 crash when they write to a closed RA connection. After the timeout the caller gets its error, but a reader
+default) or the one the environment gives (COA_RA_USERNAME, COA_RA_PASSWORD, COA_RA_PORT), and the connection is
+never closed while the world may still write its answer, because cores before CoA Bots 2.4 crash when they write to a closed RA connection. After the timeout the caller gets its error, but a reader
 thread keeps the connection until the answer and the next prompt came (10 minutes at most).
 """
 import json
@@ -19,15 +19,34 @@ class RaError(Exception):
     pass
 
 
+ENV_USER, ENV_PASSWORD, ENV_PORT = "COA_RA_USERNAME", "COA_RA_PASSWORD", "COA_RA_PORT"
+
+
+def _from_environment():
+    """(user, password, port or None) when the dashboard's environment names the console account, else None. A server
+    without the repack's Settings\\repack.json (built by hand, in Docker...) gives its RA account this way: both the
+    name and the password, never one without the other. The password is only ever sent to the console at 127.0.0.1:
+    it is not written anywhere, not shown and not logged."""
+    user, password = os.environ.get(ENV_USER, "").strip(), os.environ.get(ENV_PASSWORD, "")
+    if not user or not password:
+        return None
+    port = os.environ.get(ENV_PORT, "").strip()
+    return user, password, int(port) if port.isdigit() and 0 < int(port) < 65536 else None
+
+
 def account(root):
-    """(user, password, CoA realm's RA port) from the repack's settings."""
+    """(user, password, CoA realm's RA port): the environment's account (COA_RA_USERNAME and COA_RA_PASSWORD, with
+    COA_RA_PORT) when it names one, else the repack's settings."""
     try:
         with open(os.path.join(root, "Settings", "repack.json"), encoding="utf-8-sig") as handle:
             settings = json.load(handle)
     except (OSError, ValueError):
         settings = {}
-    return (str(settings.get("raUsername") or "local"), str(settings.get("raPassword") or "local"),
-            int(settings.get("raPort") or 3443))
+    port = int(settings.get("raPort") or 3443)
+    given = _from_environment()
+    if given:
+        return given[0], given[1], given[2] or port
+    return str(settings.get("raUsername") or "local"), str(settings.get("raPassword") or "local"), port
 
 
 def clean(text):
@@ -73,7 +92,8 @@ def command(root, port, line, timeout=10.0):
                     state["step"], state["data"] = 3, ""
                     sock.sendall((line + "\r\n").encode("utf-8"))
                 elif state["step"] == 2 and re.search(r"failed|denied|wrong", data, re.I):
-                    state["error"] = "The world console refused the repack account (Settings\\repack.json)."
+                    state["error"] = ("The world console refused the account given by %s." % ENV_USER if _from_environment()
+                                      else "The world console refused the repack account (Settings\\repack.json).")
                     break
                 elif state["step"] == 3 and PROMPT.search(data):
                     state["answer"] = PROMPT.sub("", data).strip()

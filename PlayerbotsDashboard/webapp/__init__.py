@@ -39,6 +39,13 @@ ERROR_ZH = (
     ("The armory could not start: ", "装备库启动失败："),
     ("The GM tools are turned off in dashboard.json (gmTools).", "GM 工具在 dashboard.json 里关掉了（gmTools）。"),
     ("The world console is turned off in dashboard.json (gmTools, console).", "世界控制台在 dashboard.json 里关掉了（gmTools、console）。"),
+    #By leewheel 2026年12月14日 上游 3.4.9 新增的 GM 页/控制台报错中文
+    ("The GM tools are turned off on this server.", "这台服务器关闭了 GM 工具。"),
+    ("Your GM level does not allow this.", "你的 GM 权限不足，无法进行此操作。"),
+    ("Sign in with a game master account.", "请用游戏管理员账号登录。"),
+    ("The world console refused the account given by ", "世界控制台拒绝了指定的账号："),
+    ("Pick a place in the list.", "请从列表中选择一个地点。"),
+    #End By leewheel
     ("unknown action", "未知操作"),
     ("unknown host", "未知来源"),
     ("The server's settings are changed in the launcher (Management tab): it writes them again at every start. ",

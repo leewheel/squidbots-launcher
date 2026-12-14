@@ -50,6 +50,32 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(received, ["local", "local", "server info"])
         self.assertEqual((info["players"], info["characters"], info["tick"], info["tickMean"]), (3, 412, 61, 58))
 
+    def test_account_from_the_environment(self):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "Settings"))
+        with open(os.path.join(root, "Settings", "repack.json"), "w") as handle:
+            json.dump({"raUsername": "repack", "raPassword": "r", "raPort": 3444}, handle)
+        saved = {k: os.environ.pop(k, None) for k in (ra.ENV_USER, ra.ENV_PASSWORD, ra.ENV_PORT)}
+        try:
+            self.assertEqual(ra.account(root), ("repack", "r", 3444))
+            os.environ[ra.ENV_USER] = "dockerra"
+            self.assertEqual(ra.account(root), ("repack", "r", 3444))      # a name without its password: not taken
+            os.environ[ra.ENV_PASSWORD] = "p"
+            self.assertEqual(ra.account(root), ("dockerra", "p", 3444))
+            os.environ[ra.ENV_PORT] = "7878"
+            self.assertEqual(ra.account(tempfile.mkdtemp()), ("dockerra", "p", 7878))
+            os.environ[ra.ENV_PORT] = "99999"
+            self.assertEqual(ra.account(tempfile.mkdtemp()), ("dockerra", "p", 3443))
+            received = []
+            port = fake_console("ok", received)
+            ra.command(root, port, "server info", timeout=5)
+            self.assertEqual(received, ["dockerra", "p", "server info"])
+        finally:
+            for key, value in saved.items():
+                os.environ.pop(key, None)
+                if value is not None:
+                    os.environ[key] = value
+
     def test_no_line_break_reaches_the_console(self):
         self.assertEqual(ra.clean("hello\r\n.server shutdown 1"), "hello .server shutdown 1")
 
@@ -70,6 +96,50 @@ class GmTest(unittest.TestCase):
         self.assertEqual(gm._command("gmlevel", {"account": "bob", "level": 2}), ".account set gmlevel BOB 2 -1")
         self.assertEqual(gm._command("announce", {"text": "Restart in 5 min\r\n.server shutdown 1"}),
                          ".announce Restart in 5 min .server shutdown 1")
+
+    def test_mail_of_several_items_and_teleport(self):
+        body = {"guid": 42, "subject": "Rewards", "text": "Well done",
+                "items": [{"item": 1234, "count": 2}, {"item": 4321}, {"item": 1234, "count": 199}]}
+        self.assertEqual(gm._command("items", body), '.send items 42 "Rewards" "Well done" 1234:200 4321:1')
+        self.assertEqual(gm._command("items", {"guid": 42, "item": "99", "count": "3"}),
+                         '.send items 42 "Gift" "From the game masters." 99:3')
+        self.assertEqual(gm._command("teleport", {"guid": 42, "place": "StormwindCity"}), ".tele name 42 StormwindCity")
+        for body in ({"guid": 42, "items": []}, {"guid": 42, "items": [{"item": n} for n in range(1, 14)]},
+                     {"guid": 42, "items": [{"item": "1; .ban account X"}]}, {"guid": 42, "items": "1234"},
+                     {"guid": 42, "items": [1234]}):
+            with self.assertRaises(gm.GmError):
+                gm._command("items", body)
+        for place in ("", "$home", "Storm wind", "x\r\n.server shutdown 1", "a" * 65):
+            with self.assertRaises(gm.GmError, msg=place):
+                gm._command("teleport", {"guid": 42, "place": place})
+        from webapp import access
+        self.assertEqual(access.KINDS["teleport"], "moderate")
+        self.assertIn("teleport", access.ON_A_PLAYER)
+        self.assertIn("teleport", gm.ACTIONS)
+
+    def test_find_items_and_places(self):
+        asked = []
+
+        def query(sql):
+            asked.append(sql)
+            if "game_tele" in sql:
+                return [["StormwindCity"], ["dalaran"], ["Bad name"], ["$home"]]
+            return [["19019", "Thunderfury".encode().hex().upper(), "5", "80"]]
+        tools = gm.Gm(tempfile.mkdtemp(), query, os.path.join(tempfile.mkdtemp(), "j.jsonl"))
+
+        class Ctx:
+            db = {"world": "acore_world"}
+        self.assertEqual(tools.find_items(Ctx, "thunder%'; DROP"),
+                         [{"id": 19019, "name": "Thunderfury", "quality": 5, "level": 80}])
+        self.assertNotIn("DROP", asked[-1])
+        self.assertIn("X'%s'" % "thunder\\%'; DROP".encode().hex(), asked[-1])
+        tools.find_items(Ctx, "19019")
+        self.assertIn("entry = 19019", asked[-1])
+        with self.assertRaises(gm.GmError):
+            tools.find_items(Ctx, "a")
+        self.assertEqual(tools.places(Ctx), ["dalaran", "StormwindCity"])
+        tools.places(Ctx)
+        self.assertEqual(sum("game_tele" in sql for sql in asked), 1)     # read once, then kept
 
     def test_refused(self):
         for action, body in (("kick", {"guid": "Roah Test"}), ("kick", {}), ("mute", {"guid": 4, "minutes": "x"}),

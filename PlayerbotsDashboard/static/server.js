@@ -45,7 +45,9 @@ const SERVER_WORDS = {
     gmPick: "Pick a player in the list to act on them.", gmActions: "Actions on ",
     gmKick: "Kick", gmRevive: "Revive", gmUnstuck: "Unstuck", gmInn: "to the inn", gmGraveyard: "to the graveyard", gmStart: "to the start zone",
     gmMute: "Mute", gmUnmute: "Unmute", gmMinutes: "minutes", gmReason: "reason", gmSetLevel: "Set level",
-    gmGold: "Send gold", gmItem: "Send an item", gmItemId: "item number", gmCount: "count",
+    gmGold: "Send gold", gmItem: "Send by mail", gmItemId: "item name or number", gmCount: "count", gmFind: "Find", gmFindNone: "No item of that name.",
+    gmMail: "Mail: ", gmMailEmpty: "nothing yet: find an item, then add it (12 at most)", gmAdd: "Add", gmDrop: "Remove",
+    gmTeleport: "Teleport", gmPlace: "place (.tele list)", gmPlaceBad: "Pick a place in the list.",
     gmBan: "Ban the account", gmDuration: "30m, 12h, 7d, -1 = for ever", gmUnban: "Unban", gmGmLevel: "GM level",
     gmNewAccount: "New account", gmNewHelp: "For a player of this server. The password stays in this page: only its proof is sent.", gmNewName: "Name: 3 to 16 letters or digits",
     gmNewPassword: "Password: 8 to 16 letters or digits", gmCreate: "Create the account", gmNewBad: "Write a name of 3 to 16 letters or digits, and a password of 8 to 16 letters or digits, different from the name.",
@@ -113,7 +115,9 @@ const SERVER_WORDS = {
     gmPick: "Choisissez un joueur dans la liste pour agir sur lui.", gmActions: "Actions sur ",
     gmKick: "Expulser", gmRevive: "Ressusciter", gmUnstuck: "Débloquer", gmInn: "à l'auberge", gmGraveyard: "au cimetière", gmStart: "en zone de départ",
     gmMute: "Rendre muet", gmUnmute: "Rendre la parole", gmMinutes: "minutes", gmReason: "raison", gmSetLevel: "Fixer le niveau",
-    gmGold: "Envoyer de l'or", gmItem: "Envoyer un objet", gmItemId: "numéro d'objet", gmCount: "nombre",
+    gmGold: "Envoyer de l'or", gmItem: "Envoyer par courrier", gmItemId: "nom ou numéro d'objet", gmCount: "nombre", gmFind: "Chercher", gmFindNone: "Aucun objet de ce nom.",
+    gmMail: "Courrier : ", gmMailEmpty: "rien pour l'instant : cherche un objet, puis ajoute-le (12 au plus)", gmAdd: "Ajouter", gmDrop: "Retirer",
+    gmTeleport: "Téléporter", gmPlace: "lieu (liste .tele)", gmPlaceBad: "Choisis un lieu dans la liste.",
     gmBan: "Bannir le compte", gmDuration: "30m, 12h, 7d, -1 = définitif", gmUnban: "Débannir", gmGmLevel: "Niveau MJ",
     gmNewAccount: "Nouveau compte", gmNewHelp: "Pour un joueur de ce serveur. Le mot de passe reste dans cette page : seule sa preuve est envoyée.", gmNewName: "Nom : 3 à 16 lettres ou chiffres",
     gmNewPassword: "Mot de passe : 8 à 16 lettres ou chiffres", gmCreate: "Créer le compte", gmNewBad: "Écris un nom de 3 à 16 lettres ou chiffres, et un mot de passe de 8 à 16 lettres ou chiffres, différent du nom.",
@@ -181,6 +185,11 @@ const SERVER_WORDS = {
     gmKick: "踢下线", gmRevive: "复活", gmUnstuck: "脱离卡死", gmInn: "送回旅店", gmGraveyard: "送回墓地", gmStart: "送回出生地",
     gmMute: "禁言", gmUnmute: "解除禁言", gmMinutes: "分钟", gmReason: "理由", gmSetLevel: "设置等级",
     gmGold: "邮寄金币", gmItem: "邮寄物品", gmItemId: "物品编号", gmCount: "数量",
+    //By leewheel 2026年12月14日 补齐上游 3.4.9「多物品邮寄/传送」新增词条的中文
+    gmFind: "查找", gmFindNone: "找不到该名称的物品。",
+    gmMail: "邮件：", gmMailEmpty: "还没有物品：先查找，再添加（最多 12 件）", gmAdd: "添加", gmDrop: "移除",
+    gmTeleport: "传送", gmPlace: "地点（.tele 列表）", gmPlaceBad: "请从列表中选择一个地点。",
+    //End By leewheel
     gmBan: "封禁账号", gmDuration: "30m、12h、7d，-1 表示永久", gmUnban: "解除封禁", gmGmLevel: "GM 等级",
     gmGmLevels: ["普通玩家", "监督者", "游戏管理员", "管理员"],
     gmJournal: "操作日志", gmJournalEmpty: "本国度暂无操作记录。", gmDone: "已完成", gmFailed: "已拒绝",
@@ -465,6 +474,8 @@ function srpX(name, password, salt) {
 
 /* ------------------------------------------------------------- game master ---- */
 let GMDATA = null, GM_PICK = null, GM_FILTER = "", GM_SAID = 0;
+// The mail being made (12 items at most, as the game allows), the last search, and the places .tele knows (read once).
+let GM_CART = [], GM_FOUND = [], GM_PLACES = null, GM_TERM = "", GM_COUNT = 1;
 
 // Red counts on the menu (the user, 05/12): Tickets, the tickets no game master answered yet; Reports, the reports that
 // came since this browser last opened Reports (a report has no "read" state: it is read only). The GM page refreshes
@@ -698,6 +709,7 @@ function renderGm() {
 
 function gmActionsHtml(p) {
   const words = SW();
+  if (GM_PLACES === null) setTimeout(gmLoadPlaces);
   const field = (id, label, type, extra) => '<input id="' + id + '" type="' + (type || "text") + '" placeholder="' + esc(label) + '" aria-label="' + esc(label) + '"' + (extra || "") + ">";
   return "<h2>" + esc(words.gmActions) + '<span class="gold">' + esc(p.name) + '</span> <span class="sub">' + esc(p.account) + "</span></h2>" +
     '<div class="gm-row"><button class="btn small" data-gm="kick">' + esc(words.gmKick) + '</button><button class="btn small" data-gm="revive">' + esc(words.gmRevive) + "</button></div>" +
@@ -707,7 +719,15 @@ function gmActionsHtml(p) {
       '<button class="btn small" data-gm="mute">' + esc(words.gmMute) + '</button><button class="btn small" data-gm="unmute">' + esc(words.gmUnmute) + "</button></div>" +
     '<div class="gm-row">' + field("gmLevelValue", words.gmLevel, "number", ' min="1" max="80" value="' + p.level + '"') + '<button class="btn small" data-gm="level">' + esc(words.gmSetLevel) + "</button></div>" +
     '<div class="gm-row">' + field("gmGoldValue", "or / gold", "number", ' min="1" max="100000" value="100"') + '<button class="btn small" data-gm="money">' + esc(words.gmGold) + "</button></div>" +
-    '<div class="gm-row">' + field("gmItemValue", words.gmItemId, "number", ' min="1"') + field("gmItemCount", words.gmCount, "number", ' min="1" max="200" value="1"') +
+    '<div class="gm-row">' + field("gmPlace", words.gmPlace, "text", ' list="gmPlaces" maxlength="64" autocomplete="off"') +
+      '<datalist id="gmPlaces">' + (GM_PLACES || []).map(name => '<option value="' + esc(name) + '">').join("") + "</datalist>" +
+      '<button class="btn small" data-gm="teleport">' + esc(words.gmTeleport) + "</button></div>" +
+    '<div class="gm-row">' + field("gmItemValue", words.gmItemId, "text", ' maxlength="60" value="' + esc(GM_TERM) + '"') + '<button class="btn small" data-gm-find>' + esc(words.gmFind) + "</button>" +
+      field("gmItemCount", words.gmCount, "number", ' min="1" max="200" value="' + GM_COUNT + '"') + "</div>" +
+    '<div class="gm-row" id="gmFound">' + gmFoundHtml() + "</div>" +
+    '<div class="gm-row"><span class="gm-what">' + esc(words.gmMail) + "</span>" + (GM_CART.length ? GM_CART.map((item, i) =>
+      '<span class="gm-attach">' + esc(item.name) + " ×" + item.count + ' <button class="btn small" data-gm-drop="' + i + '" aria-label="' + esc(words.gmDrop) + '">×</button></span>').join("") :
+      '<span class="sub">' + esc(words.gmMailEmpty) + "</span>") +
       '<button class="btn small" data-gm="items">' + esc(words.gmItem) + "</button></div>" +
     '<div class="gm-row danger">' + field("gmBanDuration", words.gmDuration, "text", ' value="1d"') + field("gmBanReason", words.gmReason) +
       '<button class="btn small" data-gm="ban">' + esc(words.gmBan) + '</button><button class="btn small" data-gm="unban">' + esc(words.gmUnban) + "</button></div>" +
@@ -716,6 +736,43 @@ function gmActionsHtml(p) {
       '</select><button class="btn small" data-gm="gmlevel">' + esc(words.gmGmLevel) + "</button></div>" +
     '<p class="gm-result" id="gmPickResult"></p>';
 }
+
+function gmFoundHtml() {
+  return GM_FOUND.map(item => '<button class="btn small q' + item.quality + '" data-gm-add="' + item.id + '" title="#' + item.id + " · " + item.level + '">+ ' +
+    esc(item.name) + "</button>").join("");
+}
+
+// The places .tele knows, once: the list fills the teleport field's suggestions.
+async function gmLoadPlaces() {
+  if (GM_PLACES !== null) return;
+  GM_PLACES = [];
+  try { GM_PLACES = (await getJson("/api/gm/find?places=1")).places || []; } catch (error) { GM_PLACES = []; }
+  const list = document.getElementById("gmPlaces");
+  if (list) list.innerHTML = GM_PLACES.map(name => '<option value="' + esc(name) + '">').join("");
+}
+
+document.addEventListener("click", async event => {
+  const find = event.target.closest("[data-gm-find]"), add = event.target.closest("[data-gm-add]"), drop = event.target.closest("[data-gm-drop]");
+  if (!find && !add && !drop) return;
+  const words = SW(), out = document.getElementById("gmPickResult");
+  if (find) {
+    const term = GM_TERM = ((document.getElementById("gmItemValue") || {}).value || "").trim();
+    const answer = await getJson("/api/gm/find?items=" + encodeURIComponent(term)).catch(error => ({ error: String(error) }));
+    GM_FOUND = answer.items || [];
+    if (out) { out.className = "gm-result" + (answer.error ? " bad" : ""); out.textContent = answer.error || (GM_FOUND.length ? "" : words.gmFindNone); }
+    const found = document.getElementById("gmFound");
+    if (found) found.innerHTML = gmFoundHtml();
+    return;
+  }
+  if (add) {
+    const item = GM_FOUND.find(v => String(v.id) === add.dataset.gmAdd);
+    const count = GM_COUNT = Math.max(1, Math.min(200, Number((document.getElementById("gmItemCount") || {}).value) || 1));
+    const already = item && GM_CART.find(v => v.id === item.id);
+    if (already) already.count = Math.min(200, already.count + count);
+    else if (item && GM_CART.length < 12) GM_CART.push({ id: item.id, name: item.name, count: count });
+  } else GM_CART.splice(Number(drop.dataset.gmDrop), 1);
+  renderGm();
+});
 
 // Asked in the page itself: a browser may hide its own question boxes, and then nothing would happen.
 function gmAsk(text) {
@@ -727,7 +784,7 @@ function gmAsk(text) {
   box.showModal();
   return new Promise(done => box.addEventListener("close", () => { box.remove(); done(box.returnValue === "yes"); }));
 }
-const GM_CONFIRM = ["kick", "ban", "gmlevel", "level", "money", "items", "mute", "ticketclose", "restart", "stop"];
+const GM_CONFIRM = ["kick", "teleport", "ban", "gmlevel", "level", "money", "items", "mute", "ticketclose", "restart", "stop"];
 document.addEventListener("click", async event => {
   const row = event.target.closest("[data-gm-pick]");
   if (row) { GM_PICK = row.dataset.gmPick; renderGm(); return; }
@@ -742,7 +799,20 @@ document.addEventListener("click", async event => {
   if (action === "mute") { body.minutes = value("gmMinutes"); body.reason = value("gmMuteReason"); }
   if (action === "level") body.level = value("gmLevelValue");
   if (action === "money") body.gold = value("gmGoldValue");
-  if (action === "items") { body.item = value("gmItemValue"); body.count = value("gmItemCount"); }
+  if (action === "items") {
+    // The mail made with Find and Add; a bare item number with nothing added sends that one item, as before.
+    if (GM_CART.length) body.items = GM_CART.map(item => ({ item: item.id, count: item.count }));
+    else { body.item = value("gmItemValue"); body.count = value("gmItemCount"); }
+  }
+  if (action === "teleport") {
+    body.place = (value("gmPlace") || "").trim();
+    if (GM_PLACES && GM_PLACES.length && !GM_PLACES.includes(body.place)) {
+      const said = document.getElementById("gmPickResult");
+      said.className = "gm-result bad";
+      said.textContent = words.gmPlaceBad;
+      return;
+    }
+  }
   if (action === "ban") { body.duration = value("gmBanDuration"); body.reason = value("gmBanReason"); }
   if (action === "gmlevel") body.level = value("gmLevelGm");
   const ticket = button.closest("[data-ticket]"), world = ["restart", "stop", "cancelstop", "schedule"].includes(action);
@@ -778,6 +848,7 @@ document.addEventListener("click", async event => {
   button.disabled = false;
   out.className = "gm-result " + (result.ok ? "ok" : "bad");
   out.textContent = (result.ok ? words.gmDone : words.gmFailed) + " · " + (result.answer || result.error || "");
+  if (action === "items" && result.ok) GM_CART = [];
   if (action === "newaccount" && !result.ok) return;                       // what was written stays, to be put right
   const keep = out.textContent, keepClass = out.className, keepId = out.id;
   await loadGm();

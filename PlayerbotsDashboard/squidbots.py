@@ -2474,6 +2474,11 @@ def gm_overview(ctx):
     return data
 
 
+def gm_find(ctx, items, places):
+    """What the GM page looks up: the items whose name holds `items` (a mail), or the places .tele knows (a teleport)."""
+    return {"places": GM.places(ctx)} if places else {"items": GM.find_items(ctx, items)}
+
+
 def gm_for(data, level):
     """What a GM of this level reads of the GM page; the page hides the rest too, but this is the rule. A moderator (1):
     the tickets, the reports from the game, who is online. A game master (2): the players and their tools, not their
@@ -2610,6 +2615,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json({"error": "The GM tools are turned off in dashboard.json (gmTools)."}, 403)
                 return
             status, payload = answer_or_error(lambda: gm_overview(ctx))
+            self._json(payload, status)
+        elif path == "/api/gm/find":
+            if not GM_ENABLED:
+                self._json({"error": "The GM tools are turned off in dashboard.json (gmTools)."}, 403)
+                return
+            status, payload = answer_or_error(lambda: gm_find(ctx, first("items"), first("places")))
             self._json(payload, status)
         elif path == "/api/legends":
             status, payload = answer_or_error(lambda: legends_store(ctx).payload())
@@ -2970,6 +2981,7 @@ class SharedHandler(LanHandler):
     # address: (GM level asked, method). Level 0: everyone.
     GET = {"/api/me": (0, "me"), "/api/armory": (0, "armory"), "/api/armory/status": (0, "armory"),
            "/api/armory/character": (0, "armory"), "/api/armory/top": (0, "armory"), "/api/market": (0, "market"), "/api/gm": (1, "gm_page"),
+           "/api/gm/find": (2, "gm_find"),
            "/api/perf": (3, "perf"), "/api/vivant": (0, "vivant"), "/api/minds": (3, "minds_get"),
            "/api/chat": (1, "chat"), "/api/serverlogs": (3, "server_logs")}
     # Minds: the settings and the two console lines; testing an address stays on the server's own page.
@@ -3120,6 +3132,16 @@ class SharedHandler(LanHandler):
         if not GM_ENABLED:
             raise access.Refused("The GM tools are turned off on this server.")
         return 200, gm_for(gm_overview(ctx), who[1]), {}
+
+    def _gm_find(self, ctx, who, _body):
+        if not GM_ENABLED:
+            raise access.Refused("The GM tools are turned off on this server.")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        places = bool((query.get("places") or [""])[0])
+        if not ACCESS.may(who[1], "teleport" if places else "items"):
+            raise access.Refused("Your GM level does not allow this.")
+        status, payload = answer_or_error(lambda: gm_find(ctx, (query.get("items") or [""])[0][:60], places))
+        return status, payload, {}
 
     def _gm_action(self, ctx, who, body):
         if not GM_ENABLED:

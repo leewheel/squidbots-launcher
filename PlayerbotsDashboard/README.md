@@ -309,6 +309,15 @@ Its journal shows in the Stats page (`incidentsLog`). Once an hour it trims `Cha
 the last 24 hours (`-TrimLogs`, `-TrimHours`, `-TrimEveryMinutes`). Discord alerts are opt-in: put
 a webhook URL in `alerte-discord.txt` next to the script.
 
+## Linux and Docker
+
+On a Linux server (built by hand or run in Docker), Server control reads the worldserver from /proc: its memory,
+processor use and the ports it listens on. Give the dashboard the MySQL client with `"mysqlExe"` in dashboard.json
+(for example `"/usr/bin/mysql"`). A server without the repack's `Settings/repack.json` gives the world console's
+account through the dashboard's environment: `COA_RA_USERNAME` and `COA_RA_PASSWORD` (both, or neither is used), and
+`COA_RA_PORT` when it is not 3443. The password only goes to the console at 127.0.0.1: the dashboard never writes it,
+shows it or logs it. Use an account made for the dashboard, with the GM level its pages need.
+
 ## Notes
 
 - Figures follow `PlayerSaveInterval`: a kill shows when the character is saved. Rates use a
@@ -336,5 +345,7 @@ issue on this repository.
 - [mod-playerbots](https://github.com/mod-playerbots/mod-playerbots) for the bots
 - [Sass42](https://github.com/Sass42) for the pages, the maps, the bot cards, the chat feed and the
   Settings page
+- [worldofd2](https://github.com/worldofd2) and [N3rdmade](https://github.com/N3rdmade) for the Linux support and the
+  game master mail and teleport ideas
 - Written with [Claude Code](https://claude.com/claude-code); reviewed, tested and run on a real
   server with a thousand bots.

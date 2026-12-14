@@ -17,6 +17,8 @@ from . import ra
 ACCOUNT = re.compile(r"^[A-Za-z0-9_]{1,32}$")
 DURATION = re.compile(r"^(?:-1|\d{1,4}[smhdw]?(?:\d{1,4}[smhdw])*)$")
 UNSTUCK = ("inn", "graveyard", "startzone")
+PLACE = re.compile(r"^[A-Za-z0-9_'-]{1,64}$")     # a game_tele name: one word for the console
+MAIL_ITEMS = 12                                   # the attachments of one mail, as the game allows
 
 
 class GmError(Exception):
@@ -70,6 +72,31 @@ def _ticket(body):
     return _int(body.get("ticket"), 1, 2 ** 32 - 1, "ticket number")
 
 
+def _attachments(body):
+    """[(item, count)] of one mail: 1 to 12 (the game's own limit), from "items" ([{"item", "count"}]) or, as before,
+    one "item" and its "count". The same item twice is one attachment of both counts (200 at most)."""
+    entries = body.get("items")
+    if entries is None:
+        entries = [{"item": body.get("item"), "count": body.get("count")}]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAIL_ITEMS:
+        raise GmError("A mail holds 1 to %d items." % MAIL_ITEMS)
+    found = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise GmError("Each item is a number and a count.")
+        item = _int(entry.get("item"), 1, 9999999, "item number")
+        found[item] = min(200, found.get(item, 0) + _int(entry.get("count") or 1, 1, 200, "count"))
+    return list(found.items())
+
+
+def _place(value):
+    """A place of the world's game_tele (the console's .tele list), one word: the console splits on spaces."""
+    place = str(value or "").strip()
+    if not PLACE.match(place):
+        raise GmError("Pick a place in the list.")
+    return place
+
+
 # What the console gets, `body` being the request.
 def _command(action, body):
     target = lambda: _guid(body.get("guid"))  # noqa: E731
@@ -101,11 +128,11 @@ def _command(action, body):
         return ".send money %s %s %s %d" % (target(), _quoted(body.get("subject") or "Gift", 60, "subject"),
                                             _quoted(body.get("text") or "From the game masters.", 200, "text"), copper)
     if action == "items":
-        item = _int(body.get("item"), 1, 9999999, "item number")
-        count = _int(body.get("count") or 1, 1, 200, "count")
-        return ".send items %s %s %s %d:%d" % (target(), _quoted(body.get("subject") or "Gift", 60, "subject"),
-                                               _quoted(body.get("text") or "From the game masters.", 200, "text"),
-                                               item, count)
+        return ".send items %s %s %s %s" % (target(), _quoted(body.get("subject") or "Gift", 60, "subject"),
+                                            _quoted(body.get("text") or "From the game masters.", 200, "text"),
+                                            " ".join("%d:%d" % pair for pair in _attachments(body)))
+    if action == "teleport":
+        return ".tele name %s %s" % (target(), _place(body.get("place")))
     if action == "ban":
         duration = str(body.get("duration") or "").strip().lower()
         if not DURATION.match(duration) or duration in ("0",):
@@ -129,7 +156,7 @@ def _command(action, body):
     raise GmError("Unknown action.")
 
 
-ACTIONS = ("announce", "notify", "saveall", "kick", "revive", "unstuck", "mute", "unmute", "level", "money", "items",
+ACTIONS = ("announce", "notify", "saveall", "kick", "revive", "unstuck", "teleport", "mute", "unmute", "level", "money", "items",
            "ban", "unban", "gmlevel", "ahbot", "ticketanswer", "ticketnote", "ticketclose")
 REFUSED = re.compile(r"(not found|no such|^no open|incorrect|wrong|syntax|unknown|does not exist|doesn't exist|can't|cannot)", re.I)
 
@@ -137,6 +164,7 @@ REFUSED = re.compile(r"(not found|no such|^no open|incorrect|wrong|syntax|unknow
 class Gm:
     def __init__(self, root, query, journal):
         self.root, self.query, self.journal = root, query, journal
+        self.kept_places = {}
         self.lock = threading.Lock()
 
     def overview(self, ctx, ra_port, running):
@@ -158,6 +186,36 @@ class Gm:
                    for guid, n, l, c, r, o, z, acc, g, b, seen, mute in rows]
         return {"realm": ctx.realm.public(), "console": running, "raPort": ra_port, "players": players,
                 "tickets": self.tickets(ctx), "journal": self.recent(ctx.realm.key)}
+
+    def find_items(self, ctx, term):
+        """Up to 30 items of the world whose name holds `term` (or whose number it is), best first, for a GM's mail.
+        The term reaches the database as hexadecimal: nothing a GM writes can end the query."""
+        term = str(term or "").strip()
+        if not 2 <= len(term) <= 60 and not term.isdigit():
+            raise GmError("Write 2 to 60 letters of the item's name, or its number.")
+        like = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").encode("utf-8").hex()
+        # One collation on both sides, whatever the table's and the connection's are.
+        name = "CONVERT(name USING utf8mb4) COLLATE utf8mb4_unicode_ci"
+        wanted = "CONVERT(X'%s' USING utf8mb4) COLLATE utf8mb4_unicode_ci" % like
+        where = "entry = %d" % int(term) if term.isdigit() and len(term) <= 9 else \
+            "%s LIKE CONCAT('%%', %s, '%%')" % (name, wanted)
+        # The names that start with the term first, the old items the game no longer uses last.
+        order = "%s LIKE CONCAT(%s, '%%') DESC, %s LIKE '%%deprecated%%', Quality DESC, ItemLevel DESC, entry" % (name, wanted, name)
+        rows = self.query("SELECT entry, HEX(name), Quality, ItemLevel FROM {w}.item_template WHERE {where} "
+                          "ORDER BY {order} LIMIT 30".format(w=ctx.db["world"], where=where, order=order))
+        return [{"id": int(entry), "name": bytes.fromhex(name).decode("utf-8", "replace"), "quality": int(quality),
+                 "level": int(level)} for entry, name, quality, level in rows]
+
+    def places(self, ctx):
+        """The names of the world's game_tele, the places .tele knows, read once an hour."""
+        key = ctx.db["world"]
+        kept = self.kept_places.get(key)
+        if kept and kept[0] > time.time() - 3600:
+            return kept[1]
+        names = sorted({row[0] for row in self.query("SELECT name FROM %s.game_tele LIMIT 5000" % key) if PLACE.match(row[0])},
+                       key=str.lower)
+        self.kept_places[key] = (time.time(), names)
+        return names
 
     def tickets(self, ctx):
         """The players' open tickets (the CoA client's help window), oldest first, with their messages. Texts come as
