@@ -21,8 +21,15 @@ const CHECK_TEXT = {
   //By leewheel 20261212 登录端口：3724 被 Windows 整段留走时，登录服会直接退出（实弹 2026-12-12）。
   // 客户端把登录端口写死成 3724，服务端不能改端口，只能把系统那批保留释放掉。
   'services.loginPort': {
-    ok: ['登录端口正常', '3724 能绑上，客户端可以连进来。'],
+    ok: ['登录端口正常', '3724 能绑上（或正由本整合包的登录服自己在用），客户端可以连进来。'],
     bad: ['登录端口 3724 被系统留走了', 'Windows 把 3724 所在的一整段留给了虚拟化或容器服务（保留区间 {reserved}），登录服绑不上端口就会当场退出。点「修复端口」，在弹出的管理员确认里点「是」，几秒钟就好；客户端的登录端口是固定的，不能改成别的端口。'],
+    info: ['没查到登录端口状态', '{error}'],
+  },
+  //By leewheel 20261215 bug_228 被别的程序占着（不是系统保留）：该给的是「强制关闭占用程序」，
+  // 不是让玩家去点那个只会重启网络转换服务的「修复端口」（点了永远修不好）。
+  'services.loginPort.taken': {
+    ok: ['登录端口正常', '3724 能绑上（或正由本整合包的登录服自己在用），客户端可以连进来。'],
+    bad: ['登录端口 3724 被别的程序占着', '{owner}（PID {pid}）正占着 3724，它不是本整合包的程序，登录服起不来。点「强制关闭占用程序」把它结束，再启动即可；如果那个程序是你自己要用的，请先手动关掉它。'],
     info: ['没查到登录端口状态', '{error}'],
   },
   //By leewheel 2026年11月11日 目录完整性两条（老大要求）：缺件时直接把缺的文件名摆出来
@@ -1041,14 +1048,16 @@ App.actions['account-register-start'] = () => { dialog.close(); App.actions['ser
 // 报错文案一直让玩家「用首页的强制关闭占用程序」，但首页只有一行红字、没有按钮，
 // 那个按钮只挂在开机那一刻的一次性弹窗上。这里做成常驻入口，杀完立即复查并刷新服务状态。
 App.actions['port-kill'] = button => guard(async () => {
-  const port = Number(button.dataset.port);
+  //By leewheel 20261215 检查页的「强制关闭占用程序」把端口放在 data-id 里（首页按钮用 data-port）
+  const port = Number(button.dataset.port || button.dataset.id);
   if (!Number.isInteger(port) || port <= 0) throw new Error('端口号不正确，无法强制关闭');
   await App.api.portsKill(port);
   const list = await checkPorts({ announce: false });
   if (blockedPorts(list).some(item => item.port === port)) throw new Error(`端口 ${port} 仍被占用，请再试一次或手动结束该程序`);
   toast(`已结束占用端口 ${port} 的程序`, 'success');
   try { App.state.server = await App.api.serverInfo(); } catch {}
-  App.render();
+  // 从检查页点的话，把整份检查结果重新跑一遍，让那一行红字消失
+  if (App.state.verify) await runVerify(false); else App.render();
 }, button);
 
 App.actions['port-rescan'] = button => guard(async () => {

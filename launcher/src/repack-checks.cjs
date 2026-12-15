@@ -278,10 +278,22 @@ const FIXES = {
     const ports = require('./port-doctor.cjs');
     //By leewheel 20261212 带 root：登录服自己在跑时 3724 绑不上是正常的，不能据此弹提权修复
     const before = await ports.diagnose([3724], { root });
-    if (!before.some(row => row.blocked)) return { ok: true, alreadyFree: true, before };
+    const blockedBefore = before.find(row => row.blocked);
+    if (!blockedBefore) return { ok: true, alreadyFree: true, before };
+    //By leewheel 20261215 bug_228「点了修复还是修不好」：被别的程序占着时这个修复动作根本无效，
+    // 它做的只是调动态端口范围 + 重启网络转换服务。说清是谁、指到「强制关闭占用程序」，别再白提一次权。
+    if (blockedBefore.pid) {
+      const who = blockedBefore.owner ? `${blockedBefore.owner}（PID ${blockedBefore.pid}）` : `PID ${blockedBefore.pid}`;
+      throw new Error(`端口 3724 被别的程序占着：${who}。它不是本整合包的服务，调整系统端口保留治不了它 —— `
+        + '请点「强制关闭占用程序」结束它，或自己关掉那个程序后再试。');
+    }
     const result = await ports.fix({ onLine, root });
     const after = result.diagnosed.find(row => row.port === 3724) || {};
     if (after.blocked) {
+      if (after.pid) {
+        const who = after.owner ? `${after.owner}（PID ${after.pid}）` : `PID ${after.pid}`;
+        throw new Error(`端口 3724 还是被别的程序占着：${who}。请用「强制关闭占用程序」结束它。`);
+      }
       throw new Error(`端口 3724 还是绑不上${after.reserved ? `（系统保留 ${after.reserved}）` : ''}：${after.code || ''}。`
         + '如果刚拒绝过管理员权限，请再来一次并点「是」。');
     }

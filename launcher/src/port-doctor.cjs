@@ -95,7 +95,15 @@ async function ownsListener(root, pid) {
 }
 //End By leewheel
 
-// 一次问清楚：登录端口能不能用、是被谁挡的
+//By leewheel 20261215 占用者的程序路径（只用于说清"是谁"；读不到就留空，绝不因此误报）
+async function ownerFile(pid) {
+  try {
+    const paths = await exePaths([pid]);
+    return paths.get(Number(pid)) || '';
+  } catch { return ''; }
+}
+//End By leewheel
+
 //By leewheel 20261212 误报修复（老大反馈「启动器一直误报 3724 被占用」）：
 // 老实现只做一次 canBind。登录服正常运行时 3724 被它自己监听着，绑定必然失败，
 // 于是每点一次「检查」，检查页都红着说"被系统留走了"，点「修复端口」还会白提一次权。
@@ -121,6 +129,9 @@ async function diagnose(ports = [3724], { root = '' } = {}) {
       row.serving = own;
       row.blocked = !own;
       row.code = own ? '' : 'EADDRINUSE';
+      //By leewheel 20261215 bug_228 被「别人」占着时要说清是谁（程序名/路径），
+      // 不能只丢一个 EADDRINUSE 让玩家点那个只会重启网络转换服务的「修复端口」白折腾一遍。
+      if (!own) row.owner = await ownerFile(pid);
     } else {
       const bind = await canBind(port);
       row.bindable = bind.ok;
@@ -177,4 +188,4 @@ async function fix({ onLine = () => {}, root = '' } = {}) {
   return result;
 }
 
-module.exports = { diagnose, reservedRanges, reservedFor, canBind, listenerPid, ownsListener, fix };
+module.exports = { diagnose, reservedRanges, reservedFor, canBind, listenerPid, ownsListener, ownerFile, fix };

@@ -170,15 +170,22 @@ async function runChecks({ root, inspect, control, backup, repack, botsPackage, 
       const rows = await ports.diagnose([3724], { root });
       const bad = rows.filter(row => row.blocked);
       const serving = rows.find(row => row.serving);
-      add('services', 'services.loginPort', bad.length ? 'bad' : 'ok',
+      //By leewheel 20261215 bug_228 两种大病分开处置：
+      //  · 被 Windows 保留段留走（或没人监听却绑不上）→ 「修复端口」（提权重启网络转换服务，对症）；
+      //  · 被另一个程序占着（EADDRINUSE + 外来 PID）→ 「强制关闭占用程序」，
+      //    原来一律给「修复端口」，那个提权动作根本结束不了别人，玩家点了就是"修不好"。
+      const foreign = bad.find(row => row.pid);
+      const checkId = foreign ? 'services.loginPort.taken' : 'services.loginPort';
+      add('services', checkId, bad.length ? 'bad' : 'ok',
         {
           port: 3724,
           reserved: bad.length ? (bad[0].reserved || '—') : '',
           code: bad.length ? (bad[0].code || '—') : '',
           serving: !!serving,
-          pid: serving ? serving.pid : 0,
+          pid: serving ? serving.pid : (foreign ? foreign.pid : 0),
+          owner: foreign ? (((foreign.owner || '').split(/[\\/]/).pop()) || '某个程序') : '',
         },
-        bad.length ? 'fix:ports' : '');
+        foreign ? `port-kill:${3724}` : bad.length ? 'fix:ports' : '');
     } catch (error) { add('services', 'services.loginPort', 'info', { port: 3724, error: error.message }); }
   } catch { /* 目录检查失败不影响其它自检项 */ }
 

@@ -211,7 +211,16 @@ class ServerConfig {
     for (const setting of CATALOG.settings) {
       const values = await valuesOf(setting.file);
       const current = values?.get(setting.key);
-      if (!current) continue;
+      if (!current) {
+        //By leewheel 20261215 bug_227「鲜活世界的设置没有了」：鲜活世界的选项来自清单，
+      // 老的本机 playerbots.conf 里可能还没有这些键（新版本加的）。以前缺键就整项跳过，
+      // 于是「鲜活世界」那一整个设置区在玩家那里直接消失 —— 设置页看起来像被更新删了。
+      // 现在：文件在就按清单的默认值把它们照常列出来（改哪项才写哪项，其他原样不动）；
+      // 文件本身不在时仍然跳过（没有可写的地方，硬列只会点保存报错）。
+        if (!setting.living || !values) continue;
+        settings.push({ ...setting, value: setting.default, missing: true });
+        continue;
+      }
       settings.push({ ...setting, value: setting.kind === 'quoted' ? current.value.replace(/^"|"$/g, '') : current.value });
     }
     const changes = (await readJson(this.resolve(CHANGES))) || {};
@@ -330,6 +339,20 @@ class ServerConfig {
         if (!match || !missing.has(match[2])) continue;
         lines[i] = `${match[1]}${match[2]}${match[3]}${pairs.get(match[2])}${match[5]}`;
         missing.delete(match[2]);
+      }
+      //By leewheel 20261215 配置里还没有这个键（例如老 playerbots.conf 没有新版本加的鲜活世界选项）：
+      // 以前直接抛 Not found，玩家在设置页改了也存不进。现在没有同名键（不分大小写）就追加到文件末尾，
+      // 有同名键（只是大小写不同）则不动，绝不造重复键。
+      if (missing.size) {
+        for (const key of [...missing]) {
+          const present = lines.some(line => {
+            const hit = LINE.exec(line);
+            return hit && hit[2].toLowerCase() === key.toLowerCase();
+          });
+          if (present) { missing.delete(key); continue; }
+          lines.push(`${key} = ${pairs.get(key)}`);
+          missing.delete(key);
+        }
       }
       if (missing.size) throw new Error(`Not found in ${file.name}: ${[...missing].join(', ')}.`);
       const updated = lines.join(newline);
