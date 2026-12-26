@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.6.1 (2026-12-24, for CoA Bots 3.6.1)
+
+- **PvP 页**：新增「阿肯城废墟」「风暴之眼」两行，冬季战场场次并入对应战场行单独标注。
+- **装备库**：物品来源细分为「来源未知 / 未追踪 / 荣誉商人」，PvP 商人出售的装备带悬停说明；团队模拟掉落的来源中文标为「团队副本掉落」。
+- **鲜活页**：新增「本周晚间团队副本」卡片与「今日 60 级机器人模拟次数」。
+- 保留全部简体中文词条与启动器面板打开功能。
+
 ## 3.4.9 (2026-12-12, for CoA Bots 3.5.0)
 
 - **Linux**: Server control finds the worldserver and reads its memory, processor use and listening ports from /proc on a Linux server (built by hand or run in Docker), as it does on Windows. The /proc reading follows the Linux support [worldofd2](https://github.com/worldofd2) and [N3rdmade](https://github.com/N3rdmade) wrote for this dashboard.

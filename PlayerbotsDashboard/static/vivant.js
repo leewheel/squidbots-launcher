@@ -66,6 +66,8 @@ const VIVANT_WORDS = {
     simOff: "Simulated dungeons are off: AiPlayerbot.CoaWorld.DungeonSim.Enable = 1 in playerbots.conf.",
     phase: { gathering: "gathering", inside: "inside", back: "coming back", playing: "playing" }, faction: { alliance: "Alliance", horde: "Horde" },
     realSim: (a, b) => a + " real · " + b + " simulated", realOnly: "real groups", sinceAt: t => "since " + t, simItems: n => n + " items looted by simulated runs today",
+    raidsTitle: "Evening raids this week", raidsNone: "No evening raid yet this week (CoA Bots 3.6.0: AiPlayerbot.CoaWorld.RaidSim).",
+    raidLast: d => "last evening " + d, raidTonight: "tonight", runs60: (a, b, c) => "Level 60 bots today: " + a + " with 1 simulated run · " + b + " with 2 · " + c + " with 3",
     bgBought: (p, shop) => "Honor gear bought today: " + p + " after a simulated battleground" + (shop === null ? "" : ", " + shop + " in the honor rounds (real battlegrounds)"),
     bgToday: (m, a, h, hon) => "Today: " + m + " matches, Alliance " + a + " · Horde " + h + " wins, " + hon + " honor", won: side => side + " won", honor: "honor",
     everyone: "Everyone online", allChars: "Characters online", whoCols: ["Players", "Alts", "Bots", "All"], split: (p, a, b) => p + " players · " + a + " alts · " + b + " bots",
@@ -171,6 +173,8 @@ const VIVANT_WORDS = {
     simOff: "Les donjons simulés sont coupés : AiPlayerbot.CoaWorld.DungeonSim.Enable = 1 dans playerbots.conf.",
     phase: { gathering: "rassemblement", inside: "à l’intérieur", back: "retour", playing: "en cours" }, faction: { alliance: "Alliance", horde: "Horde" },
     realSim: (a, b) => a + " réels · " + b + " simulés", realOnly: "groupes réels", sinceAt: t => "depuis " + t, simItems: n => n + " objets ramassés par les runs simulés aujourd’hui",
+    raidsTitle: "Raids du soir de la semaine", raidsNone: "Pas encore de raid du soir cette semaine (CoA Bots 3.6.0 : AiPlayerbot.CoaWorld.RaidSim).",
+    raidLast: d => "dernier soir " + d, raidTonight: "ce soir", runs60: (a, b, c) => "Bots 60 aujourd’hui : " + a + " avec 1 run simulé · " + b + " avec 2 · " + c + " avec 3",
     bgBought: (p, shop) => "Équipement d’honneur acheté aujourd’hui : " + p + " après un BG simulé" + (shop === null ? "" : ", " + shop + " dans les rondes d’honneur (vrais BG)"),
     bgToday: (m, a, h, hon) => "Aujourd’hui : " + m + " matchs, victoires Alliance " + a + " · Horde " + h + ", " + hon + " points d’honneur", won: side => "victoire " + side, honor: "honneur",
     everyone: "Tout le monde en ligne", allChars: "Personnages en ligne", whoCols: ["Joueurs", "Alts", "Bots", "Total"], split: (p, a, b) => p + " joueurs · " + a + " alts · " + b + " bots",
@@ -277,6 +281,9 @@ const VIVANT_WORDS = {
     simOff: "模拟副本已关闭：playerbots.conf 里设 AiPlayerbot.CoaWorld.DungeonSim.Enable = 1。",
     phase: { gathering: "集结中", inside: "副本内", back: "返程中", playing: "进行中" }, faction: { alliance: "联盟", horde: "部落" },
     realSim: (a, b) => a + " 支真实 · " + b + " 支模拟", realOnly: "只有真实队伍", sinceAt: t => "自 " + t + " 起", simItems: n => "今日模拟队伍拾取了 " + n + " 件物品",
+    //By leewheel 20261224 回植上游 3.6.0：本周晚间团队与 60 级模拟次数
+    raidsTitle: "本周晚间团队副本", raidsNone: "本周还没有晚间团队副本（CoA Bots 3.6.0：AiPlayerbot.CoaWorld.RaidSim）。",
+    raidLast: d => "上次 " + d + " 晚", raidTonight: "今晚", runs60: (a, b, c) => "今日 60 级机器人：" + a + " 个模拟 1 次 · " + b + " 个 2 次 · " + c + " 个 3 次",
     bgToday: (m, a, h, hon) => "今日：" + m + " 场，联盟胜 " + a + " · 部落胜 " + h + "，" + hon + " 点荣誉", won: side => side + " 获胜", honor: "荣誉",
     everyone: "全部在线", allChars: "在线角色", whoCols: ["玩家", "小号", "机器人", "合计"], split: (p, a, b) => p + " 名玩家 · " + a + " 个小号 · " + b + " 个机器人",
     place: { arena: "竞技场", battleground: "战场", raid: "团队副本", dungeon: "副本", capital: "主城", world: "野外" },
@@ -790,6 +797,12 @@ function vivantGroups(body, w) {
   const realBg = bgZones.map(z => '<div class="zone-row"><div><strong>' + esc(z.name || "#" + z.zone) + '</strong><div class="meta">' +
     esc(evZones ? who(z) : num(z.bots) + " bots") + '</div></div><div class="meta">' + num(evZones ? all(z) : z.bots) + "</div></div>").join("");
   const sinceFoot = t => t ? w.sinceAt(hhmm(t)) : "";
+  // CoA Bots 3.6.0: the evening raids' raiders of this week by side and the level 60 runs of the day (counts, no name); null before.
+  const rs = d.raids && d.raids.runs60 ? d.raids : null;
+  const raidRows = rs ? (rs.raids || []).map(r => "<tr><td>" + esc(r.name || "#" + r.map) + '<div class="meta">' +
+    esc(r.tonight ? w.raidTonight : r.last ? w.raidLast(r.last) : "") + '</div></td><td class="r">' + '<span style="color:var(--alliance)">' + num(r.alliance) +
+    '</span> · <span style="color:var(--horde)">' + num(r.horde) + "</span></td></tr>").join("") : "";
+  const raidsCard = rs ? '<section class="card"><h2>' + esc(w.raidsTitle) + "</h2>" + (raidRows ? table("<th></th><th class=\"r\">Alliance · Horde</th>", raidRows) : note(w.raidsNone)) + "</section>" : "";
   body.innerHTML = fake + vivantFigures([
     [w.runsToday, real || sim ? num((rt.runs || 0) + (st.runs || 0)) : "–", sim ? w.realSim(num(rt.runs || 0), num(st.runs || 0)) : sinceFoot(rt.since)],
     [w.cleared, real ? num(rt.cleared || 0) : "–", real && rt.runs ? Math.round((rt.cleared || 0) / rt.runs * 100) + " %" : ""],
@@ -799,7 +812,9 @@ function vivantGroups(body, w) {
     [w.busy, inReal === null && !sim ? "–" : num((inReal || 0) + inSim), sim ? w.realSim(num(inReal || 0), num(inSim)) : ""]]) +
     '<div class="grid two"><section class="card"><h2>' + esc(w.realNow) + "</h2>" + (realOff ? note(realOff) : realRunning || note(w.noRun)) + "</section>" +
     '<section class="card"><h2>' + esc(w.simNow) + "</h2>" + (simOff ? note(simOff) : simRunning || note(w.noSim)) +
-      (sim && st.items ? '<p class="meta">' + esc(w.simItems(num(st.items))) + "</p>" : "") + "</section></div>" +
+      (sim && st.items ? '<p class="meta">' + esc(w.simItems(num(st.items))) + "</p>" : "") +
+      (rs ? '<p class="meta">' + esc(w.runs60(num(rs.runs60["1"] || 0), num(rs.runs60["2"] || 0), num(rs.runs60["3"] || 0))) + "</p>" : "") + "</section></div>" +
+    raidsCard +
     (byRows ? '<section class="card"><h2>' + esc(w.perDungeon) + "</h2>" + table("<th>" + esc(w.dungeon) + '</th><th class="r">' + esc(w.runs) + '</th><th class="r">' +
       esc(w.cleared) + '</th><th class="r">' + esc(w.wipes) + '</th><th class="r">' + esc(w.median) + '</th><th class="r">' + esc(w.best) + "</th>", byRows) + "</section>" : "") +
     (bandRows ? '<section class="card"><h2>' + esc(w.byBand) + "</h2>" + table("<th>" + esc(w.band) + '</th><th class="r">' + esc(w.runs) + '</th><th class="r">' +

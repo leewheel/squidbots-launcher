@@ -165,6 +165,10 @@ def _enchant_ids(text):
     return numbers[0::3]          # one id per enchantment slot
 
 
+# The battlegrounds' reputations, whose quartermasters sell their rewards for gold (Faction.dbc ids).
+BATTLEGROUND_FACTIONS = {509, 510, 729, 730, 889, 890}
+
+
 class Armory:
     def __init__(self, query, databases, names, dbc_dir, icons_dir, client_dir, web_icons=True, search_client=True,
                  bot_accounts=BOT_ACCOUNTS, gold=None):
@@ -182,6 +186,46 @@ class Armory:
 
     def rows(self, sql, args=()):
         return self.query(build(sql, args))
+
+    def _pvp_origins(self, gear, events):
+        """PvP vendors' pieces, alike before and after CoA Bots 3.6.1 (which notes an honor purchase "honor" and a gold
+        one at a battleground's reputation "vendor"): a piece or an equip event of source "vendor" whose item only PvP
+        vendors sell becomes "pvpvendor"; one with no origin (green or better) "pvplikely", a guess the page says is
+        one (the simulated battlegrounds put such pieces on with no note before 3.6.1). "honor" stays as it is."""
+        def wanted(origin, quality, entry):
+            return entry and (origin == "vendor" or (origin in ("unknown", "") and quality >= 2))
+        pieces = [(p, "origin") for p in gear if wanted(p.get("origin"), p.get("quality", 0), p.get("entry"))]
+        pieces += [(e, "source") for e in events
+                   if e.get("kind") == "equip" and wanted(e.get("source"), e.get("quality", 0), e.get("entry"))]
+        if not pieces:
+            return
+        pvp = self._pvp_sold({thing["entry"] for thing, _ in pieces})
+        for thing, key in pieces:
+            if thing["entry"] in pvp:
+                thing[key] = "pvpvendor" if thing[key] == "vendor" else "pvplikely"
+
+    def _pvp_sold(self, entries):
+        """The entries among `entries` that a vendor sells for PvP: for honor or arena points (npc_vendor.ExtendedCost,
+        its ItemExtendedCost.dbc row asking honor (field 1) or arena points (field 2); marks of honor may come with
+        them), or for gold at a battleground's reputation (item_template.RequiredReputationFaction: League of Arathor,
+        Defilers, Frostwolf, Stormpike, Warsong Outriders, Silverwing Sentinels). Without ItemExtendedCost.dbc only
+        the reputation counts. set() on any error."""
+        wanted = sorted(e for e in entries if e)
+        if not wanted:
+            return set()
+        try:
+            rows = self.rows("SELECT DISTINCT v.item, v.ExtendedCost, IFNULL(it.RequiredReputationFaction, 0) "
+                             "FROM {w}.npc_vendor v LEFT JOIN {w}.item_template it ON it.entry = v.item "
+                             "WHERE v.item IN ({ids})".format(w=self.world, ids=", ".join("%d" % e for e in wanted)))
+        except Exception:  # noqa: BLE001  no vendor table: no guess
+            return set()
+        found = set()
+        for item, cost, faction in rows:
+            item, cost, faction = _int(item), _int(cost), _int(faction)
+            if faction in BATTLEGROUND_FACTIONS or (cost and (self.dbc.get("ItemExtendedCost", cost, 1)
+                                                               or self.dbc.get("ItemExtendedCost", cost, 2))):
+                found.add(item)
+        return found
 
     def _has(self, table):
         """Whether characters.<table> exists, asked of information_schema at most every 10 minutes."""
@@ -542,6 +586,7 @@ class Armory:
         events = self._events(guid)
         if events is not None:
             sheet["events"] = events
+        self._pvp_origins(gear, (events or {}).get("rows", []))
         self._name_givers(gear + (events or {}).get("rows", []))
         # An enchanter (CoA Bots 3.3.1): its skill, the formulas no trainer teaches that it knows, the last orders it served.
         orders_there = self._has(enchanters.ORDER_TABLE)
