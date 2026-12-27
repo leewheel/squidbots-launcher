@@ -1231,8 +1231,25 @@ public sealed class UpdateService
                 finally { try { p.Dispose(); } catch { } }
             }
         }
+        //By leewheel 20261228 游戏客户端开着也会锁死 Data\*.MPQ（File.Move 报 Access to the path is denied），安装前一并拦截提醒
+        foreach (var name in new[] { "Ascension", "Wow", "Wow-64", "MMgr64" })
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    var path = p.MainModule?.FileName ?? "";
+                    if (!string.IsNullOrEmpty(path) && (path.StartsWith(LauncherRoot, StringComparison.OrdinalIgnoreCase)
+                        || (!string.IsNullOrEmpty(ClientTarget) && path.StartsWith(ClientTarget, StringComparison.OrdinalIgnoreCase))))
+                        running.Add($"{Path.GetFileName(path)} (PID {p.Id})");
+                }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+        }
+        //End By leewheel
         if (running.Count > 0)
-            throw new InvalidOperationException($"{action}前请先停掉服务端：以下进程正在运行中（{string.Join("、", running)}），直接覆盖文件会失败或损坏。请到首页停止服务器后再试。");
+            throw new InvalidOperationException($"{action}前请先退出游戏并停掉服务端：以下进程正在运行中（{string.Join("、", running)}），直接覆盖文件会失败或报拒绝访问。请到首页停止服务器并完全退出游戏后再试。");
     }
 
     private static List<string> ReadAddedList(string file)

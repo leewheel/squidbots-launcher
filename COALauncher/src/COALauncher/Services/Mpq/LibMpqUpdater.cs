@@ -267,24 +267,31 @@ public static class LibMpqUpdater
                             localHandles.Enqueue(h);
                             return h;
                         }, trackAllValues: false);
-                        Parallel.For(start, end, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, idx =>
+                        //By leewheel 20261228 并行句柄放 finally 关闭：任何异常/取消都不得漏关句柄（漏关会让后续替换原档自锁报“拒绝访问”）
+                        try
                         {
-                            var item = plan[idx];
-                            if (!item.FromSource) return;
-                            var h = tl.Value;
-                            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_size_unpacked(h, item.SourceIndex, out long size), "读取源条目大小");
-                            if (size == 0) { windowData[idx - start] = Array.Empty<byte>(); return; }
-                            var bytes = new byte[size];
-                            var gch = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-                            try
+                            Parallel.For(start, end, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, idx =>
                             {
-                                LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_read(h, item.SourceIndex, gch.AddrOfPinnedObject(), size, out long got), "并行读取源条目");
-                                if (got != size) throw new InvalidOperationException($"源条目读取长度不符 {item.Name}：{got} ≠ {size}");
-                            }
-                            finally { gch.Free(); }
-                            windowData[idx - start] = bytes;
-                        });
-                        while (localHandles.TryDequeue(out var h)) LibMpqNative.libmpq__archive_close(h);
+                                var item = plan[idx];
+                                if (!item.FromSource) return;
+                                var h = tl.Value;
+                                LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_size_unpacked(h, item.SourceIndex, out long size), "读取源条目大小");
+                                if (size == 0) { windowData[idx - start] = Array.Empty<byte>(); return; }
+                                var bytes = new byte[size];
+                                var gch = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                                try
+                                {
+                                    LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_read(h, item.SourceIndex, gch.AddrOfPinnedObject(), size, out long got), "并行读取源条目");
+                                    if (got != size) throw new InvalidOperationException($"源条目读取长度不符 {item.Name}：{got} ≠ {size}");
+                                }
+                                finally { gch.Free(); }
+                                windowData[idx - start] = bytes;
+                            });
+                        }
+                        finally
+                        {
+                            while (localHandles.TryDequeue(out var h)) LibMpqNative.libmpq__archive_close(h);
+                        }
                     }
 
                     // 主线程顺序写入本窗口（incoming 直接传文件路径，未变条目内存直写）
@@ -364,15 +371,37 @@ public static class LibMpqUpdater
         finally { LibMpqNative.libmpq__stream_close(st); }
     }
 
+    //By leewheel 20261228 清只读属性 + 8 次递增重试：原版 base/locale MPQ 常带只读属性，杀毒软件也会短暂锁新写文件导致 File.Move 报 Access to the path is denied
+    private static void ClearReadOnly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var attr = File.GetAttributes(path);
+                if ((attr & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(path, attr & ~FileAttributes.ReadOnly);
+            }
+        }
+        catch { }
+    }
+
     private static void MoveWithRetry(string from, string to)
     {
         Exception last = null;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 8; i++)
         {
-            try { File.Move(from, to, true); return; }
-            catch (Exception ex) { last = ex; Thread.Sleep((i + 1) * 1000); }
+            try
+            {
+                ClearReadOnly(to);
+                ClearReadOnly(from);
+                File.Move(from, to, true);
+                return;
+            }
+            catch (Exception ex) { last = ex; Thread.Sleep((i + 1) * 1500); }
         }
-        throw last ?? new IOException("无法替换目标归档");
+        throw new InvalidOperationException(
+            $"替换补丁档 {Path.GetFileName(to)} 失败：{last?.Message}。请确认已完全退出游戏（含 Ascension.exe / MMgr64.exe）并稍等杀毒软件扫描结束后重试。", last);
     }
 
     /// <summary>硬核验：本次写入的每一条目都重新打开归档读回字节，与源文件逐字节比对。</summary>
@@ -527,7 +556,7 @@ public static class LibMpqUpdater
             LibMpqNative.libmpq__archive_close(chk);
             if (liveCount < good.Count) throw new InvalidOperationException($"重建归档复核失败：条目数 {liveCount} < 写入 {good.Count}");
 
-            File.Move(tmp, archivePath, true);
+            MoveWithRetry(tmp, archivePath);
             log?.Invoke($"修复完成：{Path.GetFileName(archivePath)} 重写 {good.Count} 个条目（跳过不可读 {failed.Count} 个）");
             return good.Count;
         }

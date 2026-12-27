@@ -2,7 +2,7 @@
 //  严格对齐原版 Electron 启动器 release-update.cjs 的 importSqlTree / importSqlFile 与 db-schema.cjs：
 //   · server\SQL\<库名>\**\*.sql 按「数字优先自然排序」全部导入（78_ 必须在 100_ 之前），根目录散落 .sql 导进默认世界库；
 //   · 包里有 acore_characters_<变体> 目录时只导同名库，不把主角色库目录重复灌到变体库；
-//   · 目标库不存在不自动建库（防导错地方），直接中止；任何脚本失败立即停导并让整次更新失败（不写成功历史、不推基线）；
+//   · 主库（world/auth/characters）不存在不自动建库直接中止；未启用的变体/国度库不存在只跳过并记警告（12-28 玩家机器无 living 库实弹）；任何脚本失败立即停导；
 //   · 用与原版同一张 acore_world.coa_launcher_sql_log（db_name + sql_file 相对库目录路径 + sha1）跳过已导入脚本，
 //     内容改过哈希变了才重跑；每次结果写 <整合包根>\.coa-launcher\logs\sql-import.log（与原版共用一份日志）；
 //   · 包里有 dbcheck/*.json 清单时核对表与字段：本包 SQL 负责建的缺了算硬失败，其余缺失只记报告警告。
@@ -572,6 +572,12 @@ public sealed class SqlUpdateRunner
             && other.StartsWith(name, StringComparison.OrdinalIgnoreCase) && other[name.Length] == '_');
 
         var all = new List<SqlPlanItem>();
+        //By leewheel 20261228 主库集合：只有主库不存在才中止；普通玩家机器没建 acore_characters_living 等国库库时必须跳过而不是整包失败
+        var coreDbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "acore_world", "acore_auth", "acore_characters" };
+        foreach (var d in new[] { session.World?.Db, session.Auth?.Db, session.Characters?.Db })
+            if (!string.IsNullOrWhiteSpace(d)) coreDbs.Add(d.Trim());
+        var skippedMissingDbFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        //End By leewheel
         //By leewheel 20261227：一次性查出当前可见的全部库名缓存（失败重试 3 次，报真实错误），不再对每个目标库单独起 mysql 子进程；
         //  旧逻辑把子进程偶发失败/超时也误报成“目标数据库不存在”，让更新在跑完 20 分钟 MPQ 后才中止。
         HashSet<string> existingSchemas = null;
@@ -634,10 +640,13 @@ public sealed class SqlUpdateRunner
                 //By leewheel 20261227：用缓存的全量库名集合判断存在性；兄弟库若已不在列表中只跳过并记提示，不再误报中止整包
                 if (!existingSchemas.Contains(target))
                 {
-                    if (target.Equals(database, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException($"目标数据库 {target} 不存在（SQL 目录 {database}），不自动建库以免导错地方。请先确认数据库已正确初始化，再重新更新。");
-                    warnings.Add($"兄弟库 {target} 已不在库列表中，本次跳过该目标库（SQL 目录 {database}）");
+                    //By leewheel 20261228 仅主库缺失才中止（不自动建库防导错地方）；显式目录或兄弟变体库缺失一律跳过，并把文件记入跳过集，避免下面“漏排脚本”核对误杀
+                    if (coreDbs.Contains(target))
+                        throw new InvalidOperationException($"主数据库 {target} 不存在（SQL 目录 {database}），不自动建库以免导错地方。请先确认数据库已正确初始化，再重新更新。");
+                    warnings.Add($"目标库 {target} 在本机不存在（未启用该国度/变体），本次自动跳过其 {files.Count} 个数据脚本（SQL 目录 {database}）");
+                    foreach (var sf in files) skippedMissingDbFiles.Add(Path.GetFullPath(sf.Full));
                     continue;
+                    //End By leewheel
                 }
                 //End By leewheel
 
@@ -652,11 +661,11 @@ public sealed class SqlUpdateRunner
             all.Add(new SqlPlanItem { Database = "", RelFile = Path.GetFileName(loose), FullPath = loose, Conn = worldConn });
         }
 
-        // 完整性核对：SQL 目录下每一个 .sql 都必须进计划，一个都不许漏
+        // 完整性核对：SQL 目录下每一个 .sql 都必须进计划（或已明确因目标库未启用而跳过），一个都不许漏
         var plannedSet = new HashSet<string>(all.Select(i => Path.GetFullPath(i.FullPath)), StringComparer.OrdinalIgnoreCase);
         foreach (var diskFile in Directory.EnumerateFiles(sqlRoot, "*.sql", SearchOption.AllDirectories))
         {
-            if (!plannedSet.Contains(Path.GetFullPath(diskFile)))
+            if (!plannedSet.Contains(Path.GetFullPath(diskFile)) && !skippedMissingDbFiles.Contains(Path.GetFullPath(diskFile)))
                 throw new InvalidOperationException($"更新包里的数据脚本没被排进导入计划：{Path.GetRelativePath(sqlRoot, diskFile)}。更新中止。");
         }
 
