@@ -18,7 +18,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <!--By leewheel 20261224 自更新用精确到分钟的 InformationalVersion（1.0.yyyyMMddHHmm 与原版一致；数字段超 65535 故不塞 AssemblyVersion 防编译 CS7034）-->
-    <InformationalVersion>1.0.202612270809</InformationalVersion>
+    <InformationalVersion>1.0.202612271226</InformationalVersion>
     <FileVersion>1.0.2506.0</FileVersion>
     <Product>征服艾泽拉斯 启动器</Product>
     <AssemblyTitle>征服艾泽拉斯 启动器</AssemblyTitle>
