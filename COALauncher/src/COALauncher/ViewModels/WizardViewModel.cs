@@ -91,13 +91,16 @@ public sealed class WizardViewModel : PageViewModel
         }
     }
 
+    //By leewheel 20261227 所有选项组统一强制互斥：同组有且仅有一个 Selected=true
+    //（原 Bug：BotsCounts/XpRates/BotXpRates/Money/Languages 的 Pick 委托没取消兄弟项，点过的按钮永久亮，最后全亮分不清当前值）
     private void Pick(ObservableCollection<WizardChoice> list, string value)
     {
-        foreach (var item in list) if (item.Value == value) item.Selected = true;
+        foreach (var item in list) item.Selected = item.Value == value;
     }
 
     private void ApplyPick(ObservableCollection<WizardChoice> list, string value)
     {
+        foreach (var item in list) item.Selected = item.Value == value; // 同步视觉互斥（设为 false 不会再次触发 Pick，无递归）
         if (list == Styles) Style = value;
         else if (list == BotsCounts) Bots = value;
         else if (list == XpRates) Xp = value;
@@ -115,7 +118,20 @@ public sealed class WizardViewModel : PageViewModel
     private string _style = "living";
     public string Style { get => _style; set => Set(ref _style, value); }
     private string _bots = "500";
-    public string Bots { get => _bots; set => Set(ref _bots, value); }
+    public string Bots { get => _bots; set { if (Set(ref _bots, value)) Raise(nameof(BotsStatusHint)); } }
+
+    // 第 2 节直接显示「当前生效」与「本次选择」对照，避免玩家只看胶囊高亮误以为已生效
+    public string BotsStatusHint
+    {
+        get
+        {
+            var cur = Value("AiPlayerbot.MaxRandomBots");
+            var curText = string.IsNullOrWhiteSpace(cur) ? "?" : cur;
+            if (curText == Bots)
+                return $"当前配置已是 {curText} 个；若刚改过 conf 仍需重启世界服 worldserver 才会重新读取。";
+            return $"当前配置 {curText} 个 → 本次选择 {Bots} 个（要点「应用设置」写入配置并重启世界服后才会变）";
+        }
+    }
     private string _xp = "1";
     public string Xp { get => _xp; set => Set(ref _xp, value); }
     private string _botXp = "1";
@@ -270,9 +286,12 @@ public sealed class WizardViewModel : PageViewModel
             Pick(Collect, CollectMode);
             Pick(Money, MoneyValue);
             Pick(Languages, Lang);
-            Recompute();
         }
         finally { _loading = false; }
+        //By leewheel 20261227 必须在 _loading=false 之后再 Recompute：否则 Recompute 首行 if (_loading) return 直接跳过，
+        // 导致刚应用完 LoadAsync() 重读后 Changes 里还残留上一笔改动、CanApply/Summary 不准。
+        Recompute();
+        Raise(nameof(BotsStatusHint));
     }
 
     private string Value(string key) => _byKey.TryGetValue(key, out var s) ? (s.Value ?? "").Trim() : "";
@@ -363,7 +382,8 @@ public sealed class WizardViewModel : PageViewModel
             });
             count++;
         }
-        Summary = count == 0 ? "你的设置已经符合这些选择，点「应用」不会有任何改动。" : $"将修改 {count} 项设置（写之前自动备份 .bak）。";
+        Summary = count == 0 ? "当前选择已全部写入配置文件（如刚写入，需重启世界服生效）。" : $"未写入改动：{count} 项设置待应用（点「应用设置」写入，写前自动备份）。";
+        Raise(nameof(BotsStatusHint));
         Raise(nameof(CanApply));
         ApplyCommand.RaiseCanExecuteChanged();
     }
@@ -384,8 +404,8 @@ public sealed class WizardViewModel : PageViewModel
             }
             var written = await App.ServerConfig.SaveAsync(list, "");
             Status = written > 0
-                ? $"已写入 {written} 项。重启世界服后生效（机器人数量、职业这类还要重建机器人池）。"
-                : "没有写入任何改动。";
+                ? $"已写入 {written} 项到配置文件（{System.IO.Path.Combine(App.ServerConfig.ServerRoot, "configs", "modules", "playerbots.conf")}）。必须真正重启世界服 worldserver 才会生效；只重登角色或只重启登录服无效。"
+                : "没有写入任何改动（当前配置已与选择一致）。";
             Notify(Status, "ok");
             await LoadAsync();
         }

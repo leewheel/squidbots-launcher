@@ -42,7 +42,30 @@
     </Style>
   </UserControl.Resources>
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+  <!--By leewheel 20261227 顶部固定操作栏移出 ScrollViewer：不用滚到第 6 节也能立即看到待改项数并点「应用设置」-->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="18,10" Margin="24,12,30,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock Text="{Binding Summary}" FontSize="12.5" Foreground="{DynamicResource Text}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="重读当前配置" Style="{StaticResource BtnGhost}" Height="36" Padding="14,0" Margin="0,0,10,0" Command="{Binding ReloadCommand}"/>
+          <Button Content="应用这些设置" Style="{StaticResource BtnPrimary}" Height="36" Padding="18,0" MinWidth="130" Command="{Binding ApplyCommand}" AutomationProperties.AutomationId="WizardApplyTopBtn"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
     <!--By leewheel 20261227 整页限宽 1160 并居中：默认 1280 窗口铺满，超宽屏左右留白对称，不再把卡片拉成细长条-->
     <StackPanel Margin="24,18,24,18" MaxWidth="1160" HorizontalAlignment="Center">
 
@@ -89,6 +112,7 @@
               <ItemsControl ItemsSource="{Binding BotsCounts}" ItemTemplate="{StaticResource ChoiceTpl}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
+              <TextBlock Text="{Binding BotsStatusHint}" FontSize="11.5" Foreground="{DynamicResource Accent}" Margin="0,0,0,6" TextWrapping="Wrap"/>
               <CheckBox Style="{StaticResource WizSwitch}" IsChecked="{Binding Around}" Margin="0,8,0,0">
                 <StackPanel>
                   <TextBlock Text="机器人聚在我身边" FontSize="12.5"/>
@@ -345,5 +369,6 @@
         </StackPanel>
       </Border>
     </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
+  </Grid>
 </UserControl>
