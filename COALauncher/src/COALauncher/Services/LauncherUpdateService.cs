@@ -1,8 +1,10 @@
-//By leewheel 20261224 启动器自身在线更新（原版 launcher-selfupdate.cjs 口径，去掉一切反代/镜像代理链接）：
+//By leewheel 20261224 启动器自身在线更新（原版 launcher-selfupdate.cjs 口径）：
 //  1) 查询：GitHub 官方 raw 清单 launcher-release.json + 官方 API releases 双通道直连（带 no-cache），取版本更高者；
 //  2) 比对：版本号 1.0.yyyyMMddHHmm 按 long 分段比较（第三段超 20 亿，绝不能用 int 或 System.Version 溢出）；
-//  3) 下载：只下 GitHub 官方 browser_download_url 直链，支持 .part 断点续传，缓存到 <exe目录>\Update\launcher\；
-//  4) 校验：大小 + sha256 + PE 头 MZ（坏包直接删，绝不拿去换手）；
+//  3) 下载：By leewheel 20261227 官方 github.com 直链在此网络下 443 不通，改为并发探测官方直链 + 实测镜像，
+//     按首字节延迟选最快源、同源自开 4 段 Range 并发下载到 <exe目录>\Update\launcher\，失败自动切下一源；
+//     镜像仅在具备 64 位 SHA256 时放行，只做传输加速，不降低安全边界；
+//  4) 校验：大小 + PE 头 MZ + sha256（坏包直接删，绝不拿去换手）；
 //  5) 换手：调用官方 <exe目录>\LauncherUpdate\Update.exe --staged=...（无更新器时用内置脚本兜底），重启不触发停服逻辑。
 using System;
 using System.Collections.Generic;
@@ -278,9 +280,11 @@ public sealed class LauncherUpdateService
         }
         //End By leewheel
         if (string.IsNullOrEmpty(info.AssetUrl)) throw new InvalidOperationException("没有可下载的官方地址，请先点检测更新。");
-        if (info.AssetUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) == false
-            && info.AssetUrl.Contains(".githubusercontent.com/", StringComparison.OrdinalIgnoreCase) == false)
-            throw new InvalidOperationException("拒绝从非 GitHub 官方的代理/镜像链接下载启动器：" + info.AssetUrl);
+        // 安全边界：官方直链无条件允许；镜像只在有 64 位 SHA256 时才放行（镜像仅加速传输，完整性由 SHA256 保证）
+        var officialOnly = UpdateSources.IsOfficial(info.AssetUrl);
+        var mirrorAllowed = info.Sha256.Length == 64 && UpdateSources.IsAllowedMirror(info.AssetUrl);
+        if (!officialOnly && !mirrorAllowed)
+            throw new InvalidOperationException("拒绝从非 GitHub 官方且无 SHA256 校验的地址下载启动器：" + info.AssetUrl);
 
         token.ThrowIfCancellationRequested();
         Stage(1, "准备更新启动器…", $"开始更新启动器：本机 {CurrentVersion()} → 目标 {info.Version}（{info.AssetName}，{info.SizeText}）");
@@ -318,16 +322,16 @@ public sealed class LauncherUpdateService
                 try { File.Delete(finalFile); } catch { }
             }
             var dlStart = DateTime.UtcNow;
-            Stage(6, $"开始下载 {info.AssetName}…",
-                $"开始从 GitHub 官方直链下载：{info.AssetName}（{(info.Bytes > 0 ? info.SizeText : "大小未知")}），支持断点续传");
-            await DownloadResumableAsync(info.AssetUrl, partFile, info.Bytes, (done, total, speed) =>
+            Stage(6, $"正在测速并挑选最快的下载源…",
+                $"并发探测官方直链与镜像，按实测响应选最快通道：{info.AssetName}（{(info.Bytes > 0 ? info.SizeText : "大小未知")}）");
+            await UpdateSources.DownloadFastestAsync(info.AssetUrl, info.Sha256, partFile, info.Bytes, (done, total, speed) =>
             {
                 var pct = total > 0 ? 6 + Math.Min(72.0, done * 72.0 / total) : 20;
                 var speedText = speed > 0 ? $"，{speed / 1048576.0:0.0} MB/s" : "";
                 var totalText = total > 0 ? $" / {total / 1048576.0:0.0} MB" : "";
                 var pctText = total > 0 ? $"（{done * 100.0 / total:0}%）" : "";
                 try { progress?.Report(($"正在下载 {info.AssetName}：{done / 1048576.0:0.0}{totalText}{pctText}{speedText}", pct)); } catch { }
-            }, token).ConfigureAwait(false);
+            }, token, LogLine).ConfigureAwait(false);
 
             token.ThrowIfCancellationRequested();
             var partLen = new FileInfo(partFile).Length;
@@ -486,68 +490,6 @@ public sealed class LauncherUpdateService
             catch { }
             finally { try { p.Dispose(); } catch { } }
         }
-    }
-
-    private async Task DownloadResumableAsync(string url, string partPath, long expectedSize, Action<long, long, double> onProgress, CancellationToken token)
-    {
-        using var client = new HttpClient(new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All })
-        { Timeout = TimeSpan.FromMinutes(60) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CoA-Launcher-SelfUpdate");
-
-        long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-        for (var attempt = 0; attempt < 4; attempt++)
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                if (existing > 0 && (expectedSize <= 0 || existing < expectedSize))
-                    req.Headers.Range = new RangeHeaderValue(existing, null);
-
-                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-                var append = res.StatusCode == System.Net.HttpStatusCode.PartialContent && existing > 0;
-                if (!append) existing = 0;
-                else res.EnsureSuccessStatusCode();
-                if ((int)res.StatusCode >= 300 && res.StatusCode != System.Net.HttpStatusCode.PartialContent)
-                {
-                    res.EnsureSuccessStatusCode();
-                }
-
-                var total = (res.Content.Headers.ContentLength ?? 0) + (append ? existing : 0);
-                if (total <= 0 && expectedSize > 0) total = expectedSize;
-
-                await using var source = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-                await using var target = new FileStream(partPath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
-                var buf = new byte[65536];
-                int read;
-                long done = existing;
-                var started = DateTime.UtcNow;
-                var last = DateTime.UtcNow;
-                //By leewheel 20261227 下载循环全部 ConfigureAwait(false)：读取/写盘延续留在后台线程，绝不阻塞 UI 线程
-                while ((read = await source.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
-                {
-                    await target.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
-                    //End By leewheel
-                    done += read;
-                    if ((DateTime.UtcNow - last).TotalMilliseconds >= 500)
-                    {
-                        last = DateTime.UtcNow;
-                        var secs = (DateTime.UtcNow - started).TotalSeconds;
-                        onProgress?.Invoke(done, total, secs > 0.2 ? (done - existing) / 1048576.0 * 1048576.0 / secs : 0);
-                    }
-                }
-                target.Close();
-                var finalLen = new FileInfo(partPath).Length;
-                if (expectedSize <= 0 || finalLen == expectedSize) return;
-                existing = finalLen;
-            }
-            catch (Exception ex) when ((ex is HttpRequestException or IOException) && attempt < 3)
-            {
-                existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-                await Task.Delay(1500, token).ConfigureAwait(false);
-            }
-        }
-        throw new InvalidOperationException("下载多次中断，未能完成新版启动器下载，请检查网络后重试（支持断点续传）。");
     }
 
     private static bool HasPeHeader(string path)
