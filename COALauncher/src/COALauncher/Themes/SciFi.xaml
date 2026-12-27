@@ -18,6 +18,11 @@
   <Color x:Key="ColOk">#FF2BE3A0</Color>
   <Color x:Key="ColWarn">#FFFFC15E</Color>
   <Color x:Key="ColBad">#FFFF5F7A</Color>
+  <!-- 危险操作（停止服务器）渐变色标：Color 类型，供 GradientStop.Color 直接引用 -->
+  <Color x:Key="ColDangerGradTop">#FFE05A4F</Color>
+  <Color x:Key="ColDangerGradBottom">#FFB33228</Color>
+  <Color x:Key="ColDangerGradHoverTop">#FFF06C60</Color>
+  <Color x:Key="ColDangerGradHoverBottom">#FFC43E33</Color>
 
   <SolidColorBrush x:Key="BgDeep" Color="{StaticResource ColBgDeep}"/>
   <SolidColorBrush x:Key="BgBase" Color="{StaticResource ColBgBase}"/>
@@ -102,14 +107,71 @@
   <SolidColorBrush x:Key="AccentSelection" Color="#8035E0FF"/>
   <!--End By leewheel-->
 
+  <!--By leewheel 20261227 语义派生令牌：默认值为「科幻青」主题的派生结果，运行时由 ThemeService.Apply 按所选主题原地热更新。
+       所有页面与样式统一引用这些令牌，彻底消灭硬编码青蓝色与低对比灰蓝字-->
+  <SolidColorBrush x:Key="TextBright" Color="#FFE6F6FF"/>
+  <SolidColorBrush x:Key="TextSoft" Color="#FFC2DCEB"/>
+  <SolidColorBrush x:Key="TextDim" Color="#FFA0BFD1"/>
+  <SolidColorBrush x:Key="AccentText" Color="#FF5AE4FF"/>
+  <SolidColorBrush x:Key="SurfaceDeep" Color="#FF060D16"/>
+  <SolidColorBrush x:Key="SurfaceAlt" Color="#FF0B1D2A"/>
+  <SolidColorBrush x:Key="SurfaceHover" Color="#FF123349"/>
+  <SolidColorBrush x:Key="SurfacePressed" Color="#FF08151F"/>
+  <SolidColorBrush x:Key="StrokeSoft" Color="#FF0F2C3E"/>
+  <SolidColorBrush x:Key="StrokeStrong" Color="#FF1B5C75"/>
+  <SolidColorBrush x:Key="StripNoticeBg" Color="#FF0E2B3A"/>
+  <SolidColorBrush x:Key="BusyBg" Color="#FF0B1C29"/>
+  <SolidColorBrush x:Key="ToastBg" Color="#FF0B1B28"/>
+  <SolidColorBrush x:Key="StatusBg" Color="#FF060C14"/>
+  <SolidColorBrush x:Key="MaskBg" Color="#FF030509"/>
+  <SolidColorBrush x:Key="BannerBg" Color="#FF08131E"/>
+  <SolidColorBrush x:Key="BannerGlow" Color="#FF050E15"/>
+  <SolidColorBrush x:Key="BannerGlowMid" Color="#2235E0FF"/>
+  <SolidColorBrush x:Key="BannerBorder" Color="#FF1B5A72"/>
+  <SolidColorBrush x:Key="BannerTagBorder" Color="#5535E0FF"/>
+  <SolidColorBrush x:Key="NavPillBg" Color="#FF08121C"/>
+  <SolidColorBrush x:Key="NavPillHoverBg" Color="#FF0C2733"/>
+  <SolidColorBrush x:Key="NavPillBorder" Color="#FF1A5770"/>
+  <SolidColorBrush x:Key="ToolTileBg" Color="#FF08141F"/>
+  <SolidColorBrush x:Key="ToolTileFg" Color="#FFC2DCEB"/>
+  <SolidColorBrush x:Key="ToolTileIcon" Color="#FF25A0BB"/>
+  <SolidColorBrush x:Key="ToolTileBorder" Color="#FF102F42"/>
+  <SolidColorBrush x:Key="LinkBtnFg" Color="#FFC2DCEB"/>
+  <SolidColorBrush x:Key="RowBtnBg" Color="#FF0D2130"/>
+  <SolidColorBrush x:Key="RowBtnBorder" Color="#FF1E4960"/>
+  <SolidColorBrush x:Key="SwitchTrackOff" Color="#FF0D2432"/>
+  <SolidColorBrush x:Key="SwitchKnobOff" Color="#FF96B7CA"/>
+  <SolidColorBrush x:Key="ScrollThumb" Color="#FF1B5F77"/>
+  <SolidColorBrush x:Key="ProgressTrack" Color="#FF0F2939"/>
+  <SolidColorBrush x:Key="ChipToggleBg" Color="#FF081520"/>
+  <SolidColorBrush x:Key="ChipToggleBorder" Color="#FF102F42"/>
+  <SolidColorBrush x:Key="ChipToggleHoverBorder" Color="#FF1C7E96"/>
+  <SolidColorBrush x:Key="ChipItemBg" Color="#1435E0FF"/>
+  <SolidColorBrush x:Key="PopupBg" Color="#FF08141F"/>
+  <SolidColorBrush x:Key="TooltipBg" Color="#FF0A1A26"/>
+  <SolidColorBrush x:Key="CheckboxBg" Color="#FF07131D"/>
+  <SolidColorBrush x:Key="OkText" Color="#FFB8F5D2"/>
+  <SolidColorBrush x:Key="WarnText" Color="#FFFFD79A"/>
+  <SolidColorBrush x:Key="BadText" Color="#FFFFA8B4"/>
+  <SolidColorBrush x:Key="WarnPanelBg" Color="#18FFB84D"/>
+  <SolidColorBrush x:Key="WarnPanelBorder" Color="#70FFC870"/>
+  <SolidColorBrush x:Key="ErrorBg" Color="#16FF5F7A"/>
+  <SolidColorBrush x:Key="ErrorBorder" Color="#55FF5F7A"/>
+  <SolidColorBrush x:Key="DangerBg" Color="#FF1B0F17"/>
+  <SolidColorBrush x:Key="DangerBorder" Color="#FF48374A"/>
+  <SolidColorBrush x:Key="DangerText" Color="#FFFFD3DB"/>
+  <SolidColorBrush x:Key="DangerGradTop" Color="#FFE05A4F"/>
+  <SolidColorBrush x:Key="DangerGradBottom" Color="#FFB33228"/>
+  <SolidColorBrush x:Key="DangerGradHoverTop" Color="#FFF06C60"/>
+  <SolidColorBrush x:Key="DangerGradHoverBottom" Color="#FFC43E33"/>
+  <!--End By leewheel-->
+
   <FontFamily x:Key="UiFont">Microsoft YaHei UI</FontFamily>
   <FontFamily x:Key="MonoFont">Consolas</FontFamily>
   <!--By leewheel 20261225 导航图标字体：取自 F:\AllGreatProjectFromGithub\wpfui 的 FluentSystemIcons-Regular.ttf（与 WPF-UI 的 SymbolIcon 同一套图标）-->
   <FontFamily x:Key="IconFont">pack://application:,,,/Assets/#FluentSystemIcons-Regular</FontFamily>
   <!--End By leewheel-->
 
-  <DropShadowEffect x:Key="GlowCyan" BlurRadius="18" ShadowDepth="0" Color="#FF35E0FF" Opacity="0.45"/>
-  <DropShadowEffect x:Key="CardShadow" BlurRadius="22" ShadowDepth="3" Color="#FF000000" Opacity="0.55"/>
 
   <!-- ============ 文本 ============ -->
   <Style x:Key="H1" TargetType="TextBlock">
@@ -205,7 +267,7 @@
   <Style x:Key="MetricLabel" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
     <Setter Property="FontSize" Value="11"/>
-    <Setter Property="Foreground" Value="#FF6C93A8"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
   </Style>
 
   <Style x:Key="MetricValue" TargetType="TextBlock">
@@ -324,7 +386,7 @@
               <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="bd" Property="Background" Value="#FF09222C"/>
+              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SurfacePressed}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.35"/>
@@ -336,21 +398,21 @@
   </Style>
 
   <Style x:Key="BtnDanger" TargetType="Button" BasedOn="{StaticResource Btn}">
-    <Setter Property="Foreground" Value="#FFFFD3DB"/>
-    <Setter Property="Background" Value="#FF2E1119"/>
-    <Setter Property="BorderBrush" Value="#FF6E2836"/>
+    <Setter Property="Foreground" Value="{DynamicResource DangerText}"/>
+    <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorder}"/>
   </Style>
 
   <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource Btn}">
     <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="BorderBrush" Value="#FF1C4257"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
   </Style>
 
   <!--By leewheel 20261214 文字链按钮：首页“工具/位置”这类成排小动作改用它，去掉满屏细边矩形-->
   <Style x:Key="LinkBtn" TargetType="Button">
     <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
     <Setter Property="FontSize" Value="12.5"/>
-    <Setter Property="Foreground" Value="#FF88B4C8"/>
+    <Setter Property="Foreground" Value="{DynamicResource LinkBtnFg}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0,3"/>
@@ -378,9 +440,9 @@
 
   <!--By leewheel 20261214 工具砖：图标在上、标题在下的等宽方块，2×3 摆出来像一块控制面板-->
   <Style x:Key="ToolTile" TargetType="Button">
-    <Setter Property="Foreground" Value="#FF9DBFCE"/>
-    <Setter Property="Background" Value="#FF091B27"/>
-    <Setter Property="BorderBrush" Value="#FF173B4F"/>
+    <Setter Property="Foreground" Value="{DynamicResource ToolTileFg}"/>
+    <Setter Property="Background" Value="{DynamicResource ToolTileBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ToolTileBorder}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Height" Value="58"/>
     <Setter Property="Margin" Value="0,0,8,8"/>
@@ -392,19 +454,19 @@
                   BorderThickness="1" CornerRadius="6">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
               <TextBlock x:Name="ic" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                         Foreground="#FF3B8BA6" HorizontalAlignment="Center"/>
+                         Foreground="{DynamicResource ToolTileIcon}" HorizontalAlignment="Center"/>
               <ContentPresenter HorizontalAlignment="Center" Margin="0,7,0,0" TextElement.FontSize="11.5"/>
             </StackPanel>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-              <Setter TargetName="bd" Property="Background" Value="#FF0E2B3A"/>
+              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SurfaceHover}"/>
               <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
               <Setter TargetName="ic" Property="Foreground" Value="{DynamicResource Accent}"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="bd" Property="Background" Value="#FF071620"/>
+              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SurfacePressed}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.32"/>
@@ -421,8 +483,8 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Height" Value="26"/>
     <Setter Property="MinWidth" Value="58"/>
-    <Setter Property="Background" Value="#FF0D2431"/>
-    <Setter Property="BorderBrush" Value="#FF1E4459"/>
+    <Setter Property="Background" Value="{DynamicResource RowBtnBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource RowBtnBorder}"/>
   </Style>
 
   <Style x:Key="BtnIcon" TargetType="Button" BasedOn="{StaticResource Btn}">
@@ -449,9 +511,6 @@
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
             <Border x:Name="line" Height="2" VerticalAlignment="Bottom" Margin="10,0" CornerRadius="1"
                     Background="{DynamicResource AccentGrad}" Opacity="0">
-              <Border.Effect>
-                <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#FF35E0FF" Opacity="0.9"/>
-              </Border.Effect>
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
@@ -513,20 +572,20 @@
   <Style x:Key="NavPill" TargetType="Button">
     <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
     <Setter Property="FontSize" Value="11.5"/>
-    <Setter Property="Foreground" Value="#FF9FC6D8"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Margin" Value="0,0,8,0"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="bd" Background="#12131F2C" BorderBrush="#FF1B4256" BorderThickness="1" CornerRadius="12" Padding="12,4">
+          <Border x:Name="bd" Background="{DynamicResource NavPillBg}" BorderBrush="{DynamicResource NavPillBorder}" BorderThickness="1" CornerRadius="12" Padding="12,4">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
               <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
-              <Setter TargetName="bd" Property="Background" Value="#221B3D50"/>
+              <Setter TargetName="bd" Property="Background" Value="{DynamicResource NavPillHoverBg}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -627,7 +686,7 @@
   <Style x:Key="LogPane" TargetType="TextBox">
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
     <Setter Property="FontSize" Value="11"/>
-    <Setter Property="Foreground" Value="#FFB9D8E6"/>
+    <Setter Property="Foreground" Value="{DynamicResource MonoFg}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0"/>
@@ -676,8 +735,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal">
-            <Border x:Name="track" Width="38" Height="20" CornerRadius="10" Background="#FF132C3B" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
-              <Ellipse x:Name="knob" Width="14" Height="14" Fill="#FF6E8FA3" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+            <Border x:Name="track" Width="38" Height="20" CornerRadius="10" Background="{DynamicResource SwitchTrackOff}" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
+              <Ellipse x:Name="knob" Width="14" Height="14" Fill="{DynamicResource SwitchKnobOff}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
             </Border>
             <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
@@ -708,13 +767,13 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
-          <Border x:Name="bd" Background="#FF0C1B26" BorderBrush="#FF17394C" BorderThickness="1" CornerRadius="7" Padding="14,6">
+          <Border x:Name="bd" Background="{DynamicResource ChipToggleBg}" BorderBrush="{DynamicResource ChipToggleBorder}" BorderThickness="1" CornerRadius="7" Padding="14,6">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-              <Setter TargetName="bd" Property="BorderBrush" Value="#FF2A6580"/>
+              <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ChipToggleHoverBorder}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
@@ -776,7 +835,7 @@
                 <Thumb>
                   <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">
-                      <Border Background="#FF1E4E66" CornerRadius="4" Margin="1"/>
+                      <Border Background="{DynamicResource ScrollThumb}" CornerRadius="4" Margin="1"/>
                     </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
@@ -804,7 +863,7 @@
   <!-- ============ 进度条 ============ -->
   <Style x:Key="ThinProgress" TargetType="ProgressBar">
     <Setter Property="Height" Value="6"/>
-    <Setter Property="Background" Value="#FF0A2231"/>
+    <Setter Property="Background" Value="{DynamicResource ProgressTrack}"/>
     <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -850,7 +909,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="bd" Background="#14183446" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="20" Padding="10,4">
+          <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="20" Padding="10,4">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
@@ -986,7 +1045,7 @@
                  改为非分层原生 Popup（AllowsTransparency=False）+ 关闭 Fade 动画 + 去掉弹出层阴影效果，毫秒级弹出零配额压力-->
             <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="False" Focusable="False" PopupAnimation="None"
                    IsOpen="{TemplateBinding IsDropDownOpen}" VerticalOffset="3">
-              <Border x:Name="drop" Background="#FF0A1A26" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1" CornerRadius="4"
+              <Border x:Name="drop" Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1" CornerRadius="4"
                       MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                       MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="4" Margin="0">
                 <ScrollViewer SnapsToDevicePixels="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1020,7 +1079,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal" Background="Transparent">
-            <Border x:Name="box" Width="16" Height="16" CornerRadius="4" Background="#FF07131D" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
+            <Border x:Name="box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource CheckboxBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
               <Path x:Name="tick" Visibility="Collapsed" Data="M 2.5 5.5 L 5.5 8.5 L 10.5 3" Stroke="{DynamicResource Accent}" StrokeThickness="1.8"
                     StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
@@ -1049,7 +1108,7 @@
   <!--By leewheel 20261225 悬停提示也统一深色，避免系统浅灰气泡在深色界面上突兀-->
   <Style TargetType="ToolTip">
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-    <Setter Property="Background" Value="#FF0C1F2D"/>
+    <Setter Property="Background" Value="{DynamicResource TooltipBg}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Padding" Value="9,6"/>

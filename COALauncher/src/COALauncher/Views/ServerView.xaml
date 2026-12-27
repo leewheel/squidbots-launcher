@@ -77,10 +77,10 @@
 
                   <!--By leewheel 20261214 卡片中间直接显示这个服务的实时日志（原来这里是整片空白）；
                        高度固定 196，卡片不再被拉伸成一整列空框-->
-                  <Border Grid.Row="2" Height="196" Background="#FF050F17" BorderBrush="#FF102C3B" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
+                  <Border Grid.Row="2" Height="196" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
                     <DockPanel>
                       <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="#FF6C93A8"/>
+                        <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                           <Button Content="全部" Style="{StaticResource LinkBtn}" FontSize="11" Margin="0,0,12,0"
                                   Command="{Binding DataContext.ShowLogsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

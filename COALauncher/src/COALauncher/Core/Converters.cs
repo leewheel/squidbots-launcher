@@ -31,21 +31,47 @@ public sealed class NullToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>服务状态 → 指示灯颜色（running 青绿、starting 琥珀、stopping 紫、foreign 红、stopped 灰）。</summary>
+/// <summary>从主题资源字典取共享画刷：零分配，且 ThemeService 热换肤时自动跟随，不产生硬编码色。</summary>
+internal static class ThemeBrush
+{
+    public static Brush Get(string key, string fallbackHex)
+    {
+        if (Application.Current?.TryFindResource(key) is Brush b) return b;
+        var frozen = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fallbackHex));
+        frozen.Freeze();
+        return frozen;
+    }
+
+    public static Brush Get(string key) => Get(key, key switch
+    {
+        "Ok" => "#FF2BE3A0",
+        "Warn" => "#FFFFC15E",
+        "Violet" => "#FFA855F7",
+        "Bad" => "#FFFF5F7A",
+        "StrokeStrong" => "#FF1B5C75",
+        "BadText" => "#FFFFA8B4",
+        "WarnText" => "#FFFFD79A",
+        "OkText" => "#FFB8F5D2",
+        "TextSoft" => "#FFC2DCEB",
+        _ => "#FFDCF2FF",
+    });
+}
+
+/// <summary>服务状态 → 指示灯颜色（running 成功绿、starting 警告金、stopping 主题紫、foreign 错误红、stopped 低亮描边）。</summary>
 public sealed class StateBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var state = value as string ?? "";
-        var color = state switch
+        var key = state switch
         {
-            "running" => "FF2BE3A0",
-            "starting" or "updating" => "FFFFC15E",
-            "stopping" => "FFA855F7",
-            "foreign" => "FFFF5F7A",
-            _ => "FF3C5A6B",
+            "running" => "Ok",
+            "starting" or "updating" => "Warn",
+            "stopping" => "Violet",
+            "foreign" => "Bad",
+            _ => "StrokeStrong",
         };
-        return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#" + color));
+        return ThemeBrush.Get(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
@@ -56,14 +82,14 @@ public sealed class LevelBrushConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var level = value as string ?? "";
-        var color = level switch
+        var key = level switch
         {
-            "error" or "bad" => "FFFF5F7A",
-            "warn" => "FFFFC15E",
-            "ok" => "FF2BE3A0",
-            _ => "FF7FA3B8",
+            "error" or "bad" => "BadText",
+            "warn" => "WarnText",
+            "ok" => "OkText",
+            _ => "TextSoft",
         };
-        return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#" + color));
+        return ThemeBrush.Get(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;

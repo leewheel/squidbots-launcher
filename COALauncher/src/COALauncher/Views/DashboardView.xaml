@@ -27,7 +27,7 @@
             <TextBlock Text="机器人面板" Style="{StaticResource H2}"/>
             <Ellipse Width="7" Height="7" Fill="{Binding StateDot, Converter={StaticResource StateBrush}}"
                      VerticalAlignment="Center" Margin="16,0,0,0"/>
-            <TextBlock Text="{Binding StateText}" FontSize="12.5" Foreground="#FFD8EFFA" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding StateText}" FontSize="12.5" Foreground="{DynamicResource TextSoft}" Margin="8,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -48,7 +48,7 @@
         </Grid>
 
         <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-        <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" Foreground="#FF5E8398"/>
+        <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" Foreground="{DynamicResource TextDim}"/>
       </StackPanel>
     </Border>
 
@@ -58,11 +58,11 @@
 
         <!-- 面板没起来时的占位：说清楚为什么、下一步点哪儿 -->
         <Border Visibility="{Binding CanEmbed, Converter={StaticResource BoolVis}, ConverterParameter=invert}"
-                Background="#F2071522">
+                Background="{DynamicResource BannerBg}">
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520">
             <Image Source="/Assets/emblem.png" Width="72" Height="72" Opacity="0.5" Stretch="Uniform"
                    RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock Text="{Binding StateText}" FontSize="17" FontWeight="SemiBold" Foreground="#FFEAF7FF"
+            <TextBlock Text="{Binding StateText}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"
                        HorizontalAlignment="Center" Margin="0,16,0,0"/>
             <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" TextAlignment="Center" Margin="0,8,0,0"
                        TextWrapping="Wrap" LineHeight="19"/>
@@ -70,7 +70,7 @@
                     HorizontalAlignment="Center" Command="{Binding StartCommand}"
                     Visibility="{Binding Available, Converter={StaticResource BoolVis}}"/>
             <TextBlock Text="{Binding FolderText}" Style="{StaticResource Small}" FontSize="11" TextAlignment="Center"
-                       Margin="0,18,0,0" Foreground="#FF4C6E82" TextTrimming="CharacterEllipsis"/>
+                       Margin="0,18,0,0" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </Border>
       </Grid>

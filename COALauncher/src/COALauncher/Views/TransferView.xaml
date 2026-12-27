@@ -8,14 +8,14 @@
     <!--By leewheel 20261227 整页限宽 1120 居中，表单卡片不再横跨整块超宽屏-->
     <StackPanel Margin="26,20,20,18" MaxWidth="1120">
 
-      <TextBlock Text="角色转服" FontSize="24" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+      <TextBlock Text="角色转服" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
       <TextBlock Text="把某个账号的角色，从一个国度搬到另一个国度。只转角色个人数据（金币、装备、背包与仓库物品、任务、成就、天赋、技能、宠物、邮件等），公会与好友等社交关系不会转移。"
                  Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
 
       <!-- 账号 -->
       <Border Style="{StaticResource CardTight}" Margin="0,16,0,0" Padding="18,14">
         <StackPanel>
-          <TextBlock Text="游戏账号" FontSize="12.5" Foreground="#FFCFE9F5"/>
+          <TextBlock Text="游戏账号" FontSize="12.5" Foreground="{DynamicResource TextSoft}"/>
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <TextBox x:Name="AccountBox" Style="{StaticResource Input}" Width="300" MinHeight="40" Padding="12,8" Tag="输入游戏账号…"
                      Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" MaxLength="20"/>
@@ -30,7 +30,7 @@
       <!--By leewheel 20261214 角色存档：导出成 .sql 带走 / 从 .sql 导进来（原版 charsDialog 的导出导入）-->
       <Border Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="18,14">
         <StackPanel>
-          <TextBlock Text="角色存档（导出 / 导入）" FontSize="12.5" Foreground="#FFCFE9F5"/>
+          <TextBlock Text="角色存档（导出 / 导入）" FontSize="12.5" Foreground="{DynamicResource TextSoft}"/>
           <TextBlock Text="导出走世界服的 pdump，导出的 .sql 存在 Server\Backups\pdump；导入时角色会落到上面填的游戏账号名下。世界服要在运行。"
                      Style="{StaticResource Small}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -57,7 +57,7 @@
           <ItemsControl ItemsSource="{Binding Groups}" Margin="0,12,0,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="#FF0A1620" BorderBrush="#FF12293A" BorderThickness="1" CornerRadius="7" Padding="14,10" Margin="0,0,0,10">
+                <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="7" Padding="14,10" Margin="0,0,0,10">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                       <TextBlock Text="{Binding Header}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
@@ -65,7 +65,7 @@
                     <ItemsControl ItemsSource="{Binding Characters}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Border Background="#FF0D1C26" BorderBrush="#FF16303F" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,0,6">
+                          <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,0,6">
                             <Grid>
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -73,7 +73,7 @@
                                 <ColumnDefinition Width="Auto"/>
                               </Grid.ColumnDefinitions>
                               <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Picked, Mode=TwoWay}" VerticalAlignment="Center"/>
-                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" Foreground="#FFEAF7FF" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                               <TextBlock Grid.Column="2" Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="11" VerticalAlignment="Center"/>
                             </Grid>
                           </Border>
@@ -88,7 +88,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <TextBlock Text="目标国度" FontSize="12.5" Foreground="#FFCFE9F5" Margin="0,4,0,6"/>
+          <TextBlock Text="目标国度" FontSize="12.5" Foreground="{DynamicResource TextSoft}" Margin="0,4,0,6"/>
           <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}">
             <ListBox.ItemContainerStyle>
               <Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}"/>
@@ -116,7 +116,7 @@
               Visibility="{Binding ShowBackups, Converter={StaticResource BoolVis}}">
         <StackPanel>
           <Grid>
-            <TextBlock Text="转服备份" FontSize="14" FontWeight="SemiBold" Foreground="#FFEAF7FF" VerticalAlignment="Center"/>
+            <TextBlock Text="转服备份" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center"/>
             <Button Content="刷新" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Command="{Binding RefreshBackupsCommand}"/>
           </Grid>
           <TextBlock Text="还没有转服备份。转服时会给源角色自动备份一份，随时可以恢复。" Margin="0,8,0,0">
@@ -134,14 +134,14 @@
           <ItemsControl ItemsSource="{Binding Backups}" Margin="0,10,0,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="#FF0D1C26" BorderBrush="#FF16303F" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,6">
+                <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,6">
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/>
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                      <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="#FFEAF7FF"/>
+                      <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource TextBright}"/>
                       <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Text="{Binding Route}" Style="{StaticResource Small}" FontSize="10.5"/>
                         <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="10.5"/>

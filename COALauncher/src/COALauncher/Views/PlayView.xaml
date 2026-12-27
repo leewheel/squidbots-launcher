@@ -10,7 +10,7 @@
     <Style x:Key="SegBtn" TargetType="Button">
       <Setter Property="Height" Value="46"/>
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#FFEAF7FF"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBright}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="13.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -72,7 +72,7 @@
 
     <Style x:Key="SegStopBtn" TargetType="Button">
       <Setter Property="Height" Value="46"/>
-      <Setter Property="Foreground" Value="#FFFFFFFF"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBright}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="Bold"/>
@@ -84,8 +84,8 @@
             <Border x:Name="bd" CornerRadius="7,0,0,7" SnapsToDevicePixels="True">
               <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                  <GradientStop Color="#FFE05A4F" Offset="0"/>
-                  <GradientStop Color="#FFB33228" Offset="1"/>
+                  <GradientStop Color="{StaticResource ColDangerGradTop}" Offset="0"/>
+                  <GradientStop Color="{StaticResource ColDangerGradBottom}" Offset="1"/>
                 </LinearGradientBrush>
               </Border.Background>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -95,8 +95,8 @@
                 <Setter TargetName="bd" Property="Background">
                   <Setter.Value>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                      <GradientStop Color="#FFF06C60" Offset="0"/>
-                      <GradientStop Color="#FFC43E33" Offset="1"/>
+                      <GradientStop Color="{StaticResource ColDangerGradHoverTop}" Offset="0"/>
+                      <GradientStop Color="{StaticResource ColDangerGradHoverBottom}" Offset="1"/>
                     </LinearGradientBrush>
                   </Setter.Value>
                 </Setter>
@@ -117,37 +117,40 @@
     <StackPanel Margin="26,20,20,18" MaxWidth="1280">
 
       <!-- ============ 英雄区：左边状态与动作，右边六张快捷卡 ============ -->
-      <Border Style="{StaticResource Card}" Padding="24,20">
+      <Border Style="{StaticResource Card}" Padding="0">
         <Grid>
-          <Grid.ColumnDefinitions>
+          <!-- 顶部主题强调细线：2px 纯渐变，零阴影零动画，提升英雄区层次感并随主题联动 -->
+          <Border Height="2" VerticalAlignment="Top" Background="{DynamicResource AccentGrad}" CornerRadius="10,10,0,0" IsHitTestVisible="False"/>
+          <Grid Margin="24,22,24,20">
+            <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1.22*"/>
             <ColumnDefinition Width="1*"/>
           </Grid.ColumnDefinitions>
 
           <!-- 左：标题 / 状态 / 内存胶囊 / 一体化四格动作组 -->
           <StackPanel Margin="0,0,24,0">
-            <TextBlock Text="{Binding HeroTitle}" FontSize="30" FontWeight="SemiBold" Foreground="#FFF2FBFF" TextWrapping="NoWrap"/>
+            <TextBlock Text="{Binding HeroTitle}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}" TextWrapping="NoWrap"/>
             <TextBlock Text="{Binding VersionLine}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,8,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
 
-            <TextBlock Text="{Binding ServerLine}" FontSize="14" Foreground="#FFD5EDF8" Margin="0,16,0,0" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ServerLine}" FontSize="14" Foreground="{DynamicResource TextSoft}" Margin="0,16,0,0" TextWrapping="Wrap"/>
 
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
               <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,0">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding MySqlState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                  <TextBlock Text="{Binding MySqlPill}" FontSize="11.5" Foreground="#FFCFE9F5" TextWrapping="NoWrap"/>
+                  <TextBlock Text="{Binding MySqlPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,0">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding AuthState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                  <TextBlock Text="{Binding AuthPill}" FontSize="11.5" Foreground="#FFCFE9F5" TextWrapping="NoWrap"/>
+                  <TextBlock Text="{Binding AuthPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Chip}" Padding="11,5">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding RealmState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                  <TextBlock Text="{Binding RealmPill}" FontSize="11.5" Foreground="#FFCFE9F5" TextWrapping="NoWrap"/>
+                  <TextBlock Text="{Binding RealmPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -178,8 +181,8 @@
                           AutomationProperties.Name="停止服务器" AutomationProperties.AutomationId="PlayStopBtn"
                           Visibility="{Binding IsServerRunning, Converter={StaticResource BoolVis}}">
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#FFFFFFFF" VerticalAlignment="Center"/>
-                      <TextBlock Text="停止服务器" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="#FFFFFFFF" TextWrapping="NoWrap"/>
+                      <TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center"/>
+                      <TextBlock Text="停止服务器" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBright}" TextWrapping="NoWrap"/>
                     </StackPanel>
                   </Button>
                 </Grid>
@@ -215,11 +218,11 @@
             </Border>
             <!--End By leewheel-->
 
-            <Border Background="#66081826" BorderBrush="#FF12293A" BorderThickness="1" CornerRadius="7" Padding="10,6"
+            <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="7" Padding="10,6"
                     HorizontalAlignment="Left" Margin="0,18,0,0">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF6C93A8" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock Text="{Binding ServerRoot}" Style="{StaticResource Mono}" FontSize="10.5" Foreground="#FF9FC6D8"
+                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding ServerRoot}" Style="{StaticResource Mono}" FontSize="10.5" Foreground="{DynamicResource TextDim}"
                            TextTrimming="CharacterEllipsis" MaxWidth="430" ToolTip="{Binding ServerRoot}"/>
               </StackPanel>
             </Border>
@@ -234,15 +237,15 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="核心" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="核心" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="{Binding CoreUpdated}" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
 
@@ -253,15 +256,15 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE99A;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="机器人" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="机器人" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="{Binding BotsVersion}" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
 
@@ -272,15 +275,15 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="检查" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="检查" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="{Binding VerifyCardText}" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
 
@@ -291,15 +294,15 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="你的游戏" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="你的游戏" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="{Binding GameCardText}" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
 
@@ -310,15 +313,15 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="机器人仪表盘" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="机器人仪表盘" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="地图、统计、聊天" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
 
@@ -329,23 +332,24 @@
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="#FF1D4358" BorderThickness="1" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentIconBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
                   <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                  <TextBlock Text="谁可以加入" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+                  <TextBlock Text="谁可以加入" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
                   <TextBlock Text="{Binding JoinCardText}" Style="{StaticResource Small}" FontSize="11" Margin="0,4,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#FF5E8298" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
           </UniformGrid>
+          </Grid>
         </Grid>
       </Border>
 
       <!-- ============ 免费声明（原版那条横幅：大标语居中，带科幻描边与扫描光，不重复放开服按钮） ============ -->
-      <Border Margin="0,12,0,0" Background="#0A14202B" BorderBrush="#FF1A4A60" BorderThickness="1" CornerRadius="8">
+      <Border Margin="0,12,0,0" Background="{DynamicResource BannerBg}" BorderBrush="{DynamicResource BannerBorder}" BorderThickness="1" CornerRadius="8">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -353,16 +357,9 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
 
-          <!-- 横幅背景柔和辉光层（Storyboard FreeGlow 驱动呼吸）与底部扫光条（ScanShift 驱动横向扫光） -->
-          <Border x:Name="FreeGlow" Grid.Column="0" Grid.ColumnSpan="3" Margin="3" CornerRadius="5" IsHitTestVisible="False" Opacity="0.5">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                <GradientStop Color="#0000E5FF" Offset="0"/>
-                <GradientStop Color="#2235E0FF" Offset="0.5"/>
-                <GradientStop Color="#0000E5FF" Offset="1"/>
-              </LinearGradientBrush>
-            </Border.Background>
-          </Border>
+          <!-- 横幅背景柔和辉光层（静态主题色，去掉逐帧呼吸动画省 CPU）与底部扫光条（RenderTransform 横向扫光） -->
+          <Border x:Name="FreeGlow" Grid.Column="0" Grid.ColumnSpan="3" Margin="3" CornerRadius="5" IsHitTestVisible="False"
+                  Background="{DynamicResource BannerGlowMid}" Opacity="0.35"/>
 
           <!-- 四角标记 -->
           <Border Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-1,-1,0,0"
@@ -374,10 +371,9 @@
           <Border Grid.Column="2" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-1,-1"
                   BorderBrush="{DynamicResource Accent}" BorderThickness="0,0,1,1" CornerRadius="0,0,2,0"/>
 
-          <Border BorderBrush="#6635E0FF" BorderThickness="1" CornerRadius="4" Padding="14,6" Margin="14,11,0,11" VerticalAlignment="Center">
+          <Border BorderBrush="{DynamicResource BannerTagBorder}" BorderThickness="1" CornerRadius="4" Padding="14,6" Margin="14,11,0,11" VerticalAlignment="Center">
             <StackPanel>
-              <TextBlock Text="FREE" FontSize="15" FontWeight="ExtraBold" Foreground="#FF7EF3FF" HorizontalAlignment="Center" TextAlignment="Center">
-                <TextBlock.Effect><DropShadowEffect Color="#FF00E5FF" BlurRadius="9" ShadowDepth="0" Opacity="0.8"/></TextBlock.Effect>
+              <TextBlock Text="FREE" FontSize="15" FontWeight="ExtraBold" Foreground="{DynamicResource AccentText}" HorizontalAlignment="Center" TextAlignment="Center">
               </TextBlock>
               <TextBlock Text="¥0.00" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Gold}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
             </StackPanel>
@@ -389,11 +385,11 @@
 
           <!--By leewheel 20261226 右侧三行铭牌小字：去掉比字间距还大的 6px 模糊辉光（会把 10.5px 小字糊成一团像重影叠字），
                关掉自动折行（只按文案自带 \n 分三行），字号由 PlayView.xaml.cs 按实际可用宽高测量缩放，绝不串行/重叠-->
-          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,18,0" Width="222">
-            <Border BorderThickness="1,0,0,0" BorderBrush="#5535E0FF" Padding="12,0,0,0">
-              <TextBlock x:Name="FreeMetaText" FontSize="11" FontWeight="SemiBold" LineHeight="14.5"
+          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0" Width="248">
+            <Border BorderThickness="1,0,0,0" BorderBrush="{DynamicResource StrokeStrong}" Padding="12,0,0,0">
+              <TextBlock x:Name="FreeMetaText" FontSize="12" FontWeight="SemiBold" LineHeight="16"
                          TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="NoWrap"
-                         FontFamily="Microsoft YaHei, Noto Sans SC, Segoe UI, sans-serif" Foreground="#FF8CEFFF"/>
+                         FontFamily="Microsoft YaHei, Noto Sans SC, Segoe UI, sans-serif" Foreground="{DynamicResource AccentText}"/>
             </Border>
           </StackPanel>
           <!--End By leewheel-->
@@ -403,9 +399,9 @@
                      Width="180" Height="2" IsHitTestVisible="False" Opacity="0.75" Panel.ZIndex="5">
             <Rectangle.Fill>
               <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Color="#0000E5FF" Offset="0"/>
-                <GradientStop Color="#887EF3FF" Offset="0.5"/>
-                <GradientStop Color="#0000E5FF" Offset="1"/>
+                <GradientStop Color="Transparent" Offset="0"/>
+                <GradientStop Color="{DynamicResource ColAccent}" Offset="0.5"/>
+                <GradientStop Color="Transparent" Offset="1"/>
               </LinearGradientBrush>
             </Rectangle.Fill>
             <Rectangle.RenderTransform>
@@ -425,34 +421,34 @@
           <StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,9,0"/>
-              <TextBlock Text="在线情况" FontSize="14" FontWeight="SemiBold" Foreground="#FFEAF7FF" VerticalAlignment="Center"/>
+              <TextBlock Text="在线情况" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center"/>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" MinWidth="128">
+            <UniformGrid Columns="4" Margin="0,12,0,0">
+              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0">
                 <StackPanel>
                   <TextBlock Text="在线玩家" Style="{StaticResource Small}" FontSize="10.5"/>
-                  <TextBlock Text="{Binding LivePlayers}" FontSize="22" FontWeight="SemiBold" Foreground="#FF9BE8FF" Margin="0,2,0,0"/>
+                  <TextBlock Text="{Binding LivePlayers}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,2,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" MinWidth="168">
+              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0">
                 <StackPanel>
                   <TextBlock Text="机器人在线" Style="{StaticResource Small}" FontSize="10.5"/>
-                  <TextBlock Text="{Binding LiveBots}" FontSize="22" FontWeight="SemiBold" Foreground="#FFB8F5D2" Margin="0,2,0,0"/>
+                  <TextBlock Text="{Binding LiveBots}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource OkText}" Margin="0,2,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0" MinWidth="128">
+              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0">
                 <StackPanel>
                   <TextBlock Text="世界服内存" Style="{StaticResource Small}" FontSize="10.5"/>
-                  <TextBlock Text="{Binding LiveMemory}" FontSize="22" FontWeight="SemiBold" Foreground="#FFEAF7FF" Margin="0,2,0,0"/>
+                  <TextBlock Text="{Binding LiveMemory}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}" Margin="0,2,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource StatTile}" MinWidth="148">
+              <Border Style="{StaticResource StatTile}" Margin="0,0,10,0">
                 <StackPanel>
                   <TextBlock Text="世界服状态" Style="{StaticResource Small}" FontSize="10.5"/>
-                  <TextBlock Text="{Binding LiveHeartbeat}" FontSize="15" FontWeight="SemiBold" Foreground="#FFFFD79A" Margin="0,7,0,0"/>
+                  <TextBlock Text="{Binding LiveHeartbeat}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" Margin="0,7,0,0"/>
                 </StackPanel>
               </Border>
-            </StackPanel>
+            </UniformGrid>
           </StackPanel>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
             <Button Content="刷新读数" Style="{StaticResource BtnGhost}" Height="32" MinWidth="96" Command="{Binding RefreshLiveCommand}"/>
@@ -469,15 +465,15 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="COA 数据信息" FontSize="16" FontWeight="SemiBold" Foreground="#FFEAF7FF"/>
+            <TextBlock Text="COA 数据信息" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
             <TextBlock Text="21 个原创职业的天赋模拟器、中英文技能图鉴与法术 ID 搜索。数据以游戏客户端为准，离线也能查。"
                        Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="21 个职业" FontSize="10.5" Foreground="#FF9FC6D8"/></Border>
-              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="70 个专精" FontSize="10.5" Foreground="#FF9FC6D8"/></Border>
-              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="天赋模拟器" FontSize="10.5" Foreground="#FF9FC6D8"/></Border>
-              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="双语技能图鉴" FontSize="10.5" Foreground="#FF9FC6D8"/></Border>
-              <Border Style="{StaticResource Chip}" Padding="9,3"><TextBlock Text="法术 ID 搜索" FontSize="10.5" Foreground="#FF9FC6D8"/></Border>
+              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="21 个职业" FontSize="10.5" Foreground="{DynamicResource TextDim}"/></Border>
+              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="70 个专精" FontSize="10.5" Foreground="{DynamicResource TextDim}"/></Border>
+              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="天赋模拟器" FontSize="10.5" Foreground="{DynamicResource TextDim}"/></Border>
+              <Border Style="{StaticResource Chip}" Padding="9,3" Margin="0,0,8,0"><TextBlock Text="双语技能图鉴" FontSize="10.5" Foreground="{DynamicResource TextDim}"/></Border>
+              <Border Style="{StaticResource Chip}" Padding="9,3"><TextBlock Text="法术 ID 搜索" FontSize="10.5" Foreground="{DynamicResource TextDim}"/></Border>
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">

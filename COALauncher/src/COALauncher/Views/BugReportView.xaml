@@ -57,7 +57,7 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="12" Foreground="#FFCFE9F5"/>
+            <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="12" Foreground="{DynamicResource TextSoft}"/>
             <TextBlock Text="服务端日志默认带最后 2MB（Server.log / Errors.log / launcher-world.log / Playerbots.log）。"
                        Style="{StaticResource Small}" FontSize="10.5" Margin="0,4,0,0"/>
           </StackPanel>

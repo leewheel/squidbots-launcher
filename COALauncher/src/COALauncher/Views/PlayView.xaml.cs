@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -18,21 +17,30 @@ public partial class PlayView : UserControl
     private const string FreeNoticeB64 = "5pys5qih5ouf5Zmo5a6M5YWo5YWN6LS577yM6Iqx6ZKx6LSt5Lmw55qE6YO95piv5YK76YC8IeWAkuWNlueLl+WkqeWkqei4qeeLl+Wxju+8gQ==";
     private const string FreeMetaB64 = "5Y+q5pyJ55So54ix5Y+R55S155qE5Y+v5Lul6L+Z5qC36K+0CumYtOmYs+aAquawlOaKiueUqOeIseWPkeeUtQrnkIbmiYDlvZPnhLbnmoTkurrmsqHotYTmoLw=";
 
-    //By leewheel 20261226 降耗：20fps 改 12.5fps（80ms）——闪电故障效果本来就随机闪烁，肉眼看不出差别；
-    // 不再每帧改 BlurRadius（每次都让 WPF 重新烘焙整块文字阴影，单核空转 50%），辉光闪烁改用整体透明度表现
-    private readonly DispatcherTimer _glitchTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
+    //By leewheel 20261227 降耗：12.5fps 再降到 5fps（200ms）——故障字幕本质是间歇随机抖动，
+    // 5fps 视觉观感一致，定时回调与布局重算减少 60%；同时去掉 CPU 光栅化的 DropShadowEffect，
+    // 所有画刷冻结共享（不参与动画与逐帧资源分配），并在窗口失活/最小化时彻底停摆。
+    private readonly DispatcherTimer _glitchTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly Random _rand = new();
     private readonly string _slogan;
     private TextBlock _main, _ghostRed, _ghostCyan;
     private readonly List<Border> _slices = new();
     private readonly List<TextBlock> _sliceTexts = new();
     private readonly List<Rectangle> _specks = new();
-    private readonly SolidColorBrush _white = new(Color.FromRgb(0xEA, 0xFC, 0xFF));
-    private readonly SolidColorBrush _red = new(Color.FromArgb(230, 255, 60, 120));
-    private readonly SolidColorBrush _cyan = new(Color.FromArgb(230, 0, 229, 255));
-    private readonly DropShadowEffect _mainGlow = new() { Color = Color.FromRgb(0, 229, 255), BlurRadius = 14, ShadowDepth = 0, Opacity = 0.85 };
+    private static readonly SolidColorBrush SpeckA = Frozen(82, 126, 243, 255);
+    private static readonly SolidColorBrush SpeckB = Frozen(56, 255, 60, 120);
+    private readonly SolidColorBrush _white = Frozen(255, 234, 252, 255);
+    private readonly SolidColorBrush _red = Frozen(230, 255, 60, 120);
+    private readonly SolidColorBrush _cyan = Frozen(230, 0, 229, 255);
     private double _fontSize = 22;
     private DateTime _started = DateTime.UtcNow;
+
+    private static SolidColorBrush Frozen(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
 
     public PlayView()
     {
@@ -46,7 +54,18 @@ public partial class PlayView : UserControl
         // 旧代码的 20fps 故障文字定时器与 Forever 扫光/辉光动画切走后照跑，隐藏页面仍持续重绘特效（实测空转 23%~45% 单核 + GPU），
         // 切到带 WebView2 的页面时把桌面合成一起拖死。现在统一按 IsVisible 起停定时器与动画，离开首页彻底停。
         IsVisibleChanged += (_, _) => SyncEffects();
-        Loaded += (_, _) => { _started = DateTime.UtcNow; SyncEffects(); };
+        Loaded += (_, _) =>
+        {
+            _started = DateTime.UtcNow;
+            SyncEffects();
+            var win = Window.GetWindow(this);
+            if (win != null)
+            {
+                win.Activated += (_, _) => SyncEffects();
+                win.Deactivated += (_, _) => SyncEffects();
+                win.StateChanged += (_, _) => SyncEffects();
+            }
+        };
         Unloaded += (_, _) => SyncEffects();
     }
 
@@ -57,19 +76,17 @@ public partial class PlayView : UserControl
     {
         if (_freeBoard != null) return;
         _freeBoard = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
-        var scan = new DoubleAnimation { From = -220, To = 1400, Duration = TimeSpan.FromSeconds(3.6) };
+        // 仅保留 RenderTransform 扫光（合成层位移，GPU 友好）；去掉 Opacity 呼吸动画，避免每帧重绘整块横幅
+        var scan = new DoubleAnimation { From = -220, To = 1400, Duration = TimeSpan.FromSeconds(4.8) };
         Storyboard.SetTarget(scan, ScanBar);
         Storyboard.SetTargetProperty(scan, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
-        var glow = new DoubleAnimation { From = 0.35, To = 1, Duration = TimeSpan.FromSeconds(1.9), AutoReverse = true };
-        Storyboard.SetTarget(glow, FreeGlow);
-        Storyboard.SetTargetProperty(glow, new PropertyPath("Opacity"));
         _freeBoard.Children.Add(scan);
-        _freeBoard.Children.Add(glow);
     }
 
     private void SyncEffects()
     {
-        var on = IsLoaded && IsVisible;
+        var win = Window.GetWindow(this);
+        var on = IsLoaded && IsVisible && win != null && win.IsActive && win.WindowState != WindowState.Minimized;
         if (on && !_fxActive)
         {
             _fxActive = true;
@@ -104,8 +121,8 @@ public partial class PlayView : UserControl
         if (lines.Length == 0) return;
         double limitW = FreeMetaText.ActualWidth;
         if (limitW < 80) limitW = 190; // 初次布局前回退默认宽度
-        const double limitH = 44;
-        double fontSize = 11.5;
+        const double limitH = 52;
+        double fontSize = 12;
         double MeasureMax(double size)
         {
             var max = 0.0;
@@ -118,14 +135,14 @@ public partial class PlayView : UserControl
             }
             return max;
         }
-        while (fontSize > 8.5 && (MeasureMax(fontSize) > limitW || 3 * Math.Ceiling(fontSize * 1.32) > limitH))
+        while (fontSize > 9.5 && (MeasureMax(fontSize) > limitW || 3 * Math.Ceiling(fontSize * 1.32) > limitH))
             fontSize -= 0.5;
         FreeMetaText.FontSize = fontSize;
         FreeMetaText.LineHeight = Math.Ceiling(fontSize * 1.32);
     }
     //End By leewheel
 
-    private TextBlock MakeSloganBlock(SolidColorBrush brush, Effect effect = null)
+    private TextBlock MakeSloganBlock(SolidColorBrush brush)
     {
         var tb = new TextBlock
         {
@@ -134,7 +151,6 @@ public partial class PlayView : UserControl
             FontWeight = FontWeights.Bold,
             FontSize = _fontSize,
             Foreground = brush,
-            Effect = effect,
         };
         TextOptions.SetTextFormattingMode(tb, TextFormattingMode.Ideal);
         return tb;
@@ -150,7 +166,7 @@ public partial class PlayView : UserControl
         // 噪点层放最底（原版是在主体后叠半透明噪点，层级接近，放顶层也不挡主体文字，这里放底层主体清晰）
         _ghostRed = MakeSloganBlock(_red);
         _ghostCyan = MakeSloganBlock(_cyan);
-        _main = MakeSloganBlock(_white, _mainGlow);
+        _main = MakeSloganBlock(_white);
         FreeCanvas.Children.Add(_ghostRed);
         FreeCanvas.Children.Add(_ghostCyan);
         FreeCanvas.Children.Add(_main);
@@ -177,7 +193,7 @@ public partial class PlayView : UserControl
         {
             var r = new Rectangle
             {
-                Fill = i % 2 == 0 ? new SolidColorBrush(Color.FromArgb(82, 126, 243, 255)) : new SolidColorBrush(Color.FromArgb(56, 255, 60, 120)),
+                Fill = i % 2 == 0 ? SpeckA : SpeckB,
                 IsHitTestVisible = false,
             };
             _specks.Add(r);
@@ -193,7 +209,7 @@ public partial class PlayView : UserControl
         var width = FreeCanvas.ActualWidth;
         if (width < 80) width = 560;
         var limit = width - 28;
-        _fontSize = Math.Max(16, Math.Round(44 * 0.52));
+        _fontSize = Math.Max(15, Math.Round(44 * 0.42));
         _main.FontSize = _fontSize;
         _main.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         if (_main.DesiredSize.Width > limit)

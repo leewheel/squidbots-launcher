@@ -14,7 +14,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="bd" Background="#141A3446" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="16" Padding="12,5">
+            <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="16" Padding="12,5">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -25,7 +25,7 @@
               <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter TargetName="bd" Property="Background" Value="#3322C7E0"/>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
                 <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
@@ -77,7 +77,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource LineSoft}"/>
             <Style.Triggers>
               <DataTrigger Binding="{Binding Changed}" Value="True">
-                <Setter Property="Background" Value="#2222C7E0"/>
+                <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
               </DataTrigger>
             </Style.Triggers>
@@ -417,7 +417,7 @@
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    <Border Grid.Column="1" CornerRadius="10" Background="#3322C7E0" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                    <Border Grid.Column="1" CornerRadius="10" Background="{DynamicResource AccentSoft}" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding HasBadge, Converter={StaticResource BoolVis}}">
                       <TextBlock Text="{Binding BadgeCount}" FontSize="11" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
                     </Border>

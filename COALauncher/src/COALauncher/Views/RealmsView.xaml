@@ -41,7 +41,7 @@
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Ellipse Width="10" Height="10" Fill="#22D3EE" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <Ellipse Width="10" Height="10" Fill="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                   <TextBlock Text="主服（COA）" Style="{StaticResource H2}"/>
                   <TextBlock Text="主服本身在游戏列表里的卡片外观与省电设置" Style="{StaticResource Small}" Margin="12,4,0,0"/>
                 </StackPanel>
@@ -56,7 +56,7 @@
               </Grid>
               <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <TextBlock Style="{StaticResource Small}" Text="连续 10 分钟无真人时让远处机器人休眠（机器人 ≥ 2.9.1）。"/>
-                <TextBlock Text="　当前状态：省电休眠中" Style="{StaticResource Small}" Foreground="#22D3EE" FontWeight="SemiBold" Visibility="{Binding MainEcoAsleep, Converter={StaticResource BoolVis}}"/>
+                <TextBlock Text="　当前状态：省电休眠中" Style="{StaticResource Small}" Foreground="{DynamicResource AccentText}" FontWeight="SemiBold" Visibility="{Binding MainEcoAsleep, Converter={StaticResource BoolVis}}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -82,7 +82,7 @@
                       <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Name}" Style="{StaticResource H2}"/>
                         <TextBlock Text="{Binding ModeName}" Style="{StaticResource Small}" Margin="10,3,0,0"/>
-                        <TextBlock Text="（已关闭，不在游戏列表显示）" FontSize="12" Foreground="#F59E0B" Margin="10,4,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="（已关闭，不在游戏列表显示）" FontSize="12" Foreground="{DynamicResource WarnText}" Margin="10,4,0,0" VerticalAlignment="Center">
                           <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                               <Setter Property="Visibility" Value="Collapsed"/>
@@ -97,7 +97,7 @@
                         <TextBlock Style="{StaticResource Small}">
                           <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding BotsText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
                         </TextBlock>
-                        <TextBlock Text="省电休眠中" Style="{StaticResource Small}" Foreground="#22D3EE" Visibility="{Binding EcoAsleep, Converter={StaticResource BoolVis}}"/>
+                        <TextBlock Text="省电休眠中" Style="{StaticResource Small}" Foreground="{DynamicResource AccentText}" Visibility="{Binding EcoAsleep, Converter={StaticResource BoolVis}}"/>
                       </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal">

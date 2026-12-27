@@ -94,12 +94,12 @@
               <Separator Margin="0,12" Background="{DynamicResource LineSoft}"/>
 
               <TextBlock Text="模拟器目录" Style="{StaticResource Small}" Foreground="{DynamicResource Muted}"/>
-              <TextBlock Text="{Binding TargetDirText}" Style="{StaticResource Small}" FontWeight="SemiBold" Foreground="#FFB8ECFF" Margin="0,3,0,10" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding TargetDirText}" Style="{StaticResource Small}" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,3,0,10" TextWrapping="Wrap"/>
 
               <TextBlock Text="{Binding StatusText}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-              <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="#223C2226" BorderBrush="#6648B0A8"
+              <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="{DynamicResource ErrorBg}" BorderBrush="{DynamicResource ErrorBorder}"
                       Visibility="{Binding HasError, Converter={StaticResource BoolVis}}">
-                <TextBlock Text="{Binding Error}" Foreground="#FFFF9AA2" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource BadText}" FontSize="12" TextWrapping="Wrap"/>
               </Border>
 
               <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowProgress, Converter={StaticResource BoolVis}}">
@@ -163,12 +163,12 @@
               <TextBlock Text="修复重装 / 指定版本（手动）" Style="{StaticResource H2}"/>
 
               <!-- 服务端声明/线上策略要求必须强制更新时的醒目横幅 -->
-              <Border Style="{StaticResource StripPanel}" Background="#331F1A10" BorderBrush="#CCFFB454" Padding="12,10" Margin="0,10,0,10"
+              <Border Style="{StaticResource StripPanel}" Background="{DynamicResource WarnPanelBg}" BorderBrush="{DynamicResource WarnPanelBorder}" Padding="12,10" Margin="0,10,0,10"
                       Visibility="{Binding HasForce, Converter={StaticResource BoolVis}}">
                 <StackPanel>
-                  <TextBlock Text="必须更新后才能正常使用" Style="{StaticResource Body}" FontWeight="Bold" Foreground="#FFFFC870"/>
-                  <TextBlock Text="{Binding ForceMinText}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="#FFFFC870" Margin="0,4,0,0"/>
-                  <TextBlock Text="{Binding ForceReason}" Style="{StaticResource Small}" Foreground="#FFFFE2B8" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Text="必须更新后才能正常使用" Style="{StaticResource Body}" FontWeight="Bold" Foreground="{DynamicResource WarnText}"/>
+                  <TextBlock Text="{Binding ForceMinText}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" Margin="0,4,0,0"/>
+                  <TextBlock Text="{Binding ForceReason}" Style="{StaticResource Small}" Foreground="{DynamicResource WarnText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                   <Button Content="立即强制更新" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" MinHeight="36" Margin="0,10,0,0" Padding="16,7"
                           Command="{Binding ForceNowCommand}" AutomationProperties.AutomationId="ForceNowBtn"/>
                 </StackPanel>
@@ -232,7 +232,7 @@
               <ItemsControl ItemsSource="{Binding Pending}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="{x:Type svc:ReleaseInfo}">
-                    <Border Background="#FF091824" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                    <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*"/>

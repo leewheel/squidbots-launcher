@@ -17,7 +17,7 @@
     <Grid>
       <StackPanel>
         <StackPanel Orientation="Horizontal">
-          <TextBlock Text="控制台" FontSize="24" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+          <TextBlock Text="控制台" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
           <!--By leewheel 20261216 原版控制台两个标签：服务器命令 / SQL-->
           <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
             <RadioButton Content="服务器命令" Style="{StaticResource NavBtn}"
@@ -62,14 +62,14 @@
     </StackPanel>
 
     <!-- 日志 / SQL 结果 -->
-    <Border Grid.Row="2" Background="#FF050F17" BorderBrush="#FF102C3B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,4,0,0">
+    <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,4,0,0">
       <Grid>
         <!--By leewheel 20261225 服务器命令模式：日志框 + 底部「命令回复」条（以前回复只在 SQL 模式显示，服务器命令发完看不到任何反馈）-->
         <DockPanel Visibility="{Binding IsSql, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
           <Border DockPanel.Dock="Bottom" Visibility="{Binding ShowConsoleReply, Converter={StaticResource BoolVis}}"
-                  Background="#FF0C2233" BorderBrush="#FF2C7E96" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
+                  Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Text="命令回复" Style="{StaticResource Small}" FontSize="11" Foreground="#FF7FD8EC" Margin="0,0,0,4"/>
+              <TextBlock DockPanel.Dock="Top" Text="命令回复" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource AccentText}" Margin="0,0,0,4"/>
               <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding Reply, Mode=OneWay}" MaxHeight="120"/>
             </DockPanel>
           </Border>

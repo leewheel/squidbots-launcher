@@ -36,7 +36,12 @@ public partial class MainWindow : Window
         Loaded += (_, _) => SyncPageView(vm.SelectedTab);
 
         Closing += OnClosing;
-        StateChanged += (_, _) => MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "▢";
+        StateChanged += (_, _) =>
+        {
+            MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "▢";
+            //By leewheel 20261227 最小化时停掉 3 秒状态轮询，恢复时再启，降低后台 CPU / 磁盘占用
+            vm.SetBackgroundPollingActive(WindowState != WindowState.Minimized && IsVisible);
+        };
         Loaded += (_, _) => BuildTray();
         //By leewheel 20261227 启动 1.5 秒后自动检测启动器更新（对齐原版 setTimeout(() => launcherUpdates.check(), 1500)），
         // 检测结果不阻塞界面；发现新版由 MainViewModel 显示顶部提示条
@@ -153,6 +158,7 @@ public partial class MainWindow : Window
     {
         Show();
         WindowState = WindowState.Normal;
+        _vm.SetBackgroundPollingActive(true);
         Activate();
         Topmost = true;
         Topmost = false;
@@ -172,6 +178,7 @@ public partial class MainWindow : Window
             // 缩到托盘：服务器保持运行
             e.Cancel = true;
             Hide();
+            _vm.SetBackgroundPollingActive(false);
             _tray.Visible = true;
             _tray.ShowBalloonTip(2500, "还在后台运行", "服务器没停。双击托盘图标可以回到启动器，右键菜单可以直接停服退出。", Forms.ToolTipIcon.Info);
             return;

@@ -356,6 +356,16 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>窗口最小化或缩到托盘时暂停 3 秒状态轮询，避免后台空转读进程/端口/日志。</summary>
+    public void SetBackgroundPollingActive(bool active)
+    {
+        if (active)
+        {
+            if (!_poll.IsEnabled) _poll.Start();
+        }
+        else if (_poll.IsEnabled) _poll.Stop();
+    }
+
     private async Task PollAsync()
     {
         if (_polling) return;

@@ -33,7 +33,7 @@
     <!-- 左侧行标签：所有带标签的设置项共用 168 宽度，右侧控件从同一条竖线开始 -->
     <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource Small}">
       <Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="Foreground" Value="#FFCFE9F5"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Margin" Value="0,0,14,8"/>
     </Style>
@@ -49,7 +49,7 @@
       <!-- 页头 -->
       <Grid>
         <StackPanel Margin="0,0,150,0">
-          <TextBlock Text="开服向导" FontSize="24" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+          <TextBlock Text="开服向导" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
           <TextBlock Text="几个问题把你的世界配好。每一项都有推荐值；不点「应用」之前什么都不会改，角色、账号、小号一律不动。"
                      Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>
@@ -312,7 +312,7 @@
           <TextBlock Text="6 · 汇总（点应用之前先看清楚）" Style="{StaticResource WizTitle}"/>
           <TextBlock Text="{Binding Summary}" Style="{StaticResource WizDesc}"/>
 
-          <Border Background="#66081826" BorderBrush="#FF12293A" BorderThickness="1" CornerRadius="7" Padding="12,8" MaxHeight="300">
+          <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="7" Padding="12,8" MaxHeight="300">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding Changes}">
                 <ItemsControl.ItemTemplate>
@@ -323,12 +323,12 @@
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
                       <StackPanel>
-                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="#FFD8EFFA" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="10" Foreground="#FF5E8398"/>
+                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSoft}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="10" Foreground="{DynamicResource TextDim}"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding From}" FontSize="11" Foreground="#FF7E9FB2"/>
-                        <TextBlock Text="  →  " FontSize="11" Foreground="#FF4E7386"/>
+                        <TextBlock Text="{Binding From}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock Text="  →  " FontSize="11" Foreground="{DynamicResource TextDim}"/>
                         <TextBlock Text="{Binding To}" FontSize="11.5" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
                       </StackPanel>
                     </Grid>

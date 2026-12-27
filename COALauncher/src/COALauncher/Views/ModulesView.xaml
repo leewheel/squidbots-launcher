@@ -55,7 +55,7 @@
     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
       <StackPanel>
         <!-- 世界服运行提示 -->
-        <Border Style="{StaticResource CardTight}" Padding="14,10" Margin="0,12,0,12" Visibility="{Binding WorldRunning, Converter={StaticResource BoolVis}}" Background="#1AFFB84D">
+        <Border Style="{StaticResource CardTight}" Padding="14,10" Margin="0,12,0,12" Visibility="{Binding WorldRunning, Converter={StaticResource BoolVis}}" Background="{DynamicResource AccentSoft}">
           <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Text="主服世界服正在运行：开关类修改已锁定（先停服再改）。拍卖行的「设置」与语言模型设置支持运行中保存。"/>
 
         </Border>

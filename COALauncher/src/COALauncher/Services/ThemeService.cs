@@ -81,6 +81,162 @@ public sealed class ThemePalette
     public string AccentTrack { get; init; } = "";
     public string AccentSelection { get; init; } = "";
 
+    // ===== 语义派生令牌：由 6 套主题的基础色确定性派生，彻底消除 XAML 里的硬编码青蓝/低对比文字 =====
+    // 所有值在 ThemeService 静态构造中由 Derive() 一次性算好，切主题时和基础令牌一起热更新。
+    public string TextBright { get; private set; } = "";
+    public string TextSoft { get; private set; } = "";
+    public string TextDim { get; private set; } = "";
+    public string AccentText { get; private set; } = "";
+    public string SurfaceDeep { get; private set; } = "";
+    public string SurfaceAlt { get; private set; } = "";
+    public string SurfaceHover { get; private set; } = "";
+    public string SurfacePressed { get; private set; } = "";
+    public string StrokeSoft { get; private set; } = "";
+    public string StrokeStrong { get; private set; } = "";
+    public string StripNoticeBg { get; private set; } = "";
+    public string BusyBg { get; private set; } = "";
+    public string ToastBg { get; private set; } = "";
+    public string StatusBg { get; private set; } = "";
+    public string MaskBg { get; private set; } = "";
+    public string BannerBg { get; private set; } = "";
+    public string BannerGlow { get; private set; } = "";
+    public string BannerGlowMid { get; private set; } = "";
+    public string BannerBorder { get; private set; } = "";
+    public string BannerTagBorder { get; private set; } = "";
+    public string NavPillBg { get; private set; } = "";
+    public string NavPillHoverBg { get; private set; } = "";
+    public string NavPillBorder { get; private set; } = "";
+    public string ToolTileBg { get; private set; } = "";
+    public string ToolTileFg { get; private set; } = "";
+    public string ToolTileIcon { get; private set; } = "";
+    public string ToolTileBorder { get; private set; } = "";
+    public string LinkBtnFg { get; private set; } = "";
+    public string RowBtnBg { get; private set; } = "";
+    public string RowBtnBorder { get; private set; } = "";
+    public string SwitchTrackOff { get; private set; } = "";
+    public string SwitchKnobOff { get; private set; } = "";
+    public string ScrollThumb { get; private set; } = "";
+    public string ProgressTrack { get; private set; } = "";
+    public string ChipToggleBg { get; private set; } = "";
+    public string ChipToggleBorder { get; private set; } = "";
+    public string ChipToggleHoverBorder { get; private set; } = "";
+    public string ChipItemBg { get; private set; } = "";
+    public string PopupBg { get; private set; } = "";
+    public string TooltipBg { get; private set; } = "";
+    public string CheckboxBg { get; private set; } = "";
+    // 语义状态色：跨主题含义固定，但底色/边框与当前主题融合，绝不出现蓝底配暖金主题的割裂感
+    public string OkText { get; private set; } = "";
+    public string WarnText { get; private set; } = "";
+    public string BadText { get; private set; } = "";
+    public string WarnPanelBg { get; private set; } = "";
+    public string WarnPanelBorder { get; private set; } = "";
+    public string ErrorBg { get; private set; } = "";
+    public string ErrorBorder { get; private set; } = "";
+    public string DangerBg { get; private set; } = "";
+    public string DangerBorder { get; private set; } = "";
+    public string DangerText { get; private set; } = "";
+    public string DangerGradTop { get; private set; } = "";
+    public string DangerGradBottom { get; private set; } = "";
+    public string DangerGradHoverTop { get; private set; } = "";
+    public string DangerGradHoverBottom { get; private set; } = "";
+
+    /// <summary>根据主题基础色派生全部语义令牌，并对次级文字做 WCAG 对比度兜底。</summary>
+    internal void Derive()
+    {
+        TextBright = Mix(Text, "#FFFFFFFF", 0.28);
+        TextSoft = Mix(Text, Muted, 0.28);
+        AccentText = Mix(Accent, Text, 0.22);
+
+        // 原先 #FF5E8298 / #FF6C93A8 一类灰蓝字在部分主题下仅 ~2.6:1，几乎看不清；
+        // 这里以 5.0:1 为下限向正文色提亮，保证 6 套主题全部达到 WCAG AA 以上。
+        TextDim = Mix(Muted, Text, 0.35);
+        for (int i = 0; i < 12 && Contrast(TextDim, Panel) < 5.0; i++)
+            TextDim = Mix(TextDim, Text, 0.15);
+
+        SurfaceDeep = Mix(BgDeep, Panel, 0.32);
+        SurfaceAlt = Mix(Panel, PanelAlt, 0.45);
+        SurfaceHover = Mix(BtnBg, BtnHoverBg, 0.55);
+        SurfacePressed = Mix(BgDeep, BtnPressedBg, 0.60);
+        StrokeSoft = Mix(LineSoft, PanelAlt, 0.25);
+        StrokeStrong = Mix(Line, AccentDim, 0.35);
+
+        StripNoticeBg = Mix(Panel, Accent, 0.09);
+        BusyBg = Mix(PanelAlt, BgDeep, 0.22);
+        ToastBg = Mix(PanelAlt, BgDeep, 0.25);
+        StatusBg = Mix(BgBase, BgDeep, 0.45);
+        MaskBg = Mix(BgDeep, "#FF000000", 0.35);
+        BannerBg = Mix(BgBase, Panel, 0.35);
+        BannerGlow = Mix(BgDeep, Accent, 0.03);
+        BannerGlowMid = Tint(Accent, 0x22);
+        BannerBorder = Mix(Line, AccentDim, 0.30);
+        BannerTagBorder = AccentTrack;
+
+        NavPillBg = Mix(BgDeep, PanelAlt, 0.42);
+        NavPillHoverBg = Mix(NavPillBg, Accent, 0.10);
+        NavPillBorder = Mix(Line, AccentDim, 0.25);
+
+        ToolTileBg = Mix(Panel, BgDeep, 0.28);
+        ToolTileFg = TextSoft;
+        ToolTileIcon = Mix(AccentDim, Accent, 0.35);
+        ToolTileBorder = LineSoft;
+        LinkBtnFg = TextSoft;
+        RowBtnBg = Mix(BtnBg, Panel, 0.30);
+        RowBtnBorder = Mix(BtnBorder, Line, 0.35);
+        SwitchTrackOff = Mix(InputBg, Line, 0.30);
+        SwitchKnobOff = Mix(Muted, Text, 0.25);
+        ScrollThumb = Mix(Line, AccentDim, 0.40);
+        ProgressTrack = Mix(InputBg, Line, 0.40);
+        ChipToggleBg = Mix(Panel, BgDeep, 0.25);
+        ChipToggleBorder = LineSoft;
+        ChipToggleHoverBorder = AccentDim;
+        ChipItemBg = Tint(Accent, 0x14);
+        PopupBg = Mix(Panel, BgDeep, 0.30);
+        TooltipBg = Mix(PanelAlt, BgDeep, 0.28);
+        CheckboxBg = InputBg;
+
+        // 状态语义色：保证在任意主题底色上都有高对比度
+        OkText = "#FFB8F5D2";
+        WarnText = "#FFFFD79A";
+        BadText = "#FFFFA8B4";
+        WarnPanelBg = Tint("#FFFFB84D", 0x18);
+        WarnPanelBorder = Tint("#FFFFC870", 0x70);
+        ErrorBg = Tint("#FFFF5F7A", 0x16);
+        ErrorBorder = Tint("#FFFF5F7A", 0x55);
+        DangerBg = Mix(BgDeep, "#FF6E2836", 0.22);
+        DangerBorder = Mix(Line, "#FF6E2836", 0.55);
+        DangerText = "#FFFFD3DB";
+        DangerGradTop = "#FFE05A4F";
+        DangerGradBottom = "#FFB33228";
+        DangerGradHoverTop = "#FFF06C60";
+        DangerGradHoverBottom = "#FFC43E33";
+    }
+
+    private static string Mix(string a, string b, double t)
+    {
+        var ca = ParseColor(a);
+        var cb = ParseColor(b);
+        byte Lerp(byte x, byte y) => (byte)Math.Round(x + (y - x) * t);
+        return $"#{Math.Max(ca.A, cb.A):X2}{Lerp(ca.R, cb.R):X2}{Lerp(ca.G, cb.G):X2}{Lerp(ca.B, cb.B):X2}";
+    }
+
+    private static double Luminance(string hex)
+    {
+        var c = ParseColor(hex);
+        static double Channel(byte v)
+        {
+            var s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+    }
+
+    private static double Contrast(string a, string b)
+    {
+        var la = Luminance(a);
+        var lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
     // 设置页主题预览小卡片直接绑定的画刷（惰性生成并冻结；注意对象初始化器在构造函数之后才赋值，不能在构造函数里读属性）
     private SolidColorBrush _previewBg, _previewPanel, _previewAccent, _previewCta, _previewBorder;
     public SolidColorBrush PreviewBg => _previewBg ??= FrozenBrush(BgDeep);
@@ -121,6 +277,9 @@ public sealed class ThemeOption : COALauncher.Core.ObservableObject
 public static class ThemeService
 {
     public const string DefaultId = "cyan";
+
+    // 在 Presets 初始化完成后立即派生全部语义令牌，确保设置页预览与 Apply 都能读到完整色板
+    static ThemeService() { foreach (var preset in Presets) preset.Derive(); }
 
     public static readonly List<ThemePalette> Presets = new()
     {
@@ -300,6 +459,63 @@ public static class ThemeService
         SetSolid(res, "AccentTrack", p.AccentTrack);
         SetSolid(res, "AccentSelection", p.AccentSelection);
 
+        // 语义派生令牌（与基础色同源，切主题时一起刷新，XAML 全量使用 DynamicResource 引用）
+        SetSolid(res, "TextBright", p.TextBright);
+        SetSolid(res, "TextSoft", p.TextSoft);
+        SetSolid(res, "TextDim", p.TextDim);
+        SetSolid(res, "AccentText", p.AccentText);
+        SetSolid(res, "SurfaceDeep", p.SurfaceDeep);
+        SetSolid(res, "SurfaceAlt", p.SurfaceAlt);
+        SetSolid(res, "SurfaceHover", p.SurfaceHover);
+        SetSolid(res, "SurfacePressed", p.SurfacePressed);
+        SetSolid(res, "StrokeSoft", p.StrokeSoft);
+        SetSolid(res, "StrokeStrong", p.StrokeStrong);
+        SetSolid(res, "StripNoticeBg", p.StripNoticeBg);
+        SetSolid(res, "BusyBg", p.BusyBg);
+        SetSolid(res, "ToastBg", p.ToastBg);
+        SetSolid(res, "StatusBg", p.StatusBg);
+        SetSolid(res, "MaskBg", p.MaskBg);
+        SetSolid(res, "BannerBg", p.BannerBg);
+        SetSolid(res, "BannerGlow", p.BannerGlow);
+        SetSolid(res, "BannerGlowMid", p.BannerGlowMid);
+        SetSolid(res, "BannerBorder", p.BannerBorder);
+        SetSolid(res, "BannerTagBorder", p.BannerTagBorder);
+        SetSolid(res, "NavPillBg", p.NavPillBg);
+        SetSolid(res, "NavPillHoverBg", p.NavPillHoverBg);
+        SetSolid(res, "NavPillBorder", p.NavPillBorder);
+        SetSolid(res, "ToolTileBg", p.ToolTileBg);
+        SetSolid(res, "ToolTileFg", p.ToolTileFg);
+        SetSolid(res, "ToolTileIcon", p.ToolTileIcon);
+        SetSolid(res, "ToolTileBorder", p.ToolTileBorder);
+        SetSolid(res, "LinkBtnFg", p.LinkBtnFg);
+        SetSolid(res, "RowBtnBg", p.RowBtnBg);
+        SetSolid(res, "RowBtnBorder", p.RowBtnBorder);
+        SetSolid(res, "SwitchTrackOff", p.SwitchTrackOff);
+        SetSolid(res, "SwitchKnobOff", p.SwitchKnobOff);
+        SetSolid(res, "ScrollThumb", p.ScrollThumb);
+        SetSolid(res, "ProgressTrack", p.ProgressTrack);
+        SetSolid(res, "ChipToggleBg", p.ChipToggleBg);
+        SetSolid(res, "ChipToggleBorder", p.ChipToggleBorder);
+        SetSolid(res, "ChipToggleHoverBorder", p.ChipToggleHoverBorder);
+        SetSolid(res, "ChipItemBg", p.ChipItemBg);
+        SetSolid(res, "PopupBg", p.PopupBg);
+        SetSolid(res, "TooltipBg", p.TooltipBg);
+        SetSolid(res, "CheckboxBg", p.CheckboxBg);
+        SetSolid(res, "OkText", p.OkText);
+        SetSolid(res, "WarnText", p.WarnText);
+        SetSolid(res, "BadText", p.BadText);
+        SetSolid(res, "WarnPanelBg", p.WarnPanelBg);
+        SetSolid(res, "WarnPanelBorder", p.WarnPanelBorder);
+        SetSolid(res, "ErrorBg", p.ErrorBg);
+        SetSolid(res, "ErrorBorder", p.ErrorBorder);
+        SetSolid(res, "DangerBg", p.DangerBg);
+        SetSolid(res, "DangerBorder", p.DangerBorder);
+        SetSolid(res, "DangerText", p.DangerText);
+        SetSolid(res, "DangerGradTop", p.DangerGradTop);
+        SetSolid(res, "DangerGradBottom", p.DangerGradBottom);
+        SetSolid(res, "DangerGradHoverTop", p.DangerGradHoverTop);
+        SetSolid(res, "DangerGradHoverBottom", p.DangerGradHoverBottom);
+
         // 渐变画刷（原地改 GradientStop.Color）
         SetGradient(res, "WindowBg", p.BgDeep, p.WindowMid, p.WindowBottom);
         SetGradient(res, "PanelGrad", p.PanelGradTop, p.PanelGradBottom);
@@ -309,20 +525,20 @@ public static class ThemeService
         SetGradient(res, "CtaPressedGrad", p.CtaPressedTop, p.CtaPressedBottom);
         SetGradient(res, "CardGrad", p.CardGradTop, p.CardGradBottom);
 
-        // 对应的 Color 类型资源同步更新（供少数直接引用 ColXxx 的位置）
-        res["ColAccent"] = ThemePalette.ParseColor(p.Accent);
-        res["ColAccentDim"] = ThemePalette.ParseColor(p.AccentDim);
-        res["ColLine"] = ThemePalette.ParseColor(p.Line);
-        res["ColLineSoft"] = ThemePalette.ParseColor(p.LineSoft);
-        res["ColBgDeep"] = ThemePalette.ParseColor(p.BgDeep);
-        res["ColBgBase"] = ThemePalette.ParseColor(p.BgBase);
-        res["ColPanel"] = ThemePalette.ParseColor(p.Panel);
-        res["ColPanelAlt"] = ThemePalette.ParseColor(p.PanelAlt);
-        res["ColText"] = ThemePalette.ParseColor(p.Text);
-        res["ColMuted"] = ThemePalette.ParseColor(p.Muted);
+        // 对应的 Color 类型资源同步更新（供 GradientStop.Color / WebView2 背景等直接引用 ColXxx 的位置）
+        var colOwner = OwnerDict(res, "ColAccent");
+        colOwner["ColAccent"] = ThemePalette.ParseColor(p.Accent);
+        colOwner["ColAccentDim"] = ThemePalette.ParseColor(p.AccentDim);
+        colOwner["ColLine"] = ThemePalette.ParseColor(p.Line);
+        colOwner["ColLineSoft"] = ThemePalette.ParseColor(p.LineSoft);
+        colOwner["ColBgDeep"] = ThemePalette.ParseColor(p.BgDeep);
+        colOwner["ColBgBase"] = ThemePalette.ParseColor(p.BgBase);
+        colOwner["ColPanel"] = ThemePalette.ParseColor(p.Panel);
+        colOwner["ColPanelAlt"] = ThemePalette.ParseColor(p.PanelAlt);
+        colOwner["ColText"] = ThemePalette.ParseColor(p.Text);
+        colOwner["ColMuted"] = ThemePalette.ParseColor(p.Muted);
 
-        // 残留辉光效果色
-        if (res["GlowCyan"] is DropShadowEffect glow && !glow.IsFrozen) glow.Color = ThemePalette.ParseColor(p.Accent);
+        // 软件阴影资源已全部移除（CPU 光栅化开销大且跨主题发青），无需再同步辉光色
     }
 
     // WPF 会冻结 Style 内的共享画刷，所以通过替换字典项 + 所有引用处使用 DynamicResource 来热切换。
