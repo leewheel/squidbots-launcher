@@ -1524,7 +1524,6 @@ public sealed class UpdateService
                 sqlNote = sqlRes.SummaryText;
             }
             sqlRunner.ClearPendingSqlMarkers();
-            await sqlRunner.EnforceDbConfigAfterImportAsync().ConfigureAwait(false);
             foreach (var w in sqlRes.Warnings) _log.Warn("SQL 阶段提示：" + w);
         }
         else if (hasDbCheck)
@@ -1534,6 +1533,21 @@ public sealed class UpdateService
                 sqlRes, progress, fileEnd, toPct, token).ConfigureAwait(false);
             sqlNote = sqlRes.SummaryText;
         }
+
+        //By leewheel 20261227 应用包里的 configs/configs.patch.json 增量配置（机器人版本行 3.6.1、新参数等），
+        //  然后统一校准数据库端口并关闭核心自动更新（防补丁或包内 conf 把它们改回去）。
+        var patchFile = new[]
+        {
+            Path.Combine(layout.PackageContentRoot ?? "", "configs", "configs.patch.json"),
+            Path.Combine(layout.TempRoot ?? "", "configs", "configs.patch.json"),
+        }.FirstOrDefault(p => File.Exists(p));
+        if (patchFile != null)
+        {
+            progress?.Report(("正在写入配置增量补丁（保留玩家自定义参数）…", toPct));
+            var cp = await Task.Run(() => ConfigPatchApplier.Apply(ServerTarget, patchFile, _log), token).ConfigureAwait(false);
+            if (cp.Keys > 0) _log.Info($"配置补丁完成：{cp.Files} 个文件、{cp.Keys} 项变更");
+        }
+        await sqlRunner.EnforceDbConfigAfterImportAsync().ConfigureAwait(false);
 
         progress?.Report(("安装完成，正在收尾…", toPct));
         return (serverFiles, clientFiles, sqlNote);
