@@ -572,6 +572,31 @@ public sealed class SqlUpdateRunner
             && other.StartsWith(name, StringComparison.OrdinalIgnoreCase) && other[name.Length] == '_');
 
         var all = new List<SqlPlanItem>();
+        //By leewheel 20261227：一次性查出当前可见的全部库名缓存（失败重试 3 次，报真实错误），不再对每个目标库单独起 mysql 子进程；
+        //  旧逻辑把子进程偶发失败/超时也误报成“目标数据库不存在”，让更新在跑完 20 分钟 MPQ 后才中止。
+        HashSet<string> existingSchemas = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            var schemaRes = await QueryAsync(session.Probe, "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA",
+                60000, false, token).ConfigureAwait(false);
+            if (schemaRes.ok)
+            {
+                existingSchemas = new HashSet<string>(
+                    schemaRes.stdout.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()),
+                    StringComparer.OrdinalIgnoreCase);
+                break;
+            }
+            if (attempt < 3)
+            {
+                warnings.Add($"第 {attempt} 次查询数据库列表失败（{schemaRes.err}），2 秒后重试");
+                await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+            }
+            else
+            {
+                throw new InvalidOperationException($"查询数据库列表失败（已重试 3 次）：{schemaRes.err}。请检查 MySQL 连接状态后重试（这是查询失败，并非库不存在）。");
+            }
+        }
+        //End By leewheel
         foreach (var dir in databaseDirs)
         {
             var database = Path.GetFileName(dir);
@@ -606,11 +631,15 @@ public sealed class SqlUpdateRunner
 
             foreach (var target in targets)
             {
-                var existsRes = await QueryAsync(conn, $"SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='{target.Replace("'", "''")}'",
-                    60000, false, token).ConfigureAwait(false);
-                var exists = existsRes.ok && existsRes.stdout.Replace("\r\n", "\n").Split('\n').Any(l => l.Trim().Equals(target, StringComparison.OrdinalIgnoreCase));
-                if (!exists)
-                    throw new InvalidOperationException($"目标数据库 {target} 不存在（SQL 目录 {database}），不自动建库以免导错地方。请先确认数据库已正确初始化，再重新更新。");
+                //By leewheel 20261227：用缓存的全量库名集合判断存在性；兄弟库若已不在列表中只跳过并记提示，不再误报中止整包
+                if (!existingSchemas.Contains(target))
+                {
+                    if (target.Equals(database, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"目标数据库 {target} 不存在（SQL 目录 {database}），不自动建库以免导错地方。请先确认数据库已正确初始化，再重新更新。");
+                    warnings.Add($"兄弟库 {target} 已不在库列表中，本次跳过该目标库（SQL 目录 {database}）");
+                    continue;
+                }
+                //End By leewheel
 
                 foreach (var file in files)
                     all.Add(new SqlPlanItem { Database = target, RelFile = file.Rel, FullPath = file.Full, Conn = conn });

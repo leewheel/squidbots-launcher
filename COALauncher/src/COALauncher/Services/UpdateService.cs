@@ -1474,13 +1474,38 @@ public sealed class UpdateService
                 msg => progress?.Report((msg, fromPct)), token).ConfigureAwait(false);
         }
 
-        // 文件阶段占用 72% 的区间（有 SQL/核对时），其余留给 SQL 导入与表结构核对，进度条全程单调前进
-        var fileSpan = span * (hasSql || hasDbCheck ? 0.72 : 1.0);
-        var fileEnd = fromPct + fileSpan;
+        //By leewheel 20261227：SQL 导入与表结构核对优先放在文件/MPQ 阶段之前（老大定规：SQL 有错 1 分钟内反馈，不再陪跑 20 分钟 MPQ 才报错）；
+        //  已导入脚本由 coa_launcher_sql_log 自动跳过，重试不会重复导；进度条全程单调前进。
+        var sqlStageSpan = span * (hasSql || hasDbCheck ? 0.40 : 0.0);
+        var sqlStageEnd = fromPct + sqlStageSpan;
+        var fileSpan = span - sqlStageSpan;
+        var fileEnd = toPct;
 
-        // 1) 服务端与顶层附加散项（SQL 目录不照抄，交给后面的数据库导入）
-        var sFrom = fromPct;
-        var sTo = fromPct + fileSpan * 0.35;
+        if (hasSql)
+        {
+            var sqlRes = await sqlRunner.ImportSqlTreeAsync(session, layout.SqlRoot, versionLabel, originLabel,
+                progress, fromPct, fromPct + sqlStageSpan * 0.86, token).ConfigureAwait(false);
+            sqlNote = sqlRes.SummaryText;
+            if (hasDbCheck)
+            {
+                await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
+                    sqlRes, progress, fromPct + sqlStageSpan * 0.86, sqlStageEnd, token).ConfigureAwait(false);
+                sqlNote = sqlRes.SummaryText;
+            }
+            sqlRunner.ClearPendingSqlMarkers();
+            foreach (var w in sqlRes.Warnings) _log.Warn("SQL 阶段提示：" + w);
+        }
+        else if (hasDbCheck)
+        {
+            var sqlRes = new SqlImportResult { LogFile = sqlRunner.SqlLogFile };
+            await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
+                sqlRes, progress, fromPct, sqlStageEnd, token).ConfigureAwait(false);
+            sqlNote = sqlRes.SummaryText;
+        }
+
+        // 1) 服务端与顶层附加散项（SQL 目录不照抄，已交由前面的数据库导入处理）
+        var sFrom = sqlStageEnd;
+        var sTo = sFrom + fileSpan * 0.35;
         var tasks = layout.Tasks;
         for (var i = 0; i < tasks.Count; i++)
         {
@@ -1503,36 +1528,15 @@ public sealed class UpdateService
         if (layout.ClientRootPath != null && !string.IsNullOrEmpty(ClientTarget))
         {
             var cFrom = sTo;
-            var cMid = fromPct + fileSpan * 0.62;
-            var cTo = fromPct + fileSpan * 0.98;
+            var cMid = sFrom + fileSpan * 0.62;
+            var cTo = sFrom + fileSpan * 0.98;
             clientFiles = await ApplyClientPackageAsync(layout.ClientRootPath, layout.WholeMpqDir, backup,
                 token, progress, cFrom, cMid, cTo).ConfigureAwait(false);
         }
 
         VerifyCoreLanded(layout);
-        progress?.Report(("文件与客户端补丁已落地，开始处理数据库…", fileEnd));
-
-        if (hasSql)
-        {
-            var sqlRes = await sqlRunner.ImportSqlTreeAsync(session, layout.SqlRoot, versionLabel, originLabel,
-                progress, fileEnd, fromPct + span * 0.86, token).ConfigureAwait(false);
-            sqlNote = sqlRes.SummaryText;
-            if (hasDbCheck)
-            {
-                await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
-                    sqlRes, progress, fromPct + span * 0.86, toPct, token).ConfigureAwait(false);
-                sqlNote = sqlRes.SummaryText;
-            }
-            sqlRunner.ClearPendingSqlMarkers();
-            foreach (var w in sqlRes.Warnings) _log.Warn("SQL 阶段提示：" + w);
-        }
-        else if (hasDbCheck)
-        {
-            var sqlRes = new SqlImportResult { LogFile = sqlRunner.SqlLogFile };
-            await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
-                sqlRes, progress, fileEnd, toPct, token).ConfigureAwait(false);
-            sqlNote = sqlRes.SummaryText;
-        }
+        progress?.Report(("数据库脚本已就绪，文件与客户端补丁已落地…", fileEnd));
+        //End By leewheel
 
         //By leewheel 20261227 应用包里的 configs/configs.patch.json 增量配置（机器人版本行 3.6.1、新参数等），
         //  然后统一校准数据库端口并关闭核心自动更新（防补丁或包内 conf 把它们改回去）。
