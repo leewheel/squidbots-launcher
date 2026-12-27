@@ -1642,14 +1642,25 @@ public sealed class UpdateService
 
             var mpqDirToInject = groups[gi].Dir;
             var lastReport = DateTime.MinValue;
+            var maxOverallForGroup = doneEntries; // 本档进度只增不减（重建/回读阶段回调 d 会重算，不能让它倒退）
             // libmpq 事务注入 + 逐字节回读核验 + StormLib 交叉验证 + 失败自动修复（参考 MPQEditor）
+            // 注意：回调 d/t 是「当前处理阶段内的步数/总步数」（流式重建时 t 是原档+新增的总条目数，远大于本次注入条数），
+            // 只能按 d/t 的比例折算本档 items.Count，绝不能把 d 直接当注入条数累加（否则会出现 19199/9418）。
             var inj = await Task.Run(() => Mpq.LibMpqUpdater.InjectAndVerify(workTarget, mpqDirToInject,
                 (d, t, name) =>
                 {
                     if ((DateTime.UtcNow - lastReport).TotalMilliseconds < 100 && d != t) return;
                     lastReport = DateTime.UtcNow;
-                    var overall = doneEntries + d;
-                    progress?.Report(($"注入补丁档 {gi + 1}/{groups.Count}：{archiveRel}（{overall}/{totalEntries} 条）",
+                    var frac = t > 0 ? Math.Clamp((double)d / t, 0, 1) : 0;
+                    var est = doneEntries + (int)Math.Round(items.Count * frac);
+                    if (est > maxOverallForGroup) maxOverallForGroup = est;
+                    var overall = Math.Min(totalEntries, maxOverallForGroup);
+                    var phaseLabel = name == null ? ""
+                        : name.StartsWith("重写未变条目", StringComparison.Ordinal) ? "（合并原档旧条目以重建补丁档）"
+                        : name.StartsWith("回读核验", StringComparison.Ordinal) ? "（回读核验字节中）"
+                        : name.StartsWith("事务写入", StringComparison.Ordinal) ? "（增量事务写入中）"
+                        : "（写入新补丁中）";
+                    progress?.Report(($"注入补丁档 {gi + 1}/{groups.Count}：{archiveRel}（本档 {items.Count} 条{phaseLabel}｜累计 {overall}/{totalEntries}）",
                         pMid + (pTo - pMid) * overall / Math.Max(1, totalEntries)));
                 }, token, s => _log.Info(s)), token).ConfigureAwait(false);
             mpqAdded += inj.Total;
