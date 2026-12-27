@@ -22,7 +22,11 @@ public static class WebView2EnvProvider
         if (string.IsNullOrWhiteSpace(baseDir)) baseDir = Path.GetTempPath();
         var dir = Path.Combine(baseDir, "COALauncher", "WebView2Data");
         Directory.CreateDirectory(dir);
-        return await CoreWebView2Environment.CreateAsync(null, dir).ConfigureAwait(false);
+        //By leewheel 20261227 实测本机 Chromium 渲染沙箱进程一启动就被第三方注入/防护环境杀崩
+        //（ProcessFailed=RenderProcessExited/Crashed → ConnectionAborted，关 GPU/代码完整性参数均无效，唯 --no-sandbox 正常渲染）。
+        // 本启动器内嵌 WebView2 只加载本地 coa-data 离线页与 127.0.0.1 本机机器人面板（不加载外网不可信网页），故统一禁用沙箱保证可用。
+        var opt = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--no-sandbox" };
+        return await CoreWebView2Environment.CreateAsync(null, dir, opt).ConfigureAwait(false);
     }
 
     public static Task<CoreWebView2Environment> GetEnvironmentAsync() => SharedEnv.Value;
