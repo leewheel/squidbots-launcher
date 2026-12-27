@@ -82,8 +82,8 @@ public partial class DashboardView : UserControl
             if (ver != _navVersion || _vm == null) return;
 
             Browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
-            if (Browser.Source == null || !string.Equals(Browser.Source.AbsoluteUri, url, StringComparison.Ordinal))
-                Browser.Source = new Uri(url);
+            if (Browser.CoreWebView2.Source == null || !string.Equals(Browser.CoreWebView2.Source, url, StringComparison.Ordinal))
+                Browser.CoreWebView2.Navigate(url);
         }
         catch (Exception ex)
         {

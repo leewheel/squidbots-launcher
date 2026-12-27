@@ -7,26 +7,40 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace COALauncher.Views;
 
-//By leewheel 20261225 全局共享 WebView2 环境（修资料站/机器人面板内嵌浏览器报
-//「WebView2 was already initialized with a different CoreWebView2Environment」）：
-//  1) 全进程只创建一个 CoreWebView2Environment 实例并复用（多控件共用同一环境不会冲突）；
-//  2) 每个 WebView2 控件用各自的 SemaphoreSlim 串行化初始化，且以 Browser.CoreWebView2 != null 为已初始化判据，
-//     一旦初始化成功绝不再次调用 EnsureCoreWebView2Async，彻底杜绝重复初始化与并发竞态。
+//By leewheel 20261225 全局共享 WebView2 环境（单进程内所有 WebView2 控件复用同一个 CoreWebView2Environment）
+//By leewheel 20261227 两项关键修复（实机「资料站白屏/浏览器能开启动器不能开」根因）：
+//  1) UserDataFolder 按启动器所在包独立（<exe目录>\configs\webview2-data，便携且互不抢占）：
+//     原来全机共用 %LocalAppData%\COALauncher\WebView2Data，当旧版启动器已在该目录起了浏览器主进程时，
+//     新版进程会挂到同一浏览器进程上，导致 --no-sandbox 等命令行参数不生效、渲染沙箱继续崩溃。
+//  2) 本机 Chromium 渲染沙箱被系统第三方注入/防护环境杀崩（RenderProcessExited/Crashed → ConnectionAborted），
+//     内嵌只加载本地 coa-data 与 127.0.0.1 面板，故统一加 --no-sandbox 保证渲染可用。
 public static class WebView2EnvProvider
 {
     private static readonly Lazy<Task<CoreWebView2Environment>> SharedEnv = new(CreateSharedEnvAsync);
 
     private static async Task<CoreWebView2Environment> CreateSharedEnvAsync()
     {
-        var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(baseDir)) baseDir = Path.GetTempPath();
-        var dir = Path.Combine(baseDir, "COALauncher", "WebView2Data");
-        Directory.CreateDirectory(dir);
-        //By leewheel 20261227 实测本机 Chromium 渲染沙箱进程一启动就被第三方注入/防护环境杀崩
-        //（ProcessFailed=RenderProcessExited/Crashed → ConnectionAborted，关 GPU/代码完整性参数均无效，唯 --no-sandbox 正常渲染）。
-        // 本启动器内嵌 WebView2 只加载本地 coa-data 离线页与 127.0.0.1 本机机器人面板（不加载外网不可信网页），故统一禁用沙箱保证可用。
+        var exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppDomain.CurrentDomain.BaseDirectory;
+        string dir;
+        try
+        {
+            dir = Path.Combine(exeDir, "configs", "webview2-data");
+            Directory.CreateDirectory(dir);
+        }
+        catch
+        {
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(baseDir)) baseDir = Path.GetTempPath();
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(exeDir.ToUpperInvariant()))).Substring(0, 12);
+            dir = Path.Combine(baseDir, "COALauncher", "WebView2Data-" + hash);
+            Directory.CreateDirectory(dir);
+        }
         var opt = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--no-sandbox" };
-        return await CoreWebView2Environment.CreateAsync(null, dir, opt).ConfigureAwait(false);
+        var createTask = CoreWebView2Environment.CreateAsync(null, dir, opt);
+        var finished = await Task.WhenAny(createTask, Task.Delay(TimeSpan.FromSeconds(30))).ConfigureAwait(false);
+        if (finished != createTask) throw new TimeoutException($"WebView2 浏览器环境创建超时（30 秒，目录：{dir}）");
+        return await createTask.ConfigureAwait(false);
     }
 
     public static Task<CoreWebView2Environment> GetEnvironmentAsync() => SharedEnv.Value;
@@ -40,7 +54,12 @@ public static class WebView2EnvProvider
             if (browser.CoreWebView2 != null) return;
             var env = await GetEnvironmentAsync().ConfigureAwait(false);
             if (browser.CoreWebView2 == null)
-                await browser.EnsureCoreWebView2Async(env).ConfigureAwait(false);
+            {
+                var initTask = browser.EnsureCoreWebView2Async(env);
+                var finished = await Task.WhenAny(initTask, Task.Delay(TimeSpan.FromSeconds(30))).ConfigureAwait(false);
+                if (finished != initTask) throw new TimeoutException("WebView2 控件初始化超时（30 秒）");
+                await initTask.ConfigureAwait(false);
+            }
         }
         finally
         {
