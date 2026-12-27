@@ -1332,8 +1332,10 @@ public sealed class UpdateService
             if (File.Exists(core)) layout.ExpectedCoreSize = new FileInfo(core).Length;
         }
 
-        // zip 顶层散项（configs / CoA-Bots / Runtime / dbcheck 等）落回 ServerTarget 同名目录；
-        // 排除 serverRoot 与 clientRoot，避免把整包重复复制或再生成 Server\server、Server\client 嵌套目录
+        // zip 顶层散项映射（实弹：Dashboard 版本卡在 v3.4.5，因为 CoA-Bots/Runtime 被错放进 Server\）：
+        //   CoA-Bots（Tools\Dashboard 所在）、Runtime（python 所在）属于整合包根 LauncherRoot；
+        //   configs / dbcheck 等属于 ServerTarget。
+        // 排除 serverRoot 与 clientRoot，避免把整包重复复制或再生成 Server\server、Server\client 嵌套目录。
         if (!string.Equals(serverRoot, temp, StringComparison.OrdinalIgnoreCase))
         {
             foreach (var dir in Directory.EnumerateDirectories(temp))
@@ -1343,11 +1345,14 @@ public sealed class UpdateService
                 var name = Path.GetFileName(dir);
                 if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("logs", StringComparison.OrdinalIgnoreCase)) continue;
+                var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
+                                        || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
+                var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
                 layout.Tasks.Add(new PackageCopyTask
                 {
                     From = dir,
-                    To = Path.Combine(ServerTarget, name),
-                    Label = "Server",
+                    To = targetDir,
+                    Label = belongsToPackRoot ? "Root" : "Server",
                     Phase = "附加 " + name,
                 });
             }
@@ -1628,7 +1633,8 @@ public sealed class UpdateService
         EnsureServerNotRunning("回滚更新");
         var serverFrom = Path.Combine(backupDir, "Server");
         var clientFrom = Path.Combine(backupDir, "Client");
-        if (!Directory.Exists(serverFrom) && !Directory.Exists(clientFrom))
+        var rootFrom = Path.Combine(backupDir, "Root"); //By leewheel 20261227 顶层 CoA-Bots / Runtime 备份映射到整合包根
+        if (!Directory.Exists(serverFrom) && !Directory.Exists(clientFrom) && !Directory.Exists(rootFrom))
             throw new InvalidOperationException("这份备份里没有文件可恢复（目录为空）。");
 
         var stamp = JsonUtil.ReadNode(Path.Combine(backupDir, RollbackStampName));
@@ -1645,6 +1651,7 @@ public sealed class UpdateService
                  {
                      (serverFrom, ServerTarget, "Server"),
                      (clientFrom, ClientTarget, "Client"),
+                     (rootFrom, LauncherRoot, "Root"),
                  })
         {
             if (!Directory.Exists(from) || string.IsNullOrEmpty(to)) continue;
@@ -1665,7 +1672,9 @@ public sealed class UpdateService
         {
             var parts = line.Split('|', 2);
             if (parts.Length != 2) continue;
-            var to = string.Equals(parts[0], "Server", StringComparison.OrdinalIgnoreCase) ? ServerTarget : ClientTarget;
+            var to = string.Equals(parts[0], "Server", StringComparison.OrdinalIgnoreCase) ? ServerTarget
+                     : string.Equals(parts[0], "Root", StringComparison.OrdinalIgnoreCase) ? LauncherRoot
+                     : ClientTarget;
             if (string.IsNullOrEmpty(to)) continue;
             var rel = parts[1].Replace('/', Path.DirectorySeparatorChar);
             var current = Path.Combine(to, rel);
@@ -1682,11 +1691,12 @@ public sealed class UpdateService
 
         // 2) 盖回备份里的文件（含被安装包恢复的 RELEASE.json 等版本声明）
         var count = 0;
-        var total = CountFiles(serverFrom) + CountFiles(clientFrom);
+        var total = CountFiles(serverFrom) + CountFiles(clientFrom) + CountFiles(rootFrom);
         foreach (var (from, to, _) in new[]
                  {
                      (serverFrom, ServerTarget, "Server"),
                      (clientFrom, ClientTarget, "Client"),
+                     (rootFrom, LauncherRoot, "Root"),
                  })
         {
             if (!Directory.Exists(from) || string.IsNullOrEmpty(to)) continue;
