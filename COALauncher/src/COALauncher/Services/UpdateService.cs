@@ -1121,7 +1121,7 @@ public sealed class UpdateService
             if (layout.Tasks.Count == 0)
                 throw new InvalidOperationException($"更新包 {release.Version} 里找不到服务端或客户端内容。");
             var backup = Path.Combine(BackupRoot, $"{stamp}-{index}");
-            var (serverFiles, clientFiles) = ApplyLayout(layout, backup, token, progress, basePct + span * 0.45, basePct + span * 0.95);
+            var (serverFiles, clientFiles) = await ApplyLayoutAsync(layout, backup, token, progress, basePct + span * 0.45, basePct + span * 0.95).ConfigureAwait(false);
 
             var addedFiles = ReadAddedList(Path.Combine(backup, "added-files.txt"));
             var entryAt = AppendHistory(new UpdateHistoryEntry
@@ -1290,13 +1290,14 @@ public sealed class UpdateService
         public string To;
         public string Label;
         public string Phase;
-        public Func<string, bool> ExtraSkip;
     }
 
     private sealed class PackageLayout
     {
         public readonly List<PackageCopyTask> Tasks = new();
         public long ExpectedCoreSize; // zip 内 worldserver.exe 的字节数，0 表示包里没有核心
+        public string ClientRootPath; // 客户端内容根（含 data\mpq 条目补丁与普通文件）
+        public string WholeMpqDir;    // 包顶层 mpq\*.mpq（整档直接覆盖 Client\Data）
     }
 
     private static bool HasCoreExe(string dir) =>
@@ -1344,7 +1345,8 @@ public sealed class UpdateService
                     || string.Equals(dir, clientRoot, StringComparison.OrdinalIgnoreCase)) continue;
                 var name = Path.GetFileName(dir);
                 if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("logs", StringComparison.OrdinalIgnoreCase)) continue;
+                    || name.Equals("logs", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)) continue; // 顶层 mpq\ 是整档分发通道，单独处理
                 var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
                                         || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
                 var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
@@ -1358,16 +1360,9 @@ public sealed class UpdateService
             }
         }
 
-        if (clientRoot != null && !string.IsNullOrEmpty(ClientTarget))
-            layout.Tasks.Add(new PackageCopyTask
-            {
-                From = clientRoot,
-                To = ClientTarget,
-                Label = "Client",
-                Phase = "客户端",
-                ExtraSkip = relative => relative.StartsWith("WTF" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                        || relative.StartsWith("Cache" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
-            });
+        layout.ClientRootPath = clientRoot;
+        var wholeMpq = Path.Combine(temp, "mpq");
+        layout.WholeMpqDir = Directory.Exists(wholeMpq) ? wholeMpq : null;
         return layout;
     }
 
@@ -1433,27 +1428,411 @@ public sealed class UpdateService
         return doneEntries;
     }
 
-    private (int ServerFiles, int ClientFiles) ApplyLayout(PackageLayout layout, string backup,
+    private async Task<(int ServerFiles, int ClientFiles)> ApplyLayoutAsync(PackageLayout layout, string backup,
         CancellationToken token, IProgress<(string message, double percent)> progress, double fromPct, double toPct)
     {
-        var tasks = layout.Tasks;
+        var span = toPct - fromPct;
         var serverFiles = 0;
         var clientFiles = 0;
+
+        // 1) 服务端与顶层附加散项（server → configs 等后写覆盖，与原版顺序一致）：fromPct → fromPct+25%span
+        var sFrom = fromPct;
+        var sTo = fromPct + span * 0.25;
+        var tasks = layout.Tasks;
         for (var i = 0; i < tasks.Count; i++)
         {
+            token.ThrowIfCancellationRequested();
             var t = tasks[i];
-            var segFrom = fromPct + (toPct - fromPct) * i / tasks.Count;
-            var segTo = fromPct + (toPct - fromPct) * (i + 1) / tasks.Count;
+            var segFrom = sFrom + (sTo - sFrom) * i / tasks.Count;
+            var segTo = sFrom + (sTo - sFrom) * (i + 1) / tasks.Count;
             var n = CopyTree(t.From, t.To, backup, t.Label, token,
                 relative => relative.StartsWith("Backups" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                             || relative.StartsWith("logs" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                             || relative.Contains(@"Tools\Dashboard\data", StringComparison.OrdinalIgnoreCase)
-                            || (t.ExtraSkip != null && t.ExtraSkip(relative)),
+                            || relative.EndsWith("dashboard.json", StringComparison.OrdinalIgnoreCase), // 玩家面板本地设置绝不覆盖
                 progress, segFrom, segTo, t.Phase);
-            if (t.Label == "Client") clientFiles += n; else serverFiles += n;
+            serverFiles += n;
         }
+
+        // 2) 客户端（普通文件 + 插件清理 + 整档 MPQ + 条目注入 + DBC 双发布）
+        if (layout.ClientRootPath != null && !string.IsNullOrEmpty(ClientTarget))
+        {
+            var cFrom = sTo;
+            var cMid = fromPct + span * 0.50; // 普通文件到 50%
+            var cTo = fromPct + span * 0.95;  // MPQ 注入与 DBC 同步到 95%
+            clientFiles = await ApplyClientPackageAsync(layout.ClientRootPath, layout.WholeMpqDir, backup,
+                token, progress, cFrom, cMid, cTo).ConfigureAwait(false);
+        }
+
         VerifyCoreLanded(layout);
+        progress?.Report(("安装完成，正在收尾…", toPct));
         return (serverFiles, clientFiles);
+    }
+
+    //By leewheel 20261227 客户端完整归位（对齐原版 release-update.cjs）：
+    //  · client\data\mpq\<档>.mpq\<内部路径> 是「MPQ 条目补丁」，必须注入 Client\Data\<档>.mpq，绝不照抄成文件夹；
+    //  · 每个 DBFilesClient\*.dbc 注入客户端档后，同步一份字节到 <Server>\<DataDir>\dbc\<表>.dbc；
+    //  · 旧插件按 .coa-remove.txt 与同名目录先挪到 .coa-removed-addons；旧 patch-ZZZ.mpq 让位改名 .old；
+    //  · 动了客户端补丁档/普通文件后清 Cache（保留 itemnamecache / itemtextcache），防止新表套旧索引卡「验证成功」。
+    private async Task<int> ApplyClientPackageAsync(string clientRoot, string wholeMpqDir, string backup,
+        CancellationToken token, IProgress<(string message, double percent)> progress, double pFrom, double pMid, double pTo)
+    {
+        // 0) 已废除的 DBC 老目录：出现即中止（与原版守则一致，防止两套表互相覆盖）
+        foreach (var legacy in new[] { Path.Combine(clientRoot, "data", "dbc"), Path.Combine(clientRoot, "Data", "dbc") })
+            if (Directory.Exists(legacy))
+                throw new InvalidOperationException($"更新包里出现了已废弃的 DBC 目录：{legacy}。DBC 只放在 data\\mpq\\<档>.mpq\\DBFilesClient\\ 下，请重新打包。");
+
+        // 1) 旧插件清理（先挪走再拷新）
+        progress?.Report(("清理旧插件目录…", pFrom));
+        var pruned = PruneLegacyAddons(clientRoot, token);
+        if (pruned > 0) _log.Info($"客户端插件：已把 {pruned} 个旧目录挪到 .coa-removed-addons 备份");
+
+        // 2) 普通文件复制（跳过 data\mpq、mapblp、WTF、Cache）
+        var sep = Path.DirectorySeparatorChar;
+        var clientFiles = CopyTree(clientRoot, ClientTarget, backup, "Client", token,
+            relative => relative.StartsWith("data" + sep + "mpq" + sep, StringComparison.OrdinalIgnoreCase)
+                        || relative.Equals("data" + sep + "mpq", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("mapblp" + sep, StringComparison.OrdinalIgnoreCase)
+                        || relative.Equals("mapblp", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("WTF" + sep, StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("Cache" + sep, StringComparison.OrdinalIgnoreCase),
+            progress, pFrom, pMid, "客户端文件");
+
+        // 3) 顶层 mpq\*.mpq 整档直接覆盖 Client\Data\
+        if (wholeMpqDir != null)
+        {
+            foreach (var mpq in Directory.EnumerateFiles(wholeMpqDir, "*.mpq", SearchOption.TopDirectoryOnly))
+            {
+                token.ThrowIfCancellationRequested();
+                var target = Path.Combine(ClientTarget, "Data", Path.GetFileName(mpq));
+                Directory.CreateDirectory(Path.GetDirectoryName(target) ?? ClientTarget);
+                File.Copy(mpq, target, true);
+                clientFiles++;
+            }
+        }
+
+        // 4) 收集 MPQ 条目补丁分组（跳过 *.disabled 目录，支持多级档路径如 enUS\locale-enUS.MPQ）
+        var mpqPatchRoot = Path.Combine(clientRoot, "data", "mpq");
+        var groups = new List<(string ArchiveRel, string Dir)>();
+        if (Directory.Exists(mpqPatchRoot))
+            CollectMpqGroups(mpqPatchRoot, mpqPatchRoot, groups);
+
+        // 5) 旧 patch-ZZZ.mpq 让位：包里已不再提供 ZZZ 时改名为 .old，防止它盖住 ZZN / ZZM
+        var pkgHasZzz = (wholeMpqDir != null && File.Exists(Path.Combine(wholeMpqDir, "patch-ZZZ.mpq")))
+            || groups.Any(g => g.ArchiveRel.Equals("patch-ZZZ.mpq", StringComparison.OrdinalIgnoreCase));
+        var legacyZzz = Path.Combine(ClientTarget, "Data", "patch-ZZZ.mpq");
+        if (!pkgHasZzz && File.Exists(legacyZzz) && File.Exists(legacyZzz + ".old") == false)
+        {
+            try { File.Move(legacyZzz, legacyZzz + ".old"); _log.Info("旧地图档 Data\\patch-ZZZ.mpq 已改名为 .old 避免覆盖新内容"); }
+            catch (Exception ex) { throw new InvalidOperationException($"旧地图档 patch-ZZZ.mpq 改名失败（可能被游戏占用，请退出游戏）：{ex.Message}"); }
+        }
+
+        // 6) 逐档注入 MPQ + DBC 双发布
+        var totalEntries = groups.Sum(g => Directory.EnumerateFiles(g.Dir, "*", SearchOption.AllDirectories).Count());
+        var doneEntries = 0;
+        var mpqAdded = 0;
+        var dbcSynced = 0;
+        var dbcDir = ServerDbcDir(ServerTarget);
+
+        for (var gi = 0; gi < groups.Count; gi++)
+        {
+            token.ThrowIfCancellationRequested();
+            var (archiveRel, dir) = groups[gi];
+            var items = new List<(string DiskFile, string ArcName)>();
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                var arc = Path.GetRelativePath(dir, f).Replace('/', '\\');
+                items.Add((f, arc));
+            }
+
+            var target = Path.Combine(ClientTarget, "Data", archiveRel.Replace('/', Path.DirectorySeparatorChar));
+            var workTarget = ResolveMpqTarget(archiveRel, target, out var skipWarning);
+            if (workTarget == null)
+            {
+                _log.Warn($"跳过 {archiveRel}：{skipWarning}");
+                doneEntries += items.Count;
+                progress?.Report(($"跳过 {archiveRel}：{skipWarning}（已完成 {doneEntries}/{totalEntries} 条）",
+                    pMid + (pTo - pMid) * doneEntries / Math.Max(1, totalEntries)));
+                continue;
+            }
+
+            var mpqDirToInject = groups[gi].Dir;
+            await RunMpqToolAsync(new[] { "adddir", workTarget, mpqDirToInject },
+                $"注入补丁档 {gi + 1}/{groups.Count}：{archiveRel}（{items.Count} 条）",
+                pctProgress: null,
+                token: token,
+                heartbeat: () =>
+                {
+                    // 心跳只推进文字不虚构百分比，避免同组内进度忽高忽低
+                    progress?.Report(($"正在注入 {archiveRel}（{items.Count} 条，累计完成 {doneEntries}/{totalEntries} 条）",
+                        pMid + (pTo - pMid) * doneEntries / Math.Max(1, totalEntries)));
+                }).ConfigureAwait(false);
+            // 核对档内条目确实可打开读取（StormLib verify 校验档结构）
+            await RunMpqToolAsync(new[] { "verify", workTarget }, $"校验 {archiveRel} 档结构",
+                null, token, null).ConfigureAwait(false);
+            mpqAdded += items.Count;
+            _log.Info($"MPQ 注入 {archiveRel} → {workTarget}：写入 {items.Count} 条并校验通过");
+
+            // 同步 DBFilesClient\*.dbc 到服务端 <DataDir>\dbc\
+            foreach (var it in items)
+            {
+                var segs = it.ArcName.Split('\\');
+                if (segs.Length < 2 || !segs[0].Equals("dbfilesclient", StringComparison.OrdinalIgnoreCase)) continue;
+                var table = segs[segs.Length - 1];
+                if (!table.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(dbcDir);
+                var dst = Path.Combine(dbcDir, table);
+                File.Copy(it.DiskFile, dst, true);
+                if (new FileInfo(dst).Length != new FileInfo(it.DiskFile).Length)
+                    throw new InvalidOperationException($"DBC {table} 同步服务端副本不完整：{dst}");
+                dbcSynced++;
+            }
+
+            doneEntries += items.Count;
+            progress?.Report(($"已注入 {archiveRel}（累计 {doneEntries}/{totalEntries} 条，同步服务端 DBC {dbcSynced} 张）",
+                pMid + (pTo - pMid) * doneEntries / Math.Max(1, totalEntries)));
+            await Task.Yield();
+        }
+
+        // 7) 清 WDB 缓存（保留物品名/物品文本缓存，避免卡「验证成功」）
+        if (totalEntries > 0 || wholeMpqDir != null || clientFiles > 0)
+        {
+            try
+            {
+                var (freedMb, kept) = ClearWdbCache(ClientTarget);
+                _log.Info($"客户端 WDB 缓存已清理（释放约 {freedMb:0} MB，保留物品缓存 {kept} 份）");
+            }
+            catch (Exception ex) { _log.Warn("清理客户端 WDB 缓存失败（不影响已注入内容）：" + ex.Message); }
+        }
+
+        progress?.Report(($"客户端完成：注入 MPQ 条目 {mpqAdded} 条、同步服务端 DBC {dbcSynced} 张", pTo));
+        return clientFiles;
+    }
+
+    // 释放内嵌的 mpqtool.exe（StormLib 9.41，写前自动修复越界高位块表偏移 + 写后自动登记 (listfile)）
+    private string EnsureMpqTool()
+    {
+        var dir = Path.Combine(WorkRoot, "tools");
+        Directory.CreateDirectory(dir);
+        var exe = Path.Combine(dir, "mpqtool.exe");
+        using var res = System.Reflection.Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream("COALauncher.Tools.mpqtool.exe");
+        if (res == null) throw new InvalidOperationException("启动器内置的 mpqtool.exe 资源缺失。");
+        var needWrite = !File.Exists(exe) || new FileInfo(exe).Length != res.Length;
+        if (needWrite)
+        {
+            using var fs = new FileStream(exe, FileMode.Create, FileAccess.Write, FileShare.None);
+            res.CopyTo(fs);
+        }
+        return exe;
+    }
+
+    private async Task RunMpqToolAsync(string[] args, string stageText, object pctProgress, CancellationToken token, Action heartbeat)
+    {
+        var exe = EnsureMpqTool();
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = exe,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = new System.Diagnostics.Process { StartInfo = psi, EnableRaisingEvents = true };
+        p.Start();
+        var outTask = p.StandardOutput.ReadToEndAsync();
+        var errTask = p.StandardError.ReadToEndAsync();
+        using var reg = token.Register(() => { try { if (!p.HasExited) p.Kill(true); } catch { } });
+        while (!p.HasExited)
+        {
+            token.ThrowIfCancellationRequested();
+            heartbeat?.Invoke();
+            await Task.Delay(500, CancellationToken.None).ConfigureAwait(false);
+        }
+        var stdout = await outTask.ConfigureAwait(false);
+        var stderr = await errTask.ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+
+        var lastLine = (stdout ?? "").Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("{")) ?? "";
+        System.Text.Json.JsonDocument doc = null;
+        if (lastLine.Length > 0)
+        {
+            try { doc = System.Text.Json.JsonDocument.Parse(lastLine); } catch { }
+        }
+        if (doc != null)
+        {
+            using (doc)
+            {
+                var root = doc.RootElement;
+                var okProp = root.TryGetProperty("ok", out var okEl);
+                var failed = root.TryGetProperty("failed", out var fEl) && fEl.ValueKind == System.Text.Json.JsonValueKind.Number ? fEl.GetInt32() : 0;
+                if (!okProp || !okEl.GetBoolean() || failed > 0)
+                {
+                    var err = root.TryGetProperty("error", out var eEl) ? eEl.GetString() : "";
+                    if (string.IsNullOrWhiteSpace(err) && root.TryGetProperty("failures", out var fl) && fl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        err = string.Join("；", fl.EnumerateArray().Take(3).Select(x => x.GetString()));
+                    throw new InvalidOperationException($"{stageText}失败：{err ?? stderr}");
+                }
+                return;
+            }
+        }
+        if (p.ExitCode != 0)
+            throw new InvalidOperationException($"{stageText}失败（退出码 {p.ExitCode}）：{stderr ?? stdout}");
+    }
+
+    private static void CollectMpqGroups(string root, string dir, List<(string, string)> output)
+    {
+        foreach (var sub in Directory.EnumerateDirectories(dir))
+        {
+            var name = Path.GetFileName(sub);
+            if (name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.EndsWith(".mpq", StringComparison.OrdinalIgnoreCase))
+                output.Add((Path.GetRelativePath(root, sub).Replace(Path.DirectorySeparatorChar, '/'), sub));
+            else
+                CollectMpqGroups(root, sub, output);
+        }
+    }
+
+    // 原版 bug_163 规则：目标档不在 Data\ 时去 .disabled 目录找（搬回再注入 / 目录已停用跳过 / 真没有才中止）
+    private static string ResolveMpqTarget(string archiveRel, string target, out string warning)
+    {
+        warning = null;
+        if (File.Exists(target)) return target;
+        var parent = Path.GetDirectoryName(target);
+        var disabledParent = parent + ".disabled";
+        var disabledFile = Path.Combine(disabledParent, Path.GetFileName(target));
+        if (File.Exists(disabledFile))
+        {
+            try
+            {
+                Directory.CreateDirectory(parent);
+                File.Move(disabledFile, target);
+                return target;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"补丁档 {archiveRel} 在已停用目录里，搬回失败（请退出游戏）：{ex.Message}");
+            }
+        }
+        if (Directory.Exists(disabledParent))
+        {
+            warning = $"语言目录 {Path.GetFileName(disabledParent)} 已停用，客户端不加载它";
+            return null;
+        }
+        throw new InvalidOperationException($"补丁档不存在，无法注入：{archiveRel}（目标 {target}）。请先确认客户端补丁档齐全。更新中止");
+    }
+
+    private string ServerDbcDir(string serverTarget)
+    {
+        var dataDir = "ClientData";
+        try
+        {
+            var conf = Path.Combine(serverTarget, "configs", "worldserver.conf");
+            if (File.Exists(conf))
+            {
+                var m = Regex.Match(File.ReadAllText(conf), @"^[ \t]*DataDir[ \t]*=[ \t]*""([^""]+)""", RegexOptions.Multiline);
+                if (m.Success && m.Groups[1].Value.Trim().Length > 0) dataDir = m.Groups[1].Value.Trim();
+            }
+        }
+        catch { }
+        return Path.Combine(serverTarget, dataDir.Replace('/', Path.DirectorySeparatorChar), "dbc");
+    }
+
+    private int PruneLegacyAddons(string clientRoot, CancellationToken token)
+    {
+        var srcRoot = Path.Combine(clientRoot, "Interface", "AddOns");
+        var dstRoot = Path.Combine(ClientTarget, "Interface", "AddOns");
+        if (!Directory.Exists(srcRoot) || !Directory.Exists(dstRoot)) return 0;
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var bin = Path.Combine(ClientTarget, ".coa-removed-addons", stamp);
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var listFile = Path.Combine(srcRoot, ".coa-remove.txt");
+        if (File.Exists(listFile))
+            foreach (var line in File.ReadAllLines(listFile))
+            {
+                var name = line.Trim();
+                if (name.Length > 0 && !name.StartsWith("#")) targets.Add(name);
+            }
+        foreach (var dir in Directory.EnumerateDirectories(srcRoot))
+        {
+            var name = Path.GetFileName(dir);
+            if (!targets.Contains(name) && Directory.Exists(Path.Combine(dstRoot, name))) targets.Add(name);
+        }
+        var removed = 0;
+        foreach (var name in targets)
+        {
+            token.ThrowIfCancellationRequested();
+            var from = Path.Combine(dstRoot, name);
+            if (!Directory.Exists(from)) continue;
+            Directory.CreateDirectory(bin);
+            try { Directory.Move(from, Path.Combine(bin, name)); removed++; }
+            catch
+            {
+                try { CopyDir(from, Path.Combine(bin, name)); Directory.Delete(from, true); removed++; }
+                catch (Exception ex) { throw new InvalidOperationException($"旧插件目录既挪不走也删不掉：Interface\\AddOns\\{name}（{ex.Message}）。请先退出游戏。更新中止"); }
+            }
+        }
+        return removed;
+    }
+
+    private static void CopyDir(string src, string dst)
+    {
+        Directory.CreateDirectory(dst);
+        foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(dst, Path.GetRelativePath(src, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to) ?? dst);
+            File.Copy(f, to, true);
+        }
+    }
+
+    // 原版 client-tools.cjs clearCache：Cache 整目录清掉，但保留 WDB\<locale>\itemnamecache.wdb 与 itemtextcache.wdb
+    private static (double FreedMb, int Kept) ClearWdbCache(string clientRoot)
+    {
+        var cache = Path.Combine(clientRoot, "Cache");
+        if (!Directory.Exists(cache)) return (0, 0);
+        var stash = Path.Combine(clientRoot, ".coa-cache-keep");
+        var kept = new List<(string Locale, string File, string StashPath)>();
+        var wdb = Path.Combine(cache, "WDB");
+        if (Directory.Exists(wdb))
+            foreach (var locDir in Directory.EnumerateDirectories(wdb))
+            {
+                foreach (var f in Directory.EnumerateFiles(locDir))
+                {
+                    var fn = Path.GetFileName(f);
+                    if (!fn.Equals("itemnamecache.wdb", StringComparison.OrdinalIgnoreCase)
+                        && !fn.Equals("itemtextcache.wdb", StringComparison.OrdinalIgnoreCase)) continue;
+                    var locale = Path.GetFileName(locDir);
+                    var st = Path.Combine(stash, locale, fn);
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(st));
+                        File.Move(f, st, true);
+                        kept.Add((locale, fn, st));
+                    }
+                    catch { }
+                }
+            }
+        long before = 0;
+        foreach (var f in Directory.EnumerateFiles(cache, "*", SearchOption.AllDirectories))
+            try { before += new FileInfo(f).Length; } catch { }
+        var keptBytes = kept.Sum(k => new FileInfo(k.StashPath).Length);
+        try { Directory.Delete(cache, true); } catch { }
+        foreach (var k in kept)
+        {
+            try
+            {
+                var to = Path.Combine(cache, "WDB", k.Locale, k.File);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Move(k.StashPath, to, true);
+            }
+            catch { }
+        }
+        try { if (Directory.Exists(stash)) Directory.Delete(stash, true); } catch { }
+        return (Math.Max(0, before - keptBytes) / 1048576.0, kept.Count);
     }
 
     private int CopyTree(string from, string to, string backup, string label, CancellationToken token,
@@ -1531,7 +1910,7 @@ public sealed class UpdateService
         var layout = ResolveLayout(temp, _config.ClientExecutable);
         if (layout.Tasks.Count == 0)
             throw new InvalidOperationException("这个 zip 里找不到服务端（worldserver.exe / configs）或客户端（Data）内容，不是整合包更新包。");
-        var (serverFiles, clientFiles) = ApplyLayout(layout, backup, token, progress, 45, 95);
+        var (serverFiles, clientFiles) = await ApplyLayoutAsync(layout, backup, token, progress, 45, 95).ConfigureAwait(false);
 
         var version = ReleaseUpdate.NormalizeVersion(Path.GetFileNameWithoutExtension(zipPath));
         var zipSize = new FileInfo(zipPath).Length;

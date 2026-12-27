@@ -85,6 +85,10 @@
     <EmbeddedResource Include="Assets\schema-auth.sql">
       <LogicalName>COALauncher.Assets.schema-auth.sql</LogicalName>
     </EmbeddedResource>
+    <!--By leewheel 20261227 MPQ 写入工具（StormLib 9.41 封装，自带档头高位偏移修复与 listfile 登记）：内嵌单文件，运行时释放-->
+    <EmbeddedResource Include="Tools\mpqtool.exe">
+      <LogicalName>COALauncher.Tools.mpqtool.exe</LogicalName>
+    </EmbeddedResource>
     <!--End By leewheel-->
     <!--By leewheel 20261225 专精拾取属性权重表兜底：核心 20261218 新增 coa_spec_loot_profile，缺表时世界服启动到 LoadProfiles 直接 ABORT；仅 CREATE TABLE IF NOT EXISTS + INSERT IGNORE-->
     <EmbeddedResource Include="Assets\schema-world-coa-spec-loot.sql">

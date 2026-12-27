@@ -263,6 +263,18 @@ public sealed class MpqArchive : IDisposable
         _ => "未知结果 " + code,
     };
 
+    //By leewheel 20261227 原生批量登记 (listfile)（不碰内部文件保护，合并由 StormLib 完成）
+    public int RegisterListFileNames(IEnumerable<string> names)
+    {
+        EnsureWritable();
+        var arr = names.Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.Replace('/', '\\').Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (arr.Length == 0) return 0;
+        var rc = StormLib.SFileAddListFileEntries(Handle, arr, (uint)arr.Length);
+        if (rc != 0) throw new InvalidOperationException($"登记 (listfile) 失败（错误码 {rc}）");
+        return arr.Length;
+    }
+
     /// <summary>把一段名字补登记进 (listfile)：先读旧清单，合并去重后再写回。</summary>
     public int AppendListFile(IEnumerable<string> names, bool compress = true)
     {

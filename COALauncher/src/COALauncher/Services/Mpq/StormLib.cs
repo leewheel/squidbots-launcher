@@ -90,6 +90,12 @@ public static class StormLib
     [DllImport(Lib, SetLastError = true)]
     public static extern bool SFileFlushArchive(IntPtr handle);
 
+    //By leewheel 20261227 原生登记 (listfile) 名字：StormLib 不允许用 SFileAddFileEx 写内部文件 (listfile)，
+    // 必须走专用 API（返回 ERROR_SUCCESS=0）
+    [DllImport(Lib, SetLastError = true)]
+    public static extern uint SFileAddListFileEntries(IntPtr handle,
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPUTF8Str)] string[] listFileNames, uint count);
+
     [DllImport(Lib, CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool SFileCompactArchive(IntPtr handle, string listFile, bool reserved);
 
