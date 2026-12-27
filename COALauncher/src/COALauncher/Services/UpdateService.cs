@@ -1557,21 +1557,19 @@ public sealed class UpdateService
             }
 
             var mpqDirToInject = groups[gi].Dir;
-            await RunMpqToolAsync(new[] { "adddir", workTarget, mpqDirToInject },
-                $"注入补丁档 {gi + 1}/{groups.Count}：{archiveRel}（{items.Count} 条）",
-                pctProgress: null,
-                token: token,
-                heartbeat: () =>
+            var lastReport = DateTime.MinValue;
+            // libmpq 事务注入 + 逐字节回读核验 + StormLib 交叉验证 + 失败自动修复（参考 MPQEditor）
+            var inj = await Task.Run(() => Mpq.LibMpqUpdater.InjectAndVerify(workTarget, mpqDirToInject,
+                (d, t, name) =>
                 {
-                    // 心跳只推进文字不虚构百分比，避免同组内进度忽高忽低
-                    progress?.Report(($"正在注入 {archiveRel}（{items.Count} 条，累计完成 {doneEntries}/{totalEntries} 条）",
-                        pMid + (pTo - pMid) * doneEntries / Math.Max(1, totalEntries)));
-                }).ConfigureAwait(false);
-            // 核对档内条目确实可打开读取（StormLib verify 校验档结构）
-            await RunMpqToolAsync(new[] { "verify", workTarget }, $"校验 {archiveRel} 档结构",
-                null, token, null).ConfigureAwait(false);
-            mpqAdded += items.Count;
-            _log.Info($"MPQ 注入 {archiveRel} → {workTarget}：写入 {items.Count} 条并校验通过");
+                    if ((DateTime.UtcNow - lastReport).TotalMilliseconds < 100 && d != t) return;
+                    lastReport = DateTime.UtcNow;
+                    var overall = doneEntries + d;
+                    progress?.Report(($"注入补丁档 {gi + 1}/{groups.Count}：{archiveRel}（{overall}/{totalEntries} 条）",
+                        pMid + (pTo - pMid) * overall / Math.Max(1, totalEntries)));
+                }, token, s => _log.Info(s)), token).ConfigureAwait(false);
+            mpqAdded += inj.Total;
+            _log.Info($"MPQ 注入完成 {archiveRel} → {Path.GetFileName(workTarget)}：{inj.Message}");
 
             // 同步 DBFilesClient\*.dbc 到服务端 <DataDir>\dbc\
             foreach (var it in items)
@@ -1607,80 +1605,6 @@ public sealed class UpdateService
 
         progress?.Report(($"客户端完成：注入 MPQ 条目 {mpqAdded} 条、同步服务端 DBC {dbcSynced} 张", pTo));
         return clientFiles;
-    }
-
-    // 释放内嵌的 mpqtool.exe（StormLib 9.41，写前自动修复越界高位块表偏移 + 写后自动登记 (listfile)）
-    private string EnsureMpqTool()
-    {
-        var dir = Path.Combine(WorkRoot, "tools");
-        Directory.CreateDirectory(dir);
-        var exe = Path.Combine(dir, "mpqtool.exe");
-        using var res = System.Reflection.Assembly.GetExecutingAssembly()
-            .GetManifestResourceStream("COALauncher.Tools.mpqtool.exe");
-        if (res == null) throw new InvalidOperationException("启动器内置的 mpqtool.exe 资源缺失。");
-        var needWrite = !File.Exists(exe) || new FileInfo(exe).Length != res.Length;
-        if (needWrite)
-        {
-            using var fs = new FileStream(exe, FileMode.Create, FileAccess.Write, FileShare.None);
-            res.CopyTo(fs);
-        }
-        return exe;
-    }
-
-    private async Task RunMpqToolAsync(string[] args, string stageText, object pctProgress, CancellationToken token, Action heartbeat)
-    {
-        var exe = EnsureMpqTool();
-        var psi = new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = exe,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = new System.Diagnostics.Process { StartInfo = psi, EnableRaisingEvents = true };
-        p.Start();
-        var outTask = p.StandardOutput.ReadToEndAsync();
-        var errTask = p.StandardError.ReadToEndAsync();
-        using var reg = token.Register(() => { try { if (!p.HasExited) p.Kill(true); } catch { } });
-        while (!p.HasExited)
-        {
-            token.ThrowIfCancellationRequested();
-            heartbeat?.Invoke();
-            await Task.Delay(500, CancellationToken.None).ConfigureAwait(false);
-        }
-        var stdout = await outTask.ConfigureAwait(false);
-        var stderr = await errTask.ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-
-        var lastLine = (stdout ?? "").Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("{")) ?? "";
-        System.Text.Json.JsonDocument doc = null;
-        if (lastLine.Length > 0)
-        {
-            try { doc = System.Text.Json.JsonDocument.Parse(lastLine); } catch { }
-        }
-        if (doc != null)
-        {
-            using (doc)
-            {
-                var root = doc.RootElement;
-                var okProp = root.TryGetProperty("ok", out var okEl);
-                var failed = root.TryGetProperty("failed", out var fEl) && fEl.ValueKind == System.Text.Json.JsonValueKind.Number ? fEl.GetInt32() : 0;
-                if (!okProp || !okEl.GetBoolean() || failed > 0)
-                {
-                    var err = root.TryGetProperty("error", out var eEl) ? eEl.GetString() : "";
-                    if (string.IsNullOrWhiteSpace(err) && root.TryGetProperty("failures", out var fl) && fl.ValueKind == System.Text.Json.JsonValueKind.Array)
-                        err = string.Join("；", fl.EnumerateArray().Take(3).Select(x => x.GetString()));
-                    throw new InvalidOperationException($"{stageText}失败：{err ?? stderr}");
-                }
-                return;
-            }
-        }
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"{stageText}失败（退出码 {p.ExitCode}）：{stderr ?? stdout}");
     }
 
     private static void CollectMpqGroups(string root, string dir, List<(string, string)> output)

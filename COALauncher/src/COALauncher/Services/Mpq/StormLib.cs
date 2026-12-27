@@ -174,7 +174,11 @@ public static class StormLib
             if (!File.Exists(path) || new FileInfo(path).Length != data.Length)
                 File.WriteAllBytes(path, data);
             NativeLibrary.SetDllImportResolver(asm, (name, assembly, searchPath) =>
-                name.Equals(Lib, StringComparison.OrdinalIgnoreCase) ? NativeLibrary.Load(path) : IntPtr.Zero);
+            {
+                if (name.Equals(Lib, StringComparison.OrdinalIgnoreCase)) return NativeLibrary.Load(path);
+                if (name.Equals("mpq.dll", StringComparison.OrdinalIgnoreCase)) return LibMpqNative.EnsureLoaded();
+                return IntPtr.Zero;
+            });
             NativeLibrary.Load(path);
             _loaded = true;
             Version = $"9.x x64（{data.Length / 1024} KB）";
