@@ -1110,28 +1110,18 @@ public sealed class UpdateService
             var zip = Path.Combine(zipDir, Sanitize(release.AssetName));
             await EnsureZipDownloadedAsync(release, zip, message => progress?.Report((message, index * 100.0 / queue.Count)), token);
 
-            progress?.Report(($"正在解压 {release.Version}…", index * 100.0 / queue.Count + 5.0 / queue.Count));
+            var basePct = index * 100.0 / queue.Count;
+            var span = 100.0 / queue.Count;
             var temp = Path.Combine(WorkRoot, "extract", $"{stamp}-{index}");
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
-            ZipFile.ExtractToDirectory(zip, temp, true);
+            await ExtractWithProgressAsync(zip, temp, progress, token, basePct + span * 0.05, basePct + span * 0.45).ConfigureAwait(false);
 
-            var serverRoot = FindContentRoot(temp, new[] { "worldserver.exe", "authserver.exe" }, new[] { "configs", "Settings" });
-            var clientRoot = FindContentRoot(temp, new[] { _config.ClientExecutable, "Ascension.exe", "Wow.exe" }, new[] { "Data" });
+            var layout = ResolveLayout(temp, _config.ClientExecutable);
+            if (layout.Tasks.Count == 0)
+                throw new InvalidOperationException($"更新包 {release.Version} 里找不到服务端或客户端内容。");
             var backup = Path.Combine(BackupRoot, $"{stamp}-{index}");
-            var serverFiles = 0;
-            var clientFiles = 0;
-
-            if (serverRoot != null)
-                serverFiles = CopyTree(serverRoot, ServerTarget, backup, "Server", token,
-                    relative => relative.StartsWith("Backups" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                || relative.StartsWith("logs" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                || relative.Contains(@"Tools\Dashboard\data", StringComparison.OrdinalIgnoreCase));
-
-            if (clientRoot != null && !string.IsNullOrEmpty(ClientTarget))
-                clientFiles = CopyTree(clientRoot, ClientTarget, backup, "Client", token,
-                    relative => relative.StartsWith("WTF" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                || relative.StartsWith("Cache" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            var (serverFiles, clientFiles) = ApplyLayout(layout, backup, token, progress, basePct + span * 0.45, basePct + span * 0.95);
 
             var addedFiles = ReadAddedList(Path.Combine(backup, "added-files.txt"));
             var entryAt = AppendHistory(new UpdateHistoryEntry
@@ -1278,6 +1268,9 @@ public sealed class UpdateService
         }
     }
 
+    //By leewheel 20261227 修复 zip 目录识别：精确标记（worldserver.exe / Ascension.exe）优先，
+    // 禁止用顶层 configs 目录把整个 zip 根误判成服务端根（实弹：12-15 与 12-27 完整包都被装成
+    // Server\server\worldserver.exe，真正的 Server\worldserver.exe 从未被覆盖）。
     private static string FindContentRoot(string temp, string[] markers, string[] folders)
     {
         bool Looks(string dir) => markers.Any(m => File.Exists(Path.Combine(dir, m)))
@@ -1291,12 +1284,184 @@ public sealed class UpdateService
         return null;
     }
 
-    private int CopyTree(string from, string to, string backup, string label, CancellationToken token, Func<string, bool> skip)
+    private sealed class PackageCopyTask
+    {
+        public string From;
+        public string To;
+        public string Label;
+        public string Phase;
+        public Func<string, bool> ExtraSkip;
+    }
+
+    private sealed class PackageLayout
+    {
+        public readonly List<PackageCopyTask> Tasks = new();
+        public long ExpectedCoreSize; // zip 内 worldserver.exe 的字节数，0 表示包里没有核心
+    }
+
+    private static bool HasCoreExe(string dir) =>
+        File.Exists(Path.Combine(dir, "worldserver.exe")) || File.Exists(Path.Combine(dir, "authserver.exe"));
+
+    private static bool HasClientMarker(string dir) =>
+        File.Exists(Path.Combine(dir, "Ascension.exe")) || File.Exists(Path.Combine(dir, "Wow.exe"))
+        || Directory.Exists(Path.Combine(dir, "Data"));
+
+    private PackageLayout ResolveLayout(string temp, string clientExecutable)
+    {
+        var layout = new PackageLayout();
+        string serverRoot = null;
+        foreach (var cand in new[] { Path.Combine(temp, "server"), Path.Combine(temp, "Server"), temp })
+            if (HasCoreExe(cand)) { serverRoot = cand; break; }
+        if (serverRoot == null)
+            serverRoot = FindContentRoot(temp, new[] { "worldserver.exe", "authserver.exe" }, new[] { "configs", "Settings" });
+
+        var clientMarkers = new[] { clientExecutable, "Ascension.exe", "Wow.exe" }
+            .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        string clientRoot = null;
+        foreach (var cand in new[] { Path.Combine(temp, "client"), Path.Combine(temp, "Client"), temp })
+            if (!string.Equals(cand, serverRoot, StringComparison.OrdinalIgnoreCase) && HasClientMarker(cand))
+            { clientRoot = cand; break; }
+        if (clientRoot == null)
+            clientRoot = FindContentRoot(temp, clientMarkers, new[] { "Data" });
+        if (string.Equals(clientRoot, serverRoot, StringComparison.OrdinalIgnoreCase)) clientRoot = null;
+
+        if (serverRoot != null)
+        {
+            layout.Tasks.Add(new PackageCopyTask { From = serverRoot, To = ServerTarget, Label = "Server", Phase = "服务端" });
+            var core = Path.Combine(serverRoot, "worldserver.exe");
+            if (File.Exists(core)) layout.ExpectedCoreSize = new FileInfo(core).Length;
+        }
+
+        // zip 顶层散项（configs / CoA-Bots / Runtime / dbcheck 等）落回 ServerTarget 同名目录；
+        // 排除 serverRoot 与 clientRoot，避免把整包重复复制或再生成 Server\server、Server\client 嵌套目录
+        if (!string.Equals(serverRoot, temp, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(temp))
+            {
+                if (string.Equals(dir, serverRoot, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(dir, clientRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                var name = Path.GetFileName(dir);
+                if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("logs", StringComparison.OrdinalIgnoreCase)) continue;
+                layout.Tasks.Add(new PackageCopyTask
+                {
+                    From = dir,
+                    To = Path.Combine(ServerTarget, name),
+                    Label = "Server",
+                    Phase = "附加 " + name,
+                });
+            }
+        }
+
+        if (clientRoot != null && !string.IsNullOrEmpty(ClientTarget))
+            layout.Tasks.Add(new PackageCopyTask
+            {
+                From = clientRoot,
+                To = ClientTarget,
+                Label = "Client",
+                Phase = "客户端",
+                ExtraSkip = relative => relative.StartsWith("WTF" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                                        || relative.StartsWith("Cache" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
+            });
+        return layout;
+    }
+
+    // 安装后强校验：核心 exe 必须真正落到 ServerTarget 根且大小与包内一致，否则不写成功历史、不推进基线
+    private void VerifyCoreLanded(PackageLayout layout)
+    {
+        if (layout.ExpectedCoreSize <= 0) return;
+        var landed = Path.Combine(ServerTarget, "worldserver.exe");
+        var actual = File.Exists(landed) ? new FileInfo(landed).Length : -1;
+        if (actual != layout.ExpectedCoreSize)
+            throw new InvalidOperationException(
+                $"安装校验失败：{landed} 未覆盖到位（期望 {layout.ExpectedCoreSize} 字节，实际 {(actual < 0 ? "文件不存在" : actual + " 字节")}）。已中止，未写入更新记录。");
+    }
+
+    // 逐条目解压并上报进度；在后台线程调用，UI 线程保持响应；带 zip-slip 防护与取消
+    private static async Task<int> ExtractWithProgressAsync(string zipPath, string temp,
+        IProgress<(string message, double percent)> progress, CancellationToken token, double fromPct, double toPct)
+    {
+        Directory.CreateDirectory(temp);
+        using var archive = ZipFile.OpenRead(zipPath);
+        var entries = archive.Entries.Where(e => !string.IsNullOrEmpty(e.FullName)).ToList();
+        var totalBytes = entries.Sum(e => (long)e.Length);
+        var rootFull = Path.GetFullPath(temp).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        long doneBytes = 0;
+        int doneEntries = 0;
+        var last = DateTime.MinValue;
+        var buf = new byte[131072];
+        foreach (var entry in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            var target = Path.GetFullPath(Path.Combine(temp, entry.FullName));
+            if (!target.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("更新包内存在非法路径：" + entry.FullName);
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(target);
+                doneEntries++;
+                continue;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(target) ?? temp);
+            await using (var src = entry.Open())
+            await using (var dst = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true))
+            {
+                int read;
+                while ((read = await src.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+                {
+                    await dst.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
+                    doneBytes += read;
+                    if ((DateTime.UtcNow - last).TotalMilliseconds >= 150)
+                    {
+                        last = DateTime.UtcNow;
+                        var ratio = totalBytes > 0
+                            ? (double)doneBytes / totalBytes
+                            : (double)doneEntries / Math.Max(1, entries.Count);
+                        progress?.Report(($"解压更新包：{doneEntries}/{entries.Count} 项，{doneBytes / 1048576.0:0}/{totalBytes / 1048576.0:0} MB",
+                            fromPct + (toPct - fromPct) * ratio));
+                    }
+                }
+            }
+            doneEntries++;
+        }
+        progress?.Report(($"解压完成：{doneEntries} 项", toPct));
+        return doneEntries;
+    }
+
+    private (int ServerFiles, int ClientFiles) ApplyLayout(PackageLayout layout, string backup,
+        CancellationToken token, IProgress<(string message, double percent)> progress, double fromPct, double toPct)
+    {
+        var tasks = layout.Tasks;
+        var serverFiles = 0;
+        var clientFiles = 0;
+        for (var i = 0; i < tasks.Count; i++)
+        {
+            var t = tasks[i];
+            var segFrom = fromPct + (toPct - fromPct) * i / tasks.Count;
+            var segTo = fromPct + (toPct - fromPct) * (i + 1) / tasks.Count;
+            var n = CopyTree(t.From, t.To, backup, t.Label, token,
+                relative => relative.StartsWith("Backups" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                            || relative.StartsWith("logs" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                            || relative.Contains(@"Tools\Dashboard\data", StringComparison.OrdinalIgnoreCase)
+                            || (t.ExtraSkip != null && t.ExtraSkip(relative)),
+                progress, segFrom, segTo, t.Phase);
+            if (t.Label == "Client") clientFiles += n; else serverFiles += n;
+        }
+        VerifyCoreLanded(layout);
+        return (serverFiles, clientFiles);
+    }
+
+    private int CopyTree(string from, string to, string backup, string label, CancellationToken token,
+        Func<string, bool> skip, IProgress<(string message, double percent)> progress = null,
+        double fromPct = 0, double toPct = 0, string phaseName = "")
     {
         if (string.IsNullOrEmpty(to)) return 0;
+        var files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList();
+        var total = files.Count;
         var count = 0;
         var added = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        var last = DateTime.MinValue;
+        foreach (var file in files)
         {
             token.ThrowIfCancellationRequested();
             var relative = Path.GetRelativePath(from, file);
@@ -1315,6 +1480,12 @@ public sealed class UpdateService
             }
             File.Copy(file, target, true);
             count++;
+            if ((DateTime.UtcNow - last).TotalMilliseconds >= 150 || count == total)
+            {
+                last = DateTime.UtcNow;
+                var pct = fromPct + (toPct - fromPct) * count / Math.Max(1, total);
+                progress?.Report(($"{phaseName}安装：{count}/{total} 个文件（{Path.GetFileName(file)}）", pct));
+            }
         }
         //By leewheel 20261224 记录本次安装新增的文件（回滚时把它们移走，不留垃圾），存到备份目录 added-files.txt
         if (added.Count > 0)
@@ -1350,21 +1521,12 @@ public sealed class UpdateService
         var temp = Path.Combine(WorkRoot, "extract", stamp + "-zip");
         if (Directory.Exists(temp)) Directory.Delete(temp, true);
         Directory.CreateDirectory(temp);
-        progress?.Report(("解压更新包…", 5));
-        ZipFile.ExtractToDirectory(zipPath, temp, true);
+        await ExtractWithProgressAsync(zipPath, temp, progress, token, 5, 45).ConfigureAwait(false);
 
-        var serverRoot = FindContentRoot(temp, new[] { "worldserver.exe", "authserver.exe" }, new[] { "configs", "Settings" });
-        var clientRoot = FindContentRoot(temp, new[] { _config.ClientExecutable, "Ascension.exe", "Wow.exe" }, new[] { "Data" });
-        if (serverRoot == null && clientRoot == null)
+        var layout = ResolveLayout(temp, _config.ClientExecutable);
+        if (layout.Tasks.Count == 0)
             throw new InvalidOperationException("这个 zip 里找不到服务端（worldserver.exe / configs）或客户端（Data）内容，不是整合包更新包。");
-
-        var serverFiles = serverRoot == null ? 0 : CopyTree(serverRoot, ServerTarget, backup, "Server", token,
-            relative => relative.StartsWith("Backups" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        || relative.StartsWith("logs" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        || relative.Contains(@"Tools\Dashboard\data", StringComparison.OrdinalIgnoreCase));
-        var clientFiles = clientRoot == null || string.IsNullOrEmpty(ClientTarget) ? 0 : CopyTree(clientRoot, ClientTarget, backup, "Client", token,
-            relative => relative.StartsWith("WTF" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        || relative.StartsWith("Cache" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        var (serverFiles, clientFiles) = ApplyLayout(layout, backup, token, progress, 45, 95);
 
         var version = ReleaseUpdate.NormalizeVersion(Path.GetFileNameWithoutExtension(zipPath));
         var zipSize = new FileInfo(zipPath).Length;

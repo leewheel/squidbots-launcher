@@ -490,7 +490,9 @@ public sealed class UpdateViewModel : PageViewModel
         {
             var progress = new Progress<(string message, double percent)>(p => { Stage = p.message; Progress = p.percent; });
             StatusText = $"正在安装 {title}…";
-            var message = await App.Update.InstallQueueAsync(queue, progress, _runCts.Token);
+            //By leewheel 20261227 解压/备份/覆盖是 CPU+磁盘密集型同步操作，必须丢到线程池，
+            // 否则 UI 线程被阻塞：窗口卡死、进度条停在 5% 不动、连取消按钮都点不了
+            var message = await Task.Run(() => App.Update.InstallQueueAsync(queue, progress, _runCts.Token), _runCts.Token);
             StatusText = message;
             Stage = "安装完成";
             Progress = 100;
@@ -578,7 +580,8 @@ public sealed class UpdateViewModel : PageViewModel
         {
             var progress = new Progress<(string message, double percent)>(p => { Stage = p.message; Progress = p.percent; });
             StatusText = "正在安装本地更新包…";
-            var message = await App.Update.InstallZipAsync(file, progress, _runCts.Token);
+            //By leewheel 20261227 同上：本地 zip 解压与 1.6GB 文件覆盖全部走后台线程，UI 保持可响应
+            var message = await Task.Run(() => App.Update.InstallZipAsync(file, progress, _runCts.Token), _runCts.Token);
             StatusText = message;
             Ui.Info("安装完成", message);
         }
