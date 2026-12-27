@@ -148,11 +148,10 @@ public static class LibMpqUpdater
         //  · update 增量事务每次写一条要原子拷贝一次原档（187MB 档实测 ~0.5s/条）→ 适合改动条数少的档；
         //  · Rebuild 流式合并重建只写一遍，但需处理全部旧条目（4640 条实测 13s，而 76204 块的 patch-I 要几十分钟）
         //    → 适合待改条目多且原档总块数适中的档。
+        // 实测：update 增量事务在大档上会保留旧块垃圾（patch-I 355MB 膨胀到 2.4GB）且每次拷贝越来越慢；
+        // 而流式合并重建经并行预解压优化后既紧凑又够快。因此除极小改动外一律走流式合并重建。
         var snap = ReadSnapshot(archivePath, items.Select(i => i.ArcName));
-        double archiveMb = new FileInfo(archivePath).Length / 1048576.0;
-        double estUpdate = items.Count * Math.Max(0.25, archiveMb * 0.0025);
-        double estRebuild = (snap.LiveBlocks.Count + items.Count * 0.2) * 0.004;
-        if (estUpdate <= estRebuild)
+        if (items.Count <= 5 && snap.LiveBlocks.Count <= 5000)
         {
             log?.Invoke($"{Path.GetFileName(archivePath)} 选择增量事务（改 {items.Count} 条/原档 {snap.LiveBlocks.Count} 块）");
             DoSmallBatchUpdate(archivePath, items, progress, token, result, log);
@@ -251,54 +250,74 @@ public static class LibMpqUpdater
             const int BufSize = 1024 * 1024;
             buf = Marshal.AllocHGlobal(BufSize);
 
-            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_open(out var srcHandle, archivePath, -1), "打开源档读取流");
             int written = 0;
-            try
-            {
-                for (int i = 0; i < plan.Count; i++)
+            const int WindowSize = 512;
+            for (int start = 0; start < plan.Count; start += WindowSize)
                 {
                     token.ThrowIfCancellationRequested();
-                    var item = plan[i];
-                    if (item.FromSource)
+                    int end = Math.Min(plan.Count, start + WindowSize);
+                    // 本窗口内未变旧条目并行解压进内存（各自独立 archive 只读句柄，绝不跨线程共享句柄）
+                    var windowData = new byte[end - start][];
+                    // 每个并行工作线程持有独立 archive 只读句柄，窗口结束统一关闭回收
+                    var localHandles = new System.Collections.Concurrent.ConcurrentQueue<IntPtr>();
                     {
-                        if (i % 10 == 0 || i == plan.Count - 1)
-                            progress?.Invoke(i, plan.Count, $"重写未变条目 {item.Name}");
-                        LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__writer_begin(dst, item.Name, LibFileSize(srcHandle, item.SourceIndex), ref opt, out IntPtr writer), "开始写入 " + item.Name);
-                        CopyStreamToWriter(srcHandle, item.SourceIndex, writer, buf, BufSize);
-                        LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__writer_finish(writer), "完成写入 " + item.Name);
-                    }
-                    else
-                    {
-                        progress?.Invoke(i, plan.Count, "注入 " + item.Name);
-                        var len = new FileInfo(item.DiskFile).Length;
-                        LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__writer_begin(dst, item.Name, len, ref opt, out IntPtr writer), "开始写入 " + item.Name);
-                        using (var fs = new FileStream(item.DiskFile, FileMode.Open, FileAccess.Read, FileShare.Read, BufSize))
+                        var tl = new ThreadLocal<IntPtr>(() =>
                         {
-                            long remain = len;
-                            while (remain > 0)
+                            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_open(out var h, archivePath, -1), "并行打开源档");
+                            localHandles.Enqueue(h);
+                            return h;
+                        }, trackAllValues: false);
+                        Parallel.For(start, end, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, idx =>
+                        {
+                            var item = plan[idx];
+                            if (!item.FromSource) return;
+                            var h = tl.Value;
+                            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_size_unpacked(h, item.SourceIndex, out long size), "读取源条目大小");
+                            if (size == 0) { windowData[idx - start] = Array.Empty<byte>(); return; }
+                            var bytes = new byte[size];
+                            var gch = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                            try
                             {
-                                int want = (int)Math.Min(BufSize, remain);
-                                int off = 0;
-                                while (off < want)
-                                {
-                                    int n = fs.Read(managedChunk, off, want - off);
-                                    if (n <= 0) throw new InvalidOperationException("源文件提前结束：" + item.DiskFile);
-                                    off += n;
-                                }
-                                Marshal.Copy(managedChunk, 0, buf, want);
-                                LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__writer_write(writer, buf, want), "写入数据 " + item.Name);
-                                remain -= want;
+                                LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__file_read(h, item.SourceIndex, gch.AddrOfPinnedObject(), size, out long got), "并行读取源条目");
+                                if (got != size) throw new InvalidOperationException($"源条目读取长度不符 {item.Name}：{got} ≠ {size}");
                             }
-                        }
-                        LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__writer_finish(writer), "完成写入 " + item.Name);
+                            finally { gch.Free(); }
+                            windowData[idx - start] = bytes;
+                        });
+                        while (localHandles.TryDequeue(out var h)) LibMpqNative.libmpq__archive_close(h);
                     }
-                    written++;
-                }
 
-                // 与 MPQEditor ArchiveMaintenance.Rebuild 一致：靠 CreateListfile 标志由库自动维护 (listfile)，
-                // 不再手动 archive_add_path 同名保留文件（两者叠加会导致内部表损坏、close 崩溃）。
+                    // 主线程顺序写入本窗口（incoming 直接传文件路径，未变条目内存直写）
+                    for (int k = start; k < end; k++)
+                    {
+                        var item = plan[k];
+                        progress?.Invoke(k, plan.Count, item.FromSource ? $"重写未变条目 {item.Name}" : $"注入 {item.Name}");
+                        if (item.FromSource)
+                        {
+                            var bytes = windowData[k - start] ?? Array.Empty<byte>();
+                            if (bytes.Length == 0)
+                            {
+                                var g0 = GCHandle.Alloc(Array.Empty<byte>(), GCHandleType.Pinned);
+                                try { LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_add_data(dst, item.Name, g0.AddrOfPinnedObject(), 0, ref opt), "写入空条目 " + item.Name); }
+                                finally { g0.Free(); }
+                            }
+                            else
+                            {
+                                var gch = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                                try { LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_add_data(dst, item.Name, gch.AddrOfPinnedObject(), bytes.Length, ref opt), "写入未变条目 " + item.Name); }
+                                finally { gch.Free(); }
+                            }
+                            windowData[k - start] = null;
+                        }
+                        else
+                        {
+                            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_add_path(dst, item.Name, item.DiskFile, ref opt), "写入注入条目 " + item.Name);
+                        }
+                        written++;
+                    }
             }
-            finally { LibMpqNative.libmpq__archive_close(srcHandle); }
+
+            // 与 MPQEditor ArchiveMaintenance.Rebuild 一致：靠 CreateListfile 标志由库自动维护 (listfile)。
 
             LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_close(dst), "收尾临时归档");
             dst = IntPtr.Zero;

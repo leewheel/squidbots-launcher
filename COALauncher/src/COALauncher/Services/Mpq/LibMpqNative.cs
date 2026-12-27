@@ -211,6 +211,10 @@ public static class LibMpqNative
 
     // 直接写入（重建用）
     [DllImport(Dll, CallingConvention = Cc)]
+    public static extern int libmpq__archive_add_data(IntPtr archive,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, IntPtr data, long size, ref MpqFileOptions options);
+
+    [DllImport(Dll, CallingConvention = Cc)]
     public static extern int libmpq__archive_add_path(IntPtr archive,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string filename,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string sourcePath, ref MpqFileOptions options);
