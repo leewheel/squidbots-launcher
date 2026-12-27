@@ -144,6 +144,75 @@ public static class LibMpqUpdater
     private static void DoTransactionInject(string archivePath, List<(string ArcName, string DiskFile)> items,
         Action<int, int, string> progress, CancellationToken token, LibMpqInjectResult result, Action<string> log)
     {
+        // 两条路径均来自 MPQEditor，按实测代价选优（实弹数据）：
+        //  · update 增量事务每次写一条要原子拷贝一次原档（187MB 档实测 ~0.5s/条）→ 适合改动条数少的档；
+        //  · Rebuild 流式合并重建只写一遍，但需处理全部旧条目（4640 条实测 13s，而 76204 块的 patch-I 要几十分钟）
+        //    → 适合待改条目多且原档总块数适中的档。
+        var snap = ReadSnapshot(archivePath, items.Select(i => i.ArcName));
+        double archiveMb = new FileInfo(archivePath).Length / 1048576.0;
+        double estUpdate = items.Count * Math.Max(0.25, archiveMb * 0.0025);
+        double estRebuild = (snap.LiveBlocks.Count + items.Count * 0.2) * 0.004;
+        if (estUpdate <= estRebuild)
+        {
+            log?.Invoke($"{Path.GetFileName(archivePath)} 选择增量事务（改 {items.Count} 条/原档 {snap.LiveBlocks.Count} 块）");
+            DoSmallBatchUpdate(archivePath, items, progress, token, result, log);
+        }
+        else
+        {
+            log?.Invoke($"{Path.GetFileName(archivePath)} 选择流式合并重建（改 {items.Count} 条/原档 {snap.LiveBlocks.Count} 块）");
+            DoStreamRebuildMerge(archivePath, items, progress, token, result, log);
+        }
+    }
+
+    // MPQEditor MpqArchiveService.CommitEdits 原版移植：update_begin → add/replace → commit，失败 abort 回滚
+    private static void DoSmallBatchUpdate(string archivePath, List<(string ArcName, string DiskFile)> items,
+        Action<int, int, string> progress, CancellationToken token, LibMpqInjectResult result, Action<string> log)
+    {
+        var existing = ReadSnapshot(archivePath, items.Select(i => i.ArcName)).KnownNames;
+        const int maxAttempts = 4;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__update_begin(out IntPtr update, archivePath), "开启编辑事务");
+            bool consumed = false;
+            try
+            {
+                var opt = LibMpqNative.BuildFileOptions(MpqCompression.Zlib);
+                result.Added = 0; result.Replaced = 0;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var (name, disk) = items[i];
+                    progress?.Invoke(i + 1, items.Count, "事务写入 " + name);
+                    bool isExists = existing.Contains(name);
+                    int rc = isExists ? LibMpqNative.libmpq__update_replace_path(update, name, disk, ref opt)
+                                      : LibMpqNative.libmpq__update_add_path(update, name, disk, ref opt);
+                    LibMpqNative.ThrowIfFailed(rc, $"写入条目 {name}");
+                    if (isExists) result.Replaced++; else result.Added++;
+                }
+                int rcCommit = LibMpqNative.libmpq__update_commit(update);
+                consumed = true;
+                LibMpqNative.ThrowIfFailed(rcCommit, "提交编辑事务");
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                if (!consumed) { try { LibMpqNative.libmpq__update_abort(update); } catch { } }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (!consumed) { try { LibMpqNative.libmpq__update_abort(update); } catch { } }
+                if (attempt >= maxAttempts) throw;
+                log?.Invoke($"{Path.GetFileName(archivePath)} 提交重试 {attempt}/{maxAttempts - 1}：{ex.Message}");
+                Thread.Sleep(attempt * 1200);
+            }
+        }
+    }
+
+    private static void DoStreamRebuildMerge(string archivePath, List<(string ArcName, string DiskFile)> items,
+        Action<int, int, string> progress, CancellationToken token, LibMpqInjectResult result, Action<string> log)
+    {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var snap = ReadSnapshot(archivePath, items.Select(i => i.ArcName));
         var incoming = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
