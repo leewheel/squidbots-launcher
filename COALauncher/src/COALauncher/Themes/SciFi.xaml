@@ -34,8 +34,8 @@
   <SolidColorBrush x:Key="AccentDim" Color="{StaticResource ColAccentDim}"/>
   <SolidColorBrush x:Key="Violet" Color="{StaticResource ColViolet}"/>
   <SolidColorBrush x:Key="Gold" Color="{StaticResource ColGold}"/>
-  <SolidColorBrush x:Key="Text" Color="{StaticResource ColText}"/>
-  <SolidColorBrush x:Key="Muted" Color="{StaticResource ColMuted}"/>
+  <SolidColorBrush x:Key="Text" Color="#FFF5F6F6"/>
+  <SolidColorBrush x:Key="Muted" Color="#FFA7ACB1"/>
   <SolidColorBrush x:Key="Ok" Color="{StaticResource ColOk}"/>
   <SolidColorBrush x:Key="Warn" Color="{StaticResource ColWarn}"/>
   <SolidColorBrush x:Key="Bad" Color="{StaticResource ColBad}"/>
@@ -97,7 +97,7 @@
   <SolidColorBrush x:Key="QuickCardBg" Color="#CC0B1B27"/>
   <SolidColorBrush x:Key="AccentIconBg" Color="#331F4B60"/>
   <SolidColorBrush x:Key="RowHoverBg" Color="#141E3B4F"/>
-  <SolidColorBrush x:Key="MonoFg" Color="#FFBFE6F5"/>
+  <SolidColorBrush x:Key="MonoFg" Color="#FFCED1D4"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#3322C7E0"/>
   <SolidColorBrush x:Key="AccentHoverBg" Color="#1A22C7E0"/>
   <SolidColorBrush x:Key="AccentSelectedBg" Color="#1422C7E0"/>
@@ -109,10 +109,13 @@
 
   <!--By leewheel 20261227 语义派生令牌：默认值为「科幻青」主题的派生结果，运行时由 ThemeService.Apply 按所选主题原地热更新。
        所有页面与样式统一引用这些令牌，彻底消灭硬编码青蓝色与低对比灰蓝字-->
-  <SolidColorBrush x:Key="TextBright" Color="#FFE6F6FF"/>
-  <SolidColorBrush x:Key="TextSoft" Color="#FFC2DCEB"/>
-  <SolidColorBrush x:Key="TextDim" Color="#FFA0BFD1"/>
-  <SolidColorBrush x:Key="AccentText" Color="#FF5AE4FF"/>
+  <SolidColorBrush x:Key="TextPrimary" Color="#FFF5F6F6"/>
+  <SolidColorBrush x:Key="TextSecondary" Color="#FFCED1D4"/>
+  <SolidColorBrush x:Key="TextTertiary" Color="#FFA7ACB1"/>
+  <SolidColorBrush x:Key="TextBright" Color="#FFF5F6F6"/>
+  <SolidColorBrush x:Key="TextSoft" Color="#FFCED1D4"/>
+  <SolidColorBrush x:Key="TextDim" Color="#FFA7ACB1"/>
+  <SolidColorBrush x:Key="AccentText" Color="#FF6BE6FC"/>
   <SolidColorBrush x:Key="SurfaceDeep" Color="#FF060D16"/>
   <SolidColorBrush x:Key="SurfaceAlt" Color="#FF0B1D2A"/>
   <SolidColorBrush x:Key="SurfaceHover" Color="#FF123349"/>
@@ -133,14 +136,14 @@
   <SolidColorBrush x:Key="NavPillHoverBg" Color="#FF0C2733"/>
   <SolidColorBrush x:Key="NavPillBorder" Color="#FF1A5770"/>
   <SolidColorBrush x:Key="ToolTileBg" Color="#FF08141F"/>
-  <SolidColorBrush x:Key="ToolTileFg" Color="#FFC2DCEB"/>
-  <SolidColorBrush x:Key="ToolTileIcon" Color="#FF25A0BB"/>
+  <SolidColorBrush x:Key="ToolTileFg" Color="#FFCED1D4"/>
+  <SolidColorBrush x:Key="ToolTileIcon" Color="#FFCED1D4"/>
   <SolidColorBrush x:Key="ToolTileBorder" Color="#FF102F42"/>
-  <SolidColorBrush x:Key="LinkBtnFg" Color="#FFC2DCEB"/>
+  <SolidColorBrush x:Key="LinkBtnFg" Color="#FFCED1D4"/>
   <SolidColorBrush x:Key="RowBtnBg" Color="#FF0D2130"/>
   <SolidColorBrush x:Key="RowBtnBorder" Color="#FF1E4960"/>
-  <SolidColorBrush x:Key="SwitchTrackOff" Color="#FF0D2432"/>
-  <SolidColorBrush x:Key="SwitchKnobOff" Color="#FF96B7CA"/>
+  <SolidColorBrush x:Key="SwitchTrackOff" Color="#FF22303C"/>
+  <SolidColorBrush x:Key="SwitchKnobOff" Color="#FFCED1D4"/>
   <SolidColorBrush x:Key="ScrollThumb" Color="#FF1B5F77"/>
   <SolidColorBrush x:Key="ProgressTrack" Color="#FF0F2939"/>
   <SolidColorBrush x:Key="ChipToggleBg" Color="#FF081520"/>
@@ -289,8 +292,9 @@
     <Setter Property="Background" Value="{DynamicResource ChipBg}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="20"/>
-    <Setter Property="Padding" Value="10,3"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="Padding" Value="9,3"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextSecondary}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
@@ -578,7 +582,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="bd" Background="{DynamicResource NavPillBg}" BorderBrush="{DynamicResource NavPillBorder}" BorderThickness="1" CornerRadius="12" Padding="12,4">
+          <Border x:Name="bd" Background="{DynamicResource NavPillBg}" BorderBrush="{DynamicResource NavPillBorder}" BorderThickness="1" CornerRadius="6" Padding="11,4">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -735,8 +739,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal">
-            <Border x:Name="track" Width="38" Height="20" CornerRadius="10" Background="{DynamicResource SwitchTrackOff}" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
-              <Ellipse x:Name="knob" Width="14" Height="14" Fill="{DynamicResource SwitchKnobOff}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+            <Border x:Name="track" Width="40" Height="20" CornerRadius="10" Background="{DynamicResource SwitchTrackOff}" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center">
+              <Ellipse x:Name="knob" Width="12" Height="12" Fill="{DynamicResource SwitchKnobOff}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
             </Border>
             <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
@@ -909,7 +913,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="20" Padding="10,4">
+          <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="6" Padding="10,4">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>

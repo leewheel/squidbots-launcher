@@ -14,7 +14,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="16" Padding="12,5">
+            <Border x:Name="bd" Background="{DynamicResource ChipItemBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="6" Padding="12,5">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>

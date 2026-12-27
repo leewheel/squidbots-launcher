@@ -47,7 +47,7 @@
                     <TextBlock Text="{Binding Palette.Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="NoWrap"/>
                     <TextBlock Text="{Binding Palette.Desc}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" TextWrapping="NoWrap"/>
                   </StackPanel>
-                  <Border x:Name="checkBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Width="24" Height="24" CornerRadius="12"
+                  <Border x:Name="checkBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Width="24" Height="24" CornerRadius="6"
                           Background="{DynamicResource Accent}" Visibility="Collapsed">
                     <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource CtaInk}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>

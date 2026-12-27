@@ -82,7 +82,11 @@ public sealed class ThemePalette
     public string AccentSelection { get; init; } = "";
 
     // ===== 语义派生令牌：由 6 套主题的基础色确定性派生，彻底消除 XAML 里的硬编码青蓝/低对比文字 =====
-    // 所有值在 ThemeService 静态构造中由 Derive() 一次性算好，切主题时和基础令牌一起热更新。
+    // 文本层级借鉴 WPF-UI（Fluent 2）：Primary/Secondary/Tertiary 用「中性白 + 与主题底色轻微调和」，
+    // 不用带色相的 Muted 承托正文，保证 6 套主题下文字干净统一，只由 Accent 承担色彩点缀。
+    public string TextPrimary { get; private set; } = "";
+    public string TextSecondary { get; private set; } = "";
+    public string TextTertiary { get; private set; } = "";
     public string TextBright { get; private set; } = "";
     public string TextSoft { get; private set; } = "";
     public string TextDim { get; private set; } = "";
@@ -143,15 +147,17 @@ public sealed class ThemePalette
     /// <summary>根据主题基础色派生全部语义令牌，并对次级文字做 WCAG 对比度兜底。</summary>
     internal void Derive()
     {
-        TextBright = Mix(Text, "#FFFFFFFF", 0.28);
-        TextSoft = Mix(Text, Muted, 0.28);
-        AccentText = Mix(Accent, Text, 0.22);
+        // Fluent 2 文本层级：中性白叠加，避免紫/蓝/灰主题下正文发色、发灰
+        TextPrimary = Mix(Panel, "#FFFFFFFF", 0.96);
+        TextSecondary = Mix(Panel, "#FFFFFFFF", 0.80);
+        TextTertiary = Mix(Panel, "#FFFFFFFF", 0.64);
+        for (int i = 0; i < 12 && Contrast(TextTertiary, Panel) < 6.0; i++)
+            TextTertiary = Mix(TextTertiary, "#FFFFFFFF", 0.10);
 
-        // 原先 #FF5E8298 / #FF6C93A8 一类灰蓝字在部分主题下仅 ~2.6:1，几乎看不清；
-        // 这里以 5.0:1 为下限向正文色提亮，保证 6 套主题全部达到 WCAG AA 以上。
-        TextDim = Mix(Muted, Text, 0.35);
-        for (int i = 0; i < 12 && Contrast(TextDim, Panel) < 5.0; i++)
-            TextDim = Mix(TextDim, Text, 0.15);
+        TextBright = TextPrimary;
+        TextSoft = TextSecondary;
+        TextDim = TextTertiary;
+        AccentText = Mix(Accent, TextPrimary, 0.28);
 
         SurfaceDeep = Mix(BgDeep, Panel, 0.32);
         SurfaceAlt = Mix(Panel, PanelAlt, 0.45);
@@ -182,8 +188,9 @@ public sealed class ThemePalette
         LinkBtnFg = TextSoft;
         RowBtnBg = Mix(BtnBg, Panel, 0.30);
         RowBtnBorder = Mix(BtnBorder, Line, 0.35);
-        SwitchTrackOff = Mix(InputBg, Line, 0.30);
-        SwitchKnobOff = Mix(Muted, Text, 0.25);
+        // WPF-UI Fluent 2 ToggleSwitch：关闭态用中性白低透明叠层 + 亮灰拇指，开启态由 Accent 接管
+        SwitchTrackOff = Mix(Panel, "#FFFFFFFF", 0.10);
+        SwitchKnobOff = TextSecondary;
         ScrollThumb = Mix(Line, AccentDim, 0.40);
         ProgressTrack = Mix(InputBg, Line, 0.40);
         ChipToggleBg = Mix(Panel, BgDeep, 0.25);
@@ -424,8 +431,9 @@ public static class ThemeService
         SetSolid(res, "BgBase", p.BgBase);
         SetSolid(res, "Panel", p.Panel);
         SetSolid(res, "PanelAlt", p.PanelAlt);
-        SetSolid(res, "Text", p.Text);
-        SetSolid(res, "Muted", p.Muted);
+        // 文本统一走中性白灰层级（Fluent 2），基础色中的带色相 Text/Muted 不再用于正文
+        SetSolid(res, "Text", p.TextPrimary);
+        SetSolid(res, "Muted", p.TextTertiary);
 
         SetSolid(res, "HeaderBg", p.HeaderBg);
         SetSolid(res, "NavBarBg", p.NavBarBg);
@@ -450,7 +458,7 @@ public static class ThemeService
         SetSolid(res, "QuickCardBg", p.QuickCardBg);
         SetSolid(res, "AccentIconBg", p.AccentIconBg);
         SetSolid(res, "RowHoverBg", p.RowHoverBg);
-        SetSolid(res, "MonoFg", p.MonoFg);
+        SetSolid(res, "MonoFg", p.TextSecondary);
         SetSolid(res, "AccentSoft", p.AccentSoft);
         SetSolid(res, "AccentHoverBg", p.AccentHoverBg);
         SetSolid(res, "AccentSelectedBg", p.AccentSelectedBg);
@@ -460,6 +468,9 @@ public static class ThemeService
         SetSolid(res, "AccentSelection", p.AccentSelection);
 
         // 语义派生令牌（与基础色同源，切主题时一起刷新，XAML 全量使用 DynamicResource 引用）
+        SetSolid(res, "TextPrimary", p.TextPrimary);
+        SetSolid(res, "TextSecondary", p.TextSecondary);
+        SetSolid(res, "TextTertiary", p.TextTertiary);
         SetSolid(res, "TextBright", p.TextBright);
         SetSolid(res, "TextSoft", p.TextSoft);
         SetSolid(res, "TextDim", p.TextDim);
@@ -535,8 +546,8 @@ public static class ThemeService
         colOwner["ColBgBase"] = ThemePalette.ParseColor(p.BgBase);
         colOwner["ColPanel"] = ThemePalette.ParseColor(p.Panel);
         colOwner["ColPanelAlt"] = ThemePalette.ParseColor(p.PanelAlt);
-        colOwner["ColText"] = ThemePalette.ParseColor(p.Text);
-        colOwner["ColMuted"] = ThemePalette.ParseColor(p.Muted);
+        colOwner["ColText"] = ThemePalette.ParseColor(p.TextPrimary);
+        colOwner["ColMuted"] = ThemePalette.ParseColor(p.TextTertiary);
 
         // 软件阴影资源已全部移除（CPU 光栅化开销大且跨主题发青），无需再同步辉光色
     }

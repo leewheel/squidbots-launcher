@@ -16,7 +16,7 @@
   </UserControl.Resources>
 
   <!--By leewheel 20261227 整页限宽 1180 居中，两列模块卡不再挤在超宽屏左半边-->
-  <Grid Margin="26,20,26,18" MaxWidth="1180">
+  <Grid Margin="26,20,26,18" MaxWidth="1180" HorizontalAlignment="Center">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -62,10 +62,10 @@
 
         <!-- 主服模式 -->
         <StackPanel Visibility="{Binding IsMainMode, Converter={StaticResource BoolVis}}">
-          <WrapPanel Margin="0,10,0,0">
+          <UniformGrid Columns="2" Width="1128" Margin="0,10,0,0">
 
             <!-- 1. SquidBots -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="SquidBots 随机机器人" Style="{StaticResource H2}"/>
@@ -77,7 +77,7 @@
             </Border>
 
             <!-- 2. Multirace 多种族 -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="多种族（CoA Custom Races）" Style="{StaticResource H2}"/>
@@ -97,7 +97,7 @@
             </Border>
 
             <!-- 3. ahbot 拍卖行 -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding AhbotAvailable, Converter={StaticResource BoolVis}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding AhbotAvailable, Converter={StaticResource BoolVis}}">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="拍卖行（ahbot）" Style="{StaticResource H2}"/>
@@ -113,7 +113,7 @@
             </Border>
 
             <!-- 4. Dungeon Clear -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding DungeonAvailable, Converter={StaticResource BoolVis}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding DungeonAvailable, Converter={StaticResource BoolVis}}">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <StackPanel Orientation="Horizontal">
@@ -135,7 +135,7 @@
             </Border>
 
             <!-- 5. Enchanter NPC（npc_enchanter.conf） -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding EnchanterAvailable, Converter={StaticResource BoolVis}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding EnchanterAvailable, Converter={StaticResource BoolVis}}">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="附魔 NPC（Enchanter NPC）" Style="{StaticResource H2}"/>
@@ -160,7 +160,7 @@
             </Border>
 
             <!-- 6. Language model（CoA Mind） -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding MindAvailable, Converter={StaticResource BoolVis}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top" Visibility="{Binding MindAvailable, Converter={StaticResource BoolVis}}">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="语言模型（CoA Mind）" Style="{StaticResource H2}"/>
@@ -174,7 +174,7 @@
             </Border>
 
             <!-- 7. Rotation assistant -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="输出循环助手（Rotation assistant）" Style="{StaticResource H2}"/>
@@ -186,7 +186,7 @@
             </Border>
 
             <!-- 8. Manastorm Endless -->
-            <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14" VerticalAlignment="Top">
+            <Border Style="{StaticResource Card}" Margin="0,0,14,14" VerticalAlignment="Top">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="Manastorm Endless 无尽法力风暴" Style="{StaticResource H2}"/>
@@ -196,16 +196,16 @@
                 <TextBlock Style="{StaticResource Small}" Margin="0,8,0,0" Text="写入 manastorm-endless.conf 的 Manastorm.Enable 与 ClientMode=2，重启服务器生效。"/>
               </StackPanel>
             </Border>
-          </WrapPanel>
+          </UniformGrid>
         </StackPanel>
 
         <!-- 国度模式：三层差异开关，origin=='mode' 的模式锁定项只在底部列出名字、绝不画开关 -->
         <StackPanel Visibility="{Binding IsRealmMode, Converter={StaticResource BoolVis}}">
           <ItemsControl ItemsSource="{Binding RealmModules}" Margin="0,12,0,0">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Width="1128"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Style="{StaticResource Card}" Width="540" Margin="0,0,14,14">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                   <StackPanel>
                     <DockPanel Margin="0,0,0,8">
                       <TextBlock Text="{Binding Label}" Style="{StaticResource H2}"/>
