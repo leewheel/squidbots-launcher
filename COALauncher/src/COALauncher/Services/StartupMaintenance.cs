@@ -140,18 +140,20 @@ public static class StartupMaintenance
             }
             if (!Directory.Exists(sqlRoot)) { warn($"待办 SQL 补导：脚本目录不存在（{sqlRoot}），保留待办下次再试。"); return; }
 
-            // 对齐原版 importSqlTree：库名子目录 -> 递归 .sql 按数字自然排序；根目录散落 .sql 放最后且不指定单库
+            //By leewheel 20261227 修正：sql_file 必须与原版 importSqlTree 一样相对「库目录」而不是 SQL 根目录，
+            // 否则补导记录的 key 多一层库名前缀，与更新/原版 coa_launcher_sql_log 对不上导致重复执行。
+            var worldDb = ReadDatabaseName(serverRoot, "WorldDatabaseInfo", "acore_world");
             var plan = new List<SqlTask>();
             foreach (var dir in Directory.EnumerateDirectories(sqlRoot).OrderBy(d => Path.GetFileName(d), StringComparer.Ordinal))
             {
                 var dbName = Path.GetFileName(dir);
                 if (!DbNameRe.IsMatch(dbName)) continue;
                 var files = Directory.EnumerateFiles(dir, "*.sql", SearchOption.AllDirectories)
-                    .OrderBy(f => Path.GetRelativePath(sqlRoot, f), new NaturalPathComparer()).ToList();
+                    .OrderBy(f => Path.GetRelativePath(dir, f), new NaturalPathComparer()).ToList();
                 foreach (var f in files)
                 {
-                    var rel = Path.GetRelativePath(sqlRoot, f).Replace('\\', '/').ToLowerInvariant();
-                    plan.Add(new SqlTask(dbName.ToLowerInvariant(), rel, f, FileSha1(f)));
+                    var rel = Path.GetRelativePath(dir, f).Replace('\\', '/');
+                    plan.Add(new SqlTask(dbName, rel, f, FileSha1(f)));
                 }
             }
             var loose = Directory.EnumerateFiles(sqlRoot, "*.sql", SearchOption.TopDirectoryOnly)
@@ -186,10 +188,11 @@ public static class StartupMaintenance
                 "`applied_on` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
                 "PRIMARY KEY (`db_name`, `sql_file`, `sha1`)" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='启动器更新包 SQL 导入记录（内容改了哈希就变，会重新导）'";
-            var (logTableOk, logOut) = await RunMysqlQueryAsync(mysqlExe, port, user, pass, "", createLogSql).ConfigureAwait(false);
+            var logDb = DbNameRe.IsMatch(worldDb) ? worldDb : "acore_world";
+            var (logTableOk, logOut) = await RunMysqlQueryAsync(mysqlExe, port, user, pass, logDb, createLogSql).ConfigureAwait(false);
             if (logTableOk)
             {
-                var (readOk, rows) = await RunMysqlQueryAsync(mysqlExe, port, user, pass, "", $"SELECT db_name, sql_file, sha1 FROM `{SqlLogTable}`").ConfigureAwait(false);
+                var (readOk, rows) = await RunMysqlQueryAsync(mysqlExe, port, user, pass, logDb, $"SELECT db_name, sql_file, sha1 FROM `{SqlLogTable}`").ConfigureAwait(false);
                 if (readOk)
                 {
                     logReady = true;
@@ -218,7 +221,8 @@ public static class StartupMaintenance
                 try { sqlText = await File.ReadAllTextAsync(item.FullPath, Encoding.UTF8).ConfigureAwait(false); }
                 catch (Exception ex) { warn($"待办 SQL 读取失败 {item.RelPath}：{ShortErr(ex.Message)}，保留待办下次再试。"); return; }
 
-                var (ok, err) = await RunMysqlSqlAsync(mysqlExe, port, user, pass, item.Database, sqlText, TimeSpan.FromSeconds(300)).ConfigureAwait(false);
+                var targetDb = item.Database.Length > 0 ? item.Database : logDb;
+                var (ok, err) = await RunMysqlSqlAsync(mysqlExe, port, user, pass, targetDb, sqlText, TimeSpan.FromSeconds(600)).ConfigureAwait(false);
                 if (!ok)
                 {
                     warn($"待办 SQL 补导在第 {i + 1}/{todo.Count} 份失败（{item.RelPath}）：{ShortErr(err)}。已停止后续导入并保留待办，修复后下次开服继续。");
@@ -227,8 +231,8 @@ public static class StartupMaintenance
                 if (logReady)
                 {
                     string Esc(string s) => s.Replace("\\", "\\\\").Replace("'", "\\'");
-                    await RunMysqlQueryAsync(mysqlExe, port, user, pass, "",
-                        $"INSERT IGNORE INTO `{SqlLogTable}` (`db_name`, `sql_file`, `sha1`) VALUES ('{Esc(item.Database)}','{Esc(item.RelPath)}','{item.Sha1}')").ConfigureAwait(false);
+                    await RunMysqlQueryAsync(mysqlExe, port, user, pass, logDb,
+                        $"INSERT IGNORE INTO `{SqlLogTable}` (`db_name`, `sql_file`, `sha1`) VALUES ('{Esc(item.Database)}','{Esc(item.RelPath.Replace('\\', '/'))}','{item.Sha1}')").ConfigureAwait(false);
                 }
             }
             try { File.Delete(pendingFile); } catch { }
@@ -314,29 +318,43 @@ public static class StartupMaintenance
         return false;
     }
 
+    //By leewheel 20261227 改 ArgumentList 传参（密码含引号/空格也安全）并在超时时杀掉 mysql.exe 子进程，杜绝超时孤儿残留
+    private static List<string> BaseMysqlArgs(int port, string user, string pass)
+    {
+        return new List<string>
+        {
+            "--protocol=TCP", "-h", "127.0.0.1", "-P", port.ToString(), "-u", user ?? "", "--password=" + (pass ?? ""),
+            "--connect-timeout=10", "--default-character-set=utf8mb4",
+        };
+    }
+
     private static async Task<(bool ok, string err)> RunMysqlSqlAsync(string mysqlExe, int port, string user, string pass, string db, string sql, TimeSpan timeout)
     {
-        var args = $"--protocol=TCP -h 127.0.0.1 -P {port} -u \"{user}\" -p\"{pass}\" --default-character-set=utf8mb4 --max_allowed_packet=64M " +
-                   (string.IsNullOrEmpty(db) ? "" : $"--database=\"{db}\" ");
+        var args = BaseMysqlArgs(port, user, pass);
+        args.Add("--max_allowed_packet=1024M");
+        args.Add("--batch");
+        if (!string.IsNullOrEmpty(db)) args.Add("--database=" + db);
         return await RunMysqlProcessAsync(mysqlExe, args, sql, timeout).ConfigureAwait(false);
     }
 
     private static async Task<(bool ok, string output)> RunMysqlQueryAsync(string mysqlExe, int port, string user, string pass, string db, string query)
     {
-        var args = $"--protocol=TCP -h 127.0.0.1 -P {port} -u \"{user}\" -p\"{pass}\" --default-character-set=utf8mb4 --batch --raw --skip-column-names " +
-                   (string.IsNullOrEmpty(db) ? "" : $"--database=\"{db}\" ") +
-                   $"-e \"{query.Replace("\"", "\\\"")}\"";
-        var (ok, errOrOut) = await RunMysqlProcessAsync(mysqlExe, args, null, TimeSpan.FromSeconds(30), captureStdout: true).ConfigureAwait(false);
+        var args = BaseMysqlArgs(port, user, pass);
+        args.Add("--batch"); args.Add("--raw"); args.Add("--skip-column-names");
+        if (!string.IsNullOrEmpty(db)) args.Add("--database=" + db);
+        args.Add("-e"); args.Add(query);
+        var (ok, errOrOut) = await RunMysqlProcessAsync(mysqlExe, args, null, TimeSpan.FromSeconds(60), captureStdout: true).ConfigureAwait(false);
         return (ok, errOrOut);
     }
 
-    private static async Task<(bool ok, string text)> RunMysqlProcessAsync(string exe, string args, string stdinSql, TimeSpan timeout, bool captureStdout = false)
+    private static async Task<(bool ok, string text)> RunMysqlProcessAsync(string exe, List<string> args, string stdinSql, TimeSpan timeout, bool captureStdout = false)
     {
         if (!File.Exists(exe)) return (false, $"找不到 mysql 客户端：{exe}");
         using var cts = new CancellationTokenSource(timeout);
+        Process p = null;
         try
         {
-            var psi = new ProcessStartInfo(exe, args)
+            var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -344,28 +362,39 @@ public static class StartupMaintenance
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory,
             };
-            //By leewheel 20261224 StandardInputEncoding 仅在 RedirectStandardInput=true 时允许设置，否则 Process.Start 抛 InvalidOperationException
+            foreach (var a in args) psi.ArgumentList.Add(a);
             if (stdinSql != null) psi.StandardInputEncoding = new UTF8Encoding(false);
-            //End By leewheel
-            using var p = new Process { StartInfo = psi };
+            p = new Process { StartInfo = psi };
             p.Start();
             var stdoutTask = p.StandardOutput.ReadToEndAsync();
             var stderrTask = p.StandardError.ReadToEndAsync();
             if (stdinSql != null)
             {
-                await p.StandardInput.WriteAsync(stdinSql.AsMemory(), cts.Token).ConfigureAwait(false);
-                p.StandardInput.Close();
+                try { await p.StandardInput.WriteAsync(stdinSql.AsMemory(), cts.Token).ConfigureAwait(false); }
+                catch (Exception) { try { p.StandardInput.Close(); } catch { } }
+                try { p.StandardInput.Close(); } catch { }
             }
             await p.WaitForExitAsync(cts.Token).ConfigureAwait(false);
             var outText = await stdoutTask.ConfigureAwait(false);
             var errText = await stderrTask.ConfigureAwait(false);
             return p.ExitCode == 0 ? (true, captureStdout ? outText : "") : (false, ShortErr(errText.Length > 0 ? errText : outText));
         }
-        catch (OperationCanceledException) { return (false, $"mysql 客户端执行超时（{timeout.TotalSeconds:F0} 秒）"); }
-        catch (Exception ex) { return (false, ShortErr(ex.Message)); }
+        catch (OperationCanceledException)
+        {
+            try { if (p != null && !p.HasExited) p.Kill(true); } catch { }
+            return (false, $"mysql 客户端执行超时（{timeout.TotalSeconds:F0} 秒）");
+        }
+        catch (Exception ex)
+        {
+            try { if (p != null && !p.HasExited) p.Kill(true); } catch { }
+            return (false, ShortErr(ex.Message));
+        }
+        finally { try { p?.Dispose(); } catch { } }
     }
+    //End By leewheel
 
     private static string FileSha1(string file)
     {

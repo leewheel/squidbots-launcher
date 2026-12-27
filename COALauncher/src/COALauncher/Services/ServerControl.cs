@@ -1552,7 +1552,8 @@ public sealed class ServerControl : IDisposable
         }
     }
 
-    private async Task EnsureDatabaseConfigAsync()
+    //By leewheel 20261227 开放给更新后收尾调用（更新覆盖 configs 后必须重查端口与关闭数据库自动更新），并修正 playerbots.conf 实际路径
+    public async Task EnsureDatabaseConfigAsync()
     {
         try
         {
@@ -1562,7 +1563,8 @@ public sealed class ServerControl : IDisposable
             if (iniMatch.Success && int.TryParse(iniMatch.Groups[1].Value, out var iniPort) && iniPort > 0) port = iniPort;
             var world = Path.Combine(Root, "configs", "worldserver.conf");
             var auth = Path.Combine(Root, "configs", "authserver.conf");
-            var pb = Path.Combine(Root, "modules", "playerbots.conf");
+            var pb = Path.Combine(Root, "configs", "modules", "playerbots.conf");
+            if (!File.Exists(pb)) pb = Path.Combine(Root, "modules", "playerbots.conf");
             var changed = new List<string>();
             if (File.Exists(world)) changed.AddRange(await PatchDatabaseFileAsync(world, port, true));
             if (File.Exists(auth)) changed.AddRange(await PatchDatabaseFileAsync(auth, port, false));

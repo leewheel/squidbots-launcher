@@ -118,6 +118,10 @@
                       Command="{Binding InstallCommand}" AutomationProperties.AutomationId="UpdateInstallAllBtn"/>
               <WrapPanel>
                 <Button Content="安装本地更新包 (zip)" Style="{StaticResource Btn}" Margin="0,0,8,8" Padding="13,8" Command="{Binding InstallZipCommand}" AutomationProperties.AutomationId="UpdateLocalZipBtn"/>
+                <!--By leewheel 20261227 数据库脚本导入：安装更新包会自动导 SQL，此按钮用于补导旧包遗留或单独核对数据库-->
+                <Button Content="补导数据库 SQL" Style="{StaticResource Btn}" Margin="0,0,8,8" Padding="13,8" Command="{Binding ImportSqlCommand}" ToolTip="把更新包里的 server\SQL 脚本导入 MySQL（已导入过的自动跳过）；也可补导以前落在 Server\SQL 的脚本" AutomationProperties.AutomationId="UpdateImportSqlBtn"/>
+                <Button Content="SQL 日志" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="13,8" Command="{Binding OpenSqlLogCommand}" ToolTip="打开 sql-import.log，查看每个 SQL 的 OK / FAIL 与耗时"/>
+                <!--End By leewheel-->
                 <Button Content="取消当前下载/安装" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="13,8" Command="{Binding CancelRunCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}"/>
               </WrapPanel>
               <WrapPanel Margin="0,2,0,0">

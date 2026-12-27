@@ -78,7 +78,7 @@ public sealed class AppServices
         Client = new ClientService(Paths, Config, Repack, Log);
         ServerConfig = new ServerConfigService(Paths, Realms, Log);
         Diagnostics = new DiagnosticsService(Paths, Config, Repack, Server, Client, Log);
-        Update = new UpdateService(Paths, Config, Settings, Log, s => SettingsStore.Save(s));
+        Update = new UpdateService(Paths, Config, Settings, Log, s => SettingsStore.Save(s), Server);
         Dashboard = new DashboardService(Paths, Log);
         Pdump = new PdumpService(Paths, Server, Realms, Repack, Log);
         Clock = new ClockService(Paths, Log);

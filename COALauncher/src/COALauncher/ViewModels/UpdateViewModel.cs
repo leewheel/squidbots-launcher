@@ -29,6 +29,9 @@ public sealed class UpdateViewModel : PageViewModel
         InstallCommand = new AsyncCommand(InstallAsync, () => Pending.Count > 0 && !IsBusy && App.Update.HasServer, ex => Ui.Error("安装更新失败", ex.Message));
         InstallOneCommand = new AsyncCommand(o => InstallOneAsync(o as ReleaseInfo), o => o is ReleaseInfo && !IsBusy && App.Update.HasServer, ex => Ui.Error("安装更新失败", ex.Message));
         InstallZipCommand = new AsyncCommand(InstallZipAsync, () => !IsBusy && App.Update.HasServer, ex => Ui.Error("安装更新包失败", ex.Message));
+        //By leewheel 20261227 手动补导数据库 SQL + 查看逐条 OK/FAIL 日志入口
+        ImportSqlCommand = new AsyncCommand(ImportSqlAsync, () => !IsBusy && App.Update.HasServer, ex => Ui.Error("数据库 SQL 执行失败", ex.Message));
+        OpenSqlLogCommand = new RelayCommand(OpenSqlLog);
         RollbackCommand = new AsyncCommand(RollbackAsync, () => SelectedBackup != null && !IsBusy, ex => Ui.Error("回滚失败", ex.Message));
         ForceInstallCommand = new AsyncCommand(ForceInstallAsync, () => SelectedForce != null && !IsBusy && App.Update.HasServer, ex => Ui.Error("强制更新失败", ex.Message));
         ForceNowCommand = new AsyncCommand(ForceNowAsync, () => !IsBusy && App.Update.HasServer && HasForce, ex => Ui.Error("强制更新失败", ex.Message));
@@ -523,7 +526,7 @@ public sealed class UpdateViewModel : PageViewModel
         if (!Ui.Confirm("安装更新",
             $"目标模拟器目录（只装这里）：\n{App.Update.ServerTarget}\n\n将按顺序安装 {queue.Count} 个更新包（共约 {total / 1048576.0:0} MB）：\n"
             + string.Join("\n", queue.Take(12).Select(r => "· " + r.Version + "（" + r.SizeText + "）")) + (queue.Count > 12 ? $"\n…等共 {queue.Count} 个" : "")
-            + $"\n\n旧文件会逐份备份到：{App.Update.BackupRoot}\n继续？")) return;
+            + $"\n\n每个包含 SQL 的包都会自动导入数据库并核对表结构（失败立即中止、不记成功）；旧文件会逐份备份到：{App.Update.BackupRoot}\n继续？")) return;
         await RunInstallQueueAsync(queue, $"{queue.Count} 个更新包");
     }
 
@@ -572,7 +575,7 @@ public sealed class UpdateViewModel : PageViewModel
     {
         var file = Ui.PickFile("选择本地更新包（zip）", "更新包 (*.zip)|*.zip|所有文件 (*.*)|*.*");
         if (string.IsNullOrWhiteSpace(file)) return;
-        if (!Ui.Confirm("安装本地更新包", $"会把：\n{file}\n\n里面的服务端/客户端文件覆盖到：\n{App.Update.ServerTarget}\n（旧文件先逐份备份到 Backups\\releases，可回滚）。继续？")) return;
+        if (!Ui.Confirm("安装本地更新包", $"会把：\n{file}\n\n里面的服务端/客户端文件覆盖到：\n{App.Update.ServerTarget}\n并自动导入包内 server\\SQL 下的数据库脚本（已导入过的自动跳过）。\n（旧文件先逐份备份到 Backups\\releases，可回滚）。继续？")) return;
         IsBusy = true;
         ShowProgress = true;
         _runCts = new CancellationTokenSource();
@@ -599,6 +602,99 @@ public sealed class UpdateViewModel : PageViewModel
             await CheckAsync(true);
         }
     }
+
+    //By leewheel 20261227 补导数据库 SQL：旧版 WPF 只把 SQL 拷到 Server\SQL 没导库，这里支持一键补导该目录、更新包 zip 或 SQL 目录
+    public ICommand ImportSqlCommand { get; }
+    public ICommand OpenSqlLogCommand { get; }
+
+    private async Task ImportSqlAsync()
+    {
+        var serverSqlDir = System.IO.Path.Combine(App.Update.ServerTarget, "SQL");
+        string source = null;
+        if (SqlUpdateRunner.HasSqlScripts(serverSqlDir))
+        {
+            var choice = System.Windows.MessageBox.Show(
+                $"检测到以前安装落在下面目录的数据脚本（拷了文件但还没进数据库）：\n{serverSqlDir}\n\n" +
+                "· 「是」：直接补导这个目录（已导入过且内容未改的脚本自动跳过）\n" +
+                "· 「否」：改选更新包 zip（只导包内 SQL，不动其他文件）\n" +
+                "· 「取消」：本次不执行",
+                "补导数据库 SQL", System.Windows.MessageBoxButton.YesNoCancel, System.Windows.MessageBoxImage.Question);
+            if (choice == System.Windows.MessageBoxResult.Cancel) return;
+            source = choice == System.Windows.MessageBoxResult.Yes
+                ? serverSqlDir
+                : Ui.PickFile("选择包含数据库脚本的更新包 zip", "更新包 (*.zip)|*.zip|所有文件 (*.*)|*.*");
+        }
+        else
+        {
+            var choice = System.Windows.MessageBox.Show(
+                "选择要导入的数据库脚本来源：\n\n· 「是」：选择更新包 zip（只抽取其中的 server\\SQL 导入）\n· 「否」：选择 SQL 目录或已解压的更新包目录",
+                "补导数据库 SQL", System.Windows.MessageBoxButton.YesNoCancel, System.Windows.MessageBoxImage.Question);
+            if (choice == System.Windows.MessageBoxResult.Cancel) return;
+            source = choice == System.Windows.MessageBoxResult.Yes
+                ? Ui.PickFile("选择包含数据库脚本的更新包 zip", "更新包 (*.zip)|*.zip|所有文件 (*.*)|*.*")
+                : Ui.PickFolder("选择 SQL 目录（含 <库名>\\*.sql）或更新包目录", App.Update.ServerTarget);
+        }
+        if (string.IsNullOrWhiteSpace(source)) return;
+
+        if (!Ui.Confirm("确认执行数据库脚本",
+            $"目标模拟器：{App.Update.ServerTarget}\nSQL 来源：{source}\n\n" +
+            "规则：\n· 按库名子目录与自然数字顺序导入，逐个脚本显示进度；\n· 已导入且内容未变的脚本自动跳过（与原版同一张记录表）；\n" +
+            "· 任何一个脚本失败立即中止并记入日志，不谎报成功。\n\n确认开始？")) return;
+
+        IsBusy = true;
+        ShowProgress = true;
+        Progress = 0;
+        _runCts = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<(string message, double percent)>(p =>
+            {
+                Stage = p.message;
+                if (p.percent >= 0 && p.percent <= 100) Progress = p.percent;
+            });
+            StatusText = "正在执行数据库 SQL…";
+            var message = await Task.Run(() => App.Update.ImportSqlStandaloneAsync(source, progress, _runCts.Token), _runCts.Token);
+            StatusText = message;
+            Progress = 100;
+            Stage = "数据库 SQL 执行完成";
+            Ui.Info("数据库 SQL 执行完成", message);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "已取消 SQL 导入：已成功的脚本已记入记录表，下次补导自动跳过。";
+            Ui.Info("已取消", StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "数据库 SQL 执行失败：" + ex.Message;
+            Ui.Error("数据库 SQL 执行失败", ex.Message);
+        }
+        finally
+        {
+            ShowProgress = false;
+            Stage = "";
+            IsBusy = false;
+            LoadLocal();
+        }
+    }
+
+    private void OpenSqlLog()
+    {
+        try
+        {
+            var file = App.Update.SqlImportLogFile;
+            if (System.IO.File.Exists(file))
+                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+            else
+            {
+                var dir = System.IO.Path.GetDirectoryName(file);
+                Ui.OpenFolder(dir);
+                Ui.Info("还没有 SQL 日志", "还没有执行过数据库脚本导入；日志目录已打开，导入后会生成 sql-import.log（逐条记录 OK / FAIL 与耗时）。");
+            }
+        }
+        catch (Exception ex) { Ui.Error("打不开 SQL 日志", ex.Message); }
+    }
+    //End By leewheel
 
     private async Task RollbackAsync()
     {

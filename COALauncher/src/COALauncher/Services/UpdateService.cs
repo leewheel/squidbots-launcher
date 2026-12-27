@@ -261,6 +261,8 @@ public sealed class UpdateService
     private readonly LauncherConfig _config;
     private readonly LauncherSettings _settings;
     private readonly AppLog _log;
+    //By leewheel 20261227 用于 SQL 导入阶段自动拉起整合包 MySQL（更新包 SQL 必须真正执行，不能只拷文件）
+    private readonly ServerControl _serverControl;
 
     //By leewheel 20261227 最近一次非基线更新记录（按历史文件修改时间缓存，避免每次读 1MB 历史文件卡界面）
     private readonly object _lastHistoryGate = new();
@@ -269,14 +271,20 @@ public sealed class UpdateService
     private string _lastHistoryWhen = "";
     //End By leewheel
 
-    public UpdateService(AppPaths paths, LauncherConfig config, LauncherSettings settings, AppLog log, Action<LauncherSettings> saveSettings = null)
+    public UpdateService(AppPaths paths, LauncherConfig config, LauncherSettings settings, AppLog log,
+        Action<LauncherSettings> saveSettings = null, ServerControl serverControl = null)
     {
         _paths = paths;
         _config = config;
         _settings = settings ?? new LauncherSettings();
         _log = log;
         SaveConfigCallback = saveSettings;
+        _serverControl = serverControl;
     }
+
+    //By leewheel 20261227 数据库导入日志路径（<整合包根>\.coa-launcher\logs\sql-import.log，与原版共用）
+    public string SqlImportLogFile => Path.Combine(LauncherRoot, ".coa-launcher", "logs", "sql-import.log");
+    private int MysqlPortHint => _config.Service("mysql")?.Port > 0 ? _config.Service("mysql").Port : 3396;
 
     public static int ActiveInstallCount;
 
@@ -1096,6 +1104,7 @@ public sealed class UpdateService
         Directory.CreateDirectory(WorkRoot);
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var installed = new List<string>();
+        var sqlNotes = new List<string>();
 
         for (var index = 0; index < queue.Count; index++)
         {
@@ -1121,8 +1130,10 @@ public sealed class UpdateService
             if (layout.Tasks.Count == 0)
                 throw new InvalidOperationException($"更新包 {release.Version} 里找不到服务端或客户端内容。");
             var backup = Path.Combine(BackupRoot, $"{stamp}-{index}");
-            var (serverFiles, clientFiles) = await ApplyLayoutAsync(layout, backup, token, progress, basePct + span * 0.45, basePct + span * 0.95).ConfigureAwait(false);
+            var (serverFiles, clientFiles, sqlNote) = await ApplyLayoutAsync(layout, backup, token, progress,
+                basePct + span * 0.45, basePct + span * 0.97, release.Version, "在线更新").ConfigureAwait(false);
 
+            // SQL 导入与表结构核对全部通过后才写历史与推进基线；SQL 失败已在上面抛错中止，绝不记「更新成功」
             var addedFiles = ReadAddedList(Path.Combine(backup, "added-files.txt"));
             var entryAt = AppendHistory(new UpdateHistoryEntry
             {
@@ -1137,7 +1148,8 @@ public sealed class UpdateService
             });
             WriteRollbackStamp(backup, release.Version, release.Tag, release.AssetName, entryAt);
             installed.Add(release.Version);
-            _log.Info($"更新包安装完成：{release.Version}（服务端 {serverFiles} 个 / 客户端 {clientFiles} 个，备份 {backup}）");
+            if (!string.IsNullOrEmpty(sqlNote)) sqlNotes.Add($"{release.Version}：{sqlNote}");
+            _log.Info($"更新包安装完成：{release.Version}（服务端 {serverFiles} 个 / 客户端 {clientFiles} 个" + (sqlNote.Length > 0 ? $"，{sqlNote}" : "") + $"，备份 {backup}）");
 
             try { Directory.Delete(temp, true); } catch { }
             _ = addedFiles;
@@ -1148,6 +1160,7 @@ public sealed class UpdateService
         if (installed.Count > 0) WriteBaselineAdvance(queue[queue.Count - 1].Version);
         PruneDownloadCache(3);
         var message = $"已安装 {installed.Count} 个更新包：{string.Join("、", installed)}。旧文件备份在 {BackupRoot}。";
+        if (sqlNotes.Count > 0) message += "\n数据库：" + string.Join("\n", sqlNotes) + $"\nSQL 导入日志：{SqlImportLogFile}";
         if (installed.Count > 0) message += "\n更新完请重启启动器与服务端，让新的配置与数据生效。";
         await Task.CompletedTask;
         return message;
@@ -1298,6 +1311,9 @@ public sealed class UpdateService
         public long ExpectedCoreSize; // zip 内 worldserver.exe 的字节数，0 表示包里没有核心
         public string ClientRootPath; // 客户端内容根（含 data\mpq 条目补丁与普通文件）
         public string WholeMpqDir;    // 包顶层 mpq\*.mpq（整档直接覆盖 Client\Data）
+        public string SqlRoot;        //By leewheel 20261227 包内 server\SQL（或顶层 SQL）目录：导入数据库用，绝不照抄到 Server\SQL
+        public string PackageContentRoot; // 包内容根（找 dbcheck 清单用）
+        public string TempRoot;       // 本次解压目录根
     }
 
     private static bool HasCoreExe(string dir) =>
@@ -1346,7 +1362,9 @@ public sealed class UpdateService
                 var name = Path.GetFileName(dir);
                 if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("logs", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)) continue; // 顶层 mpq\ 是整档分发通道，单独处理
+                    || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("SQL", StringComparison.OrdinalIgnoreCase)     //By leewheel 20261227 SQL 走数据库导入，不拷进 Server
+                    || name.Equals("dbcheck", StringComparison.OrdinalIgnoreCase)) continue; // 顶层 mpq\ 是整档分发通道，单独处理；dbcheck 是核对清单
                 var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
                                         || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
                 var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
@@ -1363,6 +1381,12 @@ public sealed class UpdateService
         layout.ClientRootPath = clientRoot;
         var wholeMpq = Path.Combine(temp, "mpq");
         layout.WholeMpqDir = Directory.Exists(wholeMpq) ? wholeMpq : null;
+        //By leewheel 20261227 定位包内 SQL 目录与包内容根（兼容外层单文件夹包裹结构）
+        layout.SqlRoot = SqlUpdateRunner.LocatePackageSqlRoot(temp, serverRoot);
+        layout.PackageContentRoot = serverRoot != null && !string.Equals(serverRoot, temp, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(serverRoot) ?? temp
+            : temp;
+        layout.TempRoot = temp;
         return layout;
     }
 
@@ -1428,16 +1452,35 @@ public sealed class UpdateService
         return doneEntries;
     }
 
-    private async Task<(int ServerFiles, int ClientFiles)> ApplyLayoutAsync(PackageLayout layout, string backup,
-        CancellationToken token, IProgress<(string message, double percent)> progress, double fromPct, double toPct)
+    //By leewheel 20261227 安装全流程含 SQL：换文件前先把 MySQL 拉活（连不上/库不存在时一个文件都不动），
+    //  换完文件导入 server\SQL → dbcheck 核对 → 关闭核心自动更新并校准端口，全部通过才由调用方写历史与基线。
+    private async Task<(int ServerFiles, int ClientFiles, string SqlNote)> ApplyLayoutAsync(PackageLayout layout, string backup,
+        CancellationToken token, IProgress<(string message, double percent)> progress, double fromPct, double toPct,
+        string versionLabel = "", string originLabel = "更新包更新")
     {
         var span = toPct - fromPct;
         var serverFiles = 0;
         var clientFiles = 0;
+        var sqlNote = "";
 
-        // 1) 服务端与顶层附加散项（server → configs 等后写覆盖，与原版顺序一致）：fromPct → fromPct+25%span
+        var hasSql = SqlUpdateRunner.HasSqlScripts(layout.SqlRoot);
+        var hasDbCheck = SqlUpdateRunner.HasSchemaManifest(layout.PackageContentRoot ?? "", layout.TempRoot ?? "");
+        SqlSession session = null;
+        var sqlRunner = new SqlUpdateRunner(ServerTarget, LauncherRoot, _log, _serverControl, MysqlPortHint);
+
+        if (hasSql || hasDbCheck)
+        {
+            session = await sqlRunner.PrepareDatabaseAsync(
+                msg => progress?.Report((msg, fromPct)), token).ConfigureAwait(false);
+        }
+
+        // 文件阶段占用 72% 的区间（有 SQL/核对时），其余留给 SQL 导入与表结构核对，进度条全程单调前进
+        var fileSpan = span * (hasSql || hasDbCheck ? 0.72 : 1.0);
+        var fileEnd = fromPct + fileSpan;
+
+        // 1) 服务端与顶层附加散项（SQL 目录不照抄，交给后面的数据库导入）
         var sFrom = fromPct;
-        var sTo = fromPct + span * 0.25;
+        var sTo = fromPct + fileSpan * 0.35;
         var tasks = layout.Tasks;
         for (var i = 0; i < tasks.Count; i++)
         {
@@ -1449,7 +1492,9 @@ public sealed class UpdateService
                 relative => relative.StartsWith("Backups" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                             || relative.StartsWith("logs" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                             || relative.Contains(@"Tools\Dashboard\data", StringComparison.OrdinalIgnoreCase)
-                            || relative.EndsWith("dashboard.json", StringComparison.OrdinalIgnoreCase), // 玩家面板本地设置绝不覆盖
+                            || relative.EndsWith("dashboard.json", StringComparison.OrdinalIgnoreCase)
+                            || (t.Label == "Server" && (relative.Equals("SQL", StringComparison.OrdinalIgnoreCase)
+                                || relative.StartsWith("SQL" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))),
                 progress, segFrom, segTo, t.Phase);
             serverFiles += n;
         }
@@ -1458,15 +1503,40 @@ public sealed class UpdateService
         if (layout.ClientRootPath != null && !string.IsNullOrEmpty(ClientTarget))
         {
             var cFrom = sTo;
-            var cMid = fromPct + span * 0.50; // 普通文件到 50%
-            var cTo = fromPct + span * 0.95;  // MPQ 注入与 DBC 同步到 95%
+            var cMid = fromPct + fileSpan * 0.62;
+            var cTo = fromPct + fileSpan * 0.98;
             clientFiles = await ApplyClientPackageAsync(layout.ClientRootPath, layout.WholeMpqDir, backup,
                 token, progress, cFrom, cMid, cTo).ConfigureAwait(false);
         }
 
         VerifyCoreLanded(layout);
+        progress?.Report(("文件与客户端补丁已落地，开始处理数据库…", fileEnd));
+
+        if (hasSql)
+        {
+            var sqlRes = await sqlRunner.ImportSqlTreeAsync(session, layout.SqlRoot, versionLabel, originLabel,
+                progress, fileEnd, fromPct + span * 0.86, token).ConfigureAwait(false);
+            sqlNote = sqlRes.SummaryText;
+            if (hasDbCheck)
+            {
+                await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
+                    sqlRes, progress, fromPct + span * 0.86, toPct, token).ConfigureAwait(false);
+                sqlNote = sqlRes.SummaryText;
+            }
+            sqlRunner.ClearPendingSqlMarkers();
+            await sqlRunner.EnforceDbConfigAfterImportAsync().ConfigureAwait(false);
+            foreach (var w in sqlRes.Warnings) _log.Warn("SQL 阶段提示：" + w);
+        }
+        else if (hasDbCheck)
+        {
+            var sqlRes = new SqlImportResult { LogFile = sqlRunner.SqlLogFile };
+            await sqlRunner.RunDbCheckAsync(session, layout.PackageContentRoot ?? layout.TempRoot, layout.SqlRoot,
+                sqlRes, progress, fileEnd, toPct, token).ConfigureAwait(false);
+            sqlNote = sqlRes.SummaryText;
+        }
+
         progress?.Report(("安装完成，正在收尾…", toPct));
-        return (serverFiles, clientFiles);
+        return (serverFiles, clientFiles, sqlNote);
     }
 
     //By leewheel 20261227 客户端完整归位（对齐原版 release-update.cjs）：
@@ -1834,9 +1904,9 @@ public sealed class UpdateService
         var layout = ResolveLayout(temp, _config.ClientExecutable);
         if (layout.Tasks.Count == 0)
             throw new InvalidOperationException("这个 zip 里找不到服务端（worldserver.exe / configs）或客户端（Data）内容，不是整合包更新包。");
-        var (serverFiles, clientFiles) = await ApplyLayoutAsync(layout, backup, token, progress, 45, 95).ConfigureAwait(false);
-
         var version = ReleaseUpdate.NormalizeVersion(Path.GetFileNameWithoutExtension(zipPath));
+        var (serverFiles, clientFiles, sqlNote) = await ApplyLayoutAsync(layout, backup, token, progress, 45, 97, version, "本地包更新").ConfigureAwait(false);
+
         var zipSize = new FileInfo(zipPath).Length;
         var entryAt = AppendHistory(new UpdateHistoryEntry
         {
@@ -1855,9 +1925,161 @@ public sealed class UpdateService
         _log.Info($"本地更新包已安装：{zipPath}（服务端 {serverFiles} / 客户端 {clientFiles}，备份 {backup}）");
         progress?.Report(("安装完成", 100));
         await Task.CompletedTask;
-        return $"已安装本地更新包：服务端 {serverFiles} 个文件、客户端 {clientFiles} 个文件。备份：{backup}";
+        var msg = $"已安装本地更新包：服务端 {serverFiles} 个文件、客户端 {clientFiles} 个文件。备份：{backup}";
+        if (!string.IsNullOrEmpty(sqlNote)) msg += $"\n数据库：{sqlNote}\nSQL 导入日志：{SqlImportLogFile}";
+        return msg;
         }
         finally { Interlocked.Decrement(ref ActiveInstallCount); }
+    }
+
+    //By leewheel 20261227 手动补导数据库 SQL（更新页「补导数据库 SQL」按钮）：
+    //  支持选更新包 zip（只抽其中的 SQL 与 dbcheck 清单，不重下、不换其他文件）、SQL 目录本身或含 SQL 的整合包目录；
+    //  同样走 coa_launcher_sql_log 去重、失败立即中止、逐条写 sql-import.log。
+    public async Task<string> ImportSqlStandaloneAsync(string sourcePath, IProgress<(string message, double percent)> progress, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath)) throw new InvalidOperationException("没有选择 SQL 来源。");
+        if (!HasServer) throw new InvalidOperationException("启动器所在目录里没有模拟器，拒绝执行数据库脚本。");
+        EnsureServerNotRunning("执行数据库 SQL");
+        Interlocked.Increment(ref ActiveInstallCount);
+        string tempExtract = null;
+        try
+        {
+            string sqlRoot = null, packageRoot = null;
+            if (File.Exists(sourcePath) && sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                tempExtract = Path.Combine(WorkRoot, "sql-only", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                if (Directory.Exists(tempExtract)) Directory.Delete(tempExtract, true);
+                Directory.CreateDirectory(tempExtract);
+                (sqlRoot, packageRoot) = await ExtractSqlFromZipAsync(sourcePath, tempExtract, progress, token).ConfigureAwait(false);
+            }
+            else if (Directory.Exists(sourcePath))
+            {
+                (sqlRoot, packageRoot) = LocateSqlSourceInDirectory(sourcePath);
+            }
+            else throw new InvalidOperationException("找不到所选路径：" + sourcePath);
+
+            if (string.IsNullOrEmpty(sqlRoot) || !SqlUpdateRunner.HasSqlScripts(sqlRoot))
+                throw new InvalidOperationException("所选位置没有找到可导入的 SQL 脚本（需要 SQL\\<库名>\\*.sql 或 server\\SQL\\<库名>\\*.sql 结构）。");
+
+            var sqlRunner = new SqlUpdateRunner(ServerTarget, LauncherRoot, _log, _serverControl, MysqlPortHint);
+            var session = await sqlRunner.PrepareDatabaseAsync(msg => progress?.Report((msg, 2)), token).ConfigureAwait(false);
+            var versionLabel = ReleaseUpdate.NormalizeVersion(Path.GetFileNameWithoutExtension(sourcePath.TrimEnd('\\', '/')) ?? "sql");
+            var result = await sqlRunner.ImportSqlTreeAsync(session, sqlRoot, versionLabel, "手动补导 SQL", progress, 5, 85, token).ConfigureAwait(false);
+            var dbCheckRoot = !string.IsNullOrEmpty(packageRoot) && Directory.Exists(packageRoot) ? packageRoot : sqlRoot;
+            if (SqlUpdateRunner.HasSchemaManifest(dbCheckRoot))
+                await sqlRunner.RunDbCheckAsync(session, dbCheckRoot, sqlRoot, result, progress, 85, 97, token).ConfigureAwait(false);
+            sqlRunner.ClearPendingSqlMarkers();
+            await sqlRunner.EnforceDbConfigAfterImportAsync().ConfigureAwait(false);
+            foreach (var w in result.Warnings) _log.Warn("SQL 补导提示：" + w);
+            progress?.Report(("数据库 SQL 执行完成", 100));
+            var msg = (string.IsNullOrEmpty(result.SummaryText) ? "数据库脚本已处理完成。" : result.SummaryText)
+                      + $"\n逐条 OK/FAIL 日志：{result.LogFile}";
+            return msg;
+        }
+        finally
+        {
+            if (tempExtract != null) { try { Directory.Delete(tempExtract, true); } catch { } }
+            Interlocked.Decrement(ref ActiveInstallCount);
+        }
+    }
+
+    private static (string SqlRoot, string PackageRoot) LocateSqlSourceInDirectory(string dir)
+    {
+        // 1) 目录本身就是 SQL 根（直接含库名子目录或散落 .sql）
+        var subDirs = Directory.EnumerateDirectories(dir).ToList();
+        var hasDbSubDir = subDirs.Any(d => Regex.IsMatch(Path.GetFileName(d), @"^[A-Za-z0-9_]{1,64}$")
+            && Directory.EnumerateFiles(d, "*.sql", SearchOption.AllDirectories).Any());
+        if (hasDbSubDir || Directory.EnumerateFiles(dir, "*.sql", SearchOption.TopDirectoryOnly).Any())
+        {
+            var parent = Directory.GetParent(dir)?.FullName ?? dir;
+            return (dir, parent);
+        }
+        // 2) <dir>/server/SQL 或 <dir>/SQL
+        var s1 = SqlUpdateRunner.FindChildDir(Path.Combine(dir, "server"), "SQL");
+        if (s1 != null) return (s1, dir);
+        var s2 = SqlUpdateRunner.FindChildDir(dir, "SQL");
+        if (s2 != null) return (s2, dir);
+        // 3) 一层外层包裹目录
+        foreach (var sub in subDirs)
+        {
+            var s3 = SqlUpdateRunner.FindChildDir(Path.Combine(sub, "server"), "SQL");
+            if (s3 != null) return (s3, sub);
+            var s4 = SqlUpdateRunner.FindChildDir(sub, "SQL");
+            if (s4 != null) return (s4, sub);
+        }
+        return (null, dir);
+    }
+
+    // 只从 zip 里抽取 SQL 目录与 dbcheck/*.json（不抽几 GB 的客户端/服务端文件），保证补导快且不碰无关文件
+    private static async Task<(string SqlRoot, string PackageRoot)> ExtractSqlFromZipAsync(string zipPath, string destDir,
+        IProgress<(string message, double percent)> progress, CancellationToken token)
+    {
+        Directory.CreateDirectory(destDir);
+        using var archive = ZipFile.OpenRead(zipPath);
+        var groups = new Dictionary<string, List<(ZipArchiveEntry Entry, string Name)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(e.Name)) continue;
+            var name = e.FullName.Replace('\\', '/');
+            var m = Regex.Match(name, @"^(?:[^/]+/)?(?:server/)?SQL/", RegexOptions.IgnoreCase);
+            if (!m.Success) continue;
+            var prefix = m.Value;
+            if (!groups.TryGetValue(prefix, out var list)) groups[prefix] = list = new List<(ZipArchiveEntry, string)>();
+            list.Add((e, name));
+        }
+        if (groups.Count == 0)
+            throw new InvalidOperationException($"这个 zip（{Path.GetFileName(zipPath)}）里没有 server/SQL 目录，不是带数据库脚本的更新包。");
+        var best = groups.OrderByDescending(kv => kv.Value.Count).First().Key;
+        var entries = groups[best];
+        var sqlOutRoot = Path.Combine(destDir, "SQL");
+        var pkgOutRoot = Path.Combine(destDir, "pkg");
+        var totalBytes = entries.Sum(x => (long)x.Entry.Length);
+        long doneBytes = 0;
+        var lastReport = DateTime.MinValue;
+        var rootFull = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var buf = new byte[131072];
+
+        foreach (var (entry, name) in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            var rel = name.Substring(best.Length);
+            var target = Path.GetFullPath(Path.Combine(sqlOutRoot, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!target.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("压缩包内存在非法路径：" + entry.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target) ?? sqlOutRoot);
+            await using (var src = entry.Open())
+            await using (var dst = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true))
+            {
+                int read;
+                while ((read = await src.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+                {
+                    await dst.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
+                    doneBytes += read;
+                    if ((DateTime.UtcNow - lastReport).TotalMilliseconds >= 150)
+                    {
+                        lastReport = DateTime.UtcNow;
+                        progress?.Report(($"正在提取 zip 内的 SQL 脚本：{doneBytes / 1048576.0:0.0}/{totalBytes / 1048576.0:0.0} MB",
+                            1 + 3 * (totalBytes > 0 ? (double)doneBytes / totalBytes : 1)));
+                    }
+                }
+            }
+        }
+
+        // 顺带抽取同层的 dbcheck/*.json 清单（如果有）
+        var headMatch = Regex.Match(best, @"^([^/]+/)?(?:server/)?SQL/$", RegexOptions.IgnoreCase);
+        var headPrefix = headMatch.Success ? headMatch.Groups[1].Value : "";
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) continue;
+            var name = entry.FullName.Replace('\\', '/');
+            if (!name.StartsWith(headPrefix + "dbcheck/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) continue;
+            var relName = Path.GetFileName(name);
+            var target = Path.Combine(pkgOutRoot, "dbcheck", relName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            entry.ExtractToFile(target, true);
+        }
+        return (sqlOutRoot, pkgOutRoot);
     }
 
     // ---------------------------------------------------------------- 备份 / 回滚
