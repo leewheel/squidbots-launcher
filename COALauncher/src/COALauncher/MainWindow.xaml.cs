@@ -62,33 +62,49 @@ public partial class MainWindow : Window
     private void SyncPageView(string tab)
     {
         var key = string.IsNullOrEmpty(tab) ? "play" : tab;
-        foreach (var kv in _pageViews)
-            kv.Value.Visibility = kv.Key == key ? Visibility.Visible : Visibility.Collapsed;
-
-        if (_pageViews.ContainsKey(key)) return;
-
-        System.Windows.Controls.UserControl view = key switch
+        System.Windows.Controls.UserControl view = null;
+        try
         {
-            "server" => new Views.ServerView { DataContext = _vm.ServerPage },
-            "realms" => new Views.RealmsView { DataContext = _vm.RealmsPage },
-            "mpq" => new Views.MpqView { DataContext = _vm.MpqPage },
-            "dashboard" => new Views.DashboardView { DataContext = _vm.DashboardPage },
-            "modules" => new Views.ModulesView { DataContext = _vm.ModulesPage },
-            "coadata" => new Views.CoaDataView { DataContext = _vm.CoaDataPage },
-            "bug" => new Views.BugReportView { DataContext = _vm.BugPage },
-            "update" => new Views.UpdateView { DataContext = _vm.UpdatePage },
-            "config" => new Views.ConfigView { DataContext = _vm.ConfigPage },
-            "verify" => new Views.VerifyView { DataContext = _vm.VerifyPage },
-            "settings" => new Views.SettingsView { DataContext = _vm.SettingsPage },
-            "transfer" => new Views.TransferView { DataContext = _vm.TransferPage },
-            "console" => new Views.ConsoleView { DataContext = _vm.ConsolePage },
-            "wizard" => new Views.WizardView { DataContext = _vm.WizardPage },
-            _ => new Views.PlayView { DataContext = _vm.Play },
-        };
-        view.Visibility = Visibility.Visible;
-        _pageViews[key] = view;
-        PageHost.Children.Add(view);
+            // 先确保目标页 View 成功创建（XAML 解析异常在这里直接暴露），再切换旧页可见性，绝不把界面留在全空状态
+            if (!_pageViews.TryGetValue(key, out view))
+            {
+                view = CreatePageView(key);
+                view.Visibility = Visibility.Collapsed;
+                _pageViews[key] = view;
+                PageHost.Children.Add(view);
+            }
+        }
+        catch (Exception ex)
+        {
+            _vm.App.Log.Error($"页面「{key}」创建失败：{ex}");
+            view = null;
+        }
+
+        foreach (var kv in _pageViews)
+            kv.Value.Visibility = ReferenceEquals(kv.Value, view) ? Visibility.Visible : Visibility.Collapsed;
+
+        if (view == null)
+            _vm.Ui.Toast($"该页面加载失败（{key}），已保留其它页面可正常切换，详情见日志", "warn");
     }
+
+    private System.Windows.Controls.UserControl CreatePageView(string key) => key switch
+    {
+        "server" => new Views.ServerView { DataContext = _vm.ServerPage },
+        "realms" => new Views.RealmsView { DataContext = _vm.RealmsPage },
+        "mpq" => new Views.MpqView { DataContext = _vm.MpqPage },
+        "dashboard" => new Views.DashboardView { DataContext = _vm.DashboardPage },
+        "modules" => new Views.ModulesView { DataContext = _vm.ModulesPage },
+        "coadata" => new Views.CoaDataView { DataContext = _vm.CoaDataPage },
+        "bug" => new Views.BugReportView { DataContext = _vm.BugPage },
+        "update" => new Views.UpdateView { DataContext = _vm.UpdatePage },
+        "config" => new Views.ConfigView { DataContext = _vm.ConfigPage },
+        "verify" => new Views.VerifyView { DataContext = _vm.VerifyPage },
+        "settings" => new Views.SettingsView { DataContext = _vm.SettingsPage },
+        "transfer" => new Views.TransferView { DataContext = _vm.TransferPage },
+        "console" => new Views.ConsoleView { DataContext = _vm.ConsolePage },
+        "wizard" => new Views.WizardView { DataContext = _vm.WizardPage },
+        _ => new Views.PlayView { DataContext = _vm.Play },
+    };
     //End By leewheel
 
     // ---------------------------------------------------------------- 窗口按钮

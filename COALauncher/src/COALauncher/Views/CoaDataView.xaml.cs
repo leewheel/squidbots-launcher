@@ -26,13 +26,26 @@ public partial class CoaDataView : UserControl
     public CoaDataView()
     {
         InitializeComponent();
+        ApplyBackgroundColor();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         IsVisibleChanged += (_, _) => OnVisibleChanged();
         DataContextChanged += (_, _) => AttachVm();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) => AttachVm();
+    //By leewheel 20261227 WebView2 的 DefaultBackgroundColor 是 System.Drawing.Color，不能用 XAML DynamicResource 塞 Media.Color
+    //（否则类型不匹配在属性求值阶段抛 InvalidOperationException，整页连标题都渲染不出来）。改为代码里显式转换。
+    private void ApplyBackgroundColor()
+    {
+        try
+        {
+            if (System.Windows.Application.Current?.Resources["ColBgBase"] is System.Windows.Media.Color c)
+                Browser.DefaultBackgroundColor = System.Drawing.Color.FromArgb(c.A, c.R, c.G, c.B);
+        }
+        catch { }
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e) => ApplyBackgroundColor();
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
