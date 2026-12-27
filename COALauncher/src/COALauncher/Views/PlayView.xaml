@@ -394,20 +394,6 @@
           </StackPanel>
           <!--End By leewheel-->
 
-          <!-- 底部扫光条：由 Storyboard 直接驱动 Rectangle.RenderTransform.X（避免 Freezable 名称解析异常） -->
-          <Rectangle x:Name="ScanBar" Grid.Column="0" Grid.ColumnSpan="3" VerticalAlignment="Bottom" HorizontalAlignment="Left"
-                     Width="180" Height="2" IsHitTestVisible="False" Opacity="0.75" Panel.ZIndex="5">
-            <Rectangle.Fill>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Color="Transparent" Offset="0"/>
-                <GradientStop Color="{DynamicResource ColAccent}" Offset="0.5"/>
-                <GradientStop Color="Transparent" Offset="1"/>
-              </LinearGradientBrush>
-            </Rectangle.Fill>
-            <Rectangle.RenderTransform>
-              <TranslateTransform x:Name="ScanShift" X="-220"/>
-            </Rectangle.RenderTransform>
-          </Rectangle>
         </Grid>
       </Border>
 
