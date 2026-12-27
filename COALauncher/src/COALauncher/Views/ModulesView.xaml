@@ -81,15 +81,16 @@
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="多种族（CoA Custom Races）" Style="{StaticResource H2}"/>
-                  <CheckBox Style="{StaticResource ModuleSwitch}" IsChecked="{Binding MultiraceEnabled, Mode=OneWay}" IsEnabled="{Binding MultiraceToggleEnabled}" Tag="multirace" Click="ModuleSwitch_Click" HorizontalAlignment="Right"/>
+                  <CheckBox Style="{StaticResource ModuleSwitch}" IsChecked="{Binding MultiraceEnabled, Mode=OneWay}" IsEnabled="{Binding MultiraceToggleEnabled}" Tag="multirace" Click="ModuleSwitch_Click" HorizontalAlignment="Right" ToolTip="多种族功能已停用，不可操作"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Small}" Text="{Binding MultiraceCoreText}"/>
                 <TextBlock Style="{StaticResource Small}" Text="{Binding DbcCountText}" Margin="0,2,0,0"/>
                 <TextBlock Style="{StaticResource Small}" Text="{Binding ClientPatchText}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0" TextWrapping="Wrap" Text="开启多种族需要核心支持、完整种族 DBC 以及打补丁的客户端。切换时脚本会先给出计划，确认后自动同步服务端配置与客户端补丁文件。"/>
                 <TextBlock Style="{StaticResource Small}" Margin="0,6,0,8" Text="{Binding MultiraceModeText}"/>
+                <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8" Foreground="{DynamicResource TextDim}" Text="多种族功能已停用，仅保留状态展示，不可操作"/>
                 <WrapPanel>
-                  <Button Content="预览切换计划" Style="{StaticResource BtnGhost}" Margin="0,0,8,6" Visibility="{Binding MultiraceScriptAvailable, Converter={StaticResource BoolVis}}" Command="{Binding MultiracePlanCommand}"/>
+                  <Button Content="预览切换计划" Style="{StaticResource BtnGhost}" Margin="0,0,8,6" IsEnabled="{Binding MultiraceToggleEnabled}" Visibility="{Binding MultiraceScriptAvailable, Converter={StaticResource BoolVis}}" Command="{Binding MultiracePlanCommand}"/>
                   <Button Content="{Binding ClientPatchButtonText}" Style="{StaticResource Btn}" IsEnabled="{Binding CanToggleClientPatch}" Command="{Binding ClientPatchCommand}" Margin="0,0,0,6"/>
                 </WrapPanel>
                 <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Text="{Binding MultiracePlanText}" Visibility="{Binding MultiracePlanText, Converter={StaticResource NullVis}, ConverterParameter=invert}" Foreground="{DynamicResource Accent}" Margin="0,4,0,0"/>
@@ -209,12 +210,12 @@
                   <StackPanel>
                     <DockPanel Margin="0,0,0,8">
                       <TextBlock Text="{Binding Label}" Style="{StaticResource H2}"/>
-                      <CheckBox Style="{StaticResource ModuleSwitch}" IsChecked="{Binding State.On, Mode=OneWay}" Tag="{Binding Id}" Click="ModuleSwitch_Click" HorizontalAlignment="Right"/>
+                      <CheckBox Style="{StaticResource ModuleSwitch}" IsChecked="{Binding State.On, Mode=OneWay}" IsEnabled="{Binding ToggleEnabled}" Tag="{Binding Id}" Click="ModuleSwitch_Click" HorizontalAlignment="Right"/>
                     </DockPanel>
                     <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="{Binding Hint}"/>
                     <WrapPanel Margin="0,10,0,0">
                       <Border Style="{StaticResource Chip}" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="{Binding OriginText}" FontSize="11"/></Border>
-                      <Button Content="{Binding RestoreText}" Style="{StaticResource LinkBtn}" Visibility="{Binding IsOwn, Converter={StaticResource BoolVis}}" Command="{Binding DataContext.RestoreModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}"/>
+                      <Button Content="{Binding RestoreText}" Style="{StaticResource LinkBtn}" IsEnabled="{Binding ToggleEnabled}" Visibility="{Binding IsOwn, Converter={StaticResource BoolVis}}" Command="{Binding DataContext.RestoreModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}"/>
                     </WrapPanel>
                   </StackPanel>
                 </Border>

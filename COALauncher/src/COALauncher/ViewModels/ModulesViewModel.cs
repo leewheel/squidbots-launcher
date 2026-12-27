@@ -31,6 +31,7 @@ public sealed class RealmModuleRow
     public string Hint => State.Hint;
     public string OriginText => State.Origin == "own" ? "仅此国度" : "沿用基础";
     public bool IsOwn => State.Origin == "own";
+    public bool ToggleEnabled => Id != "multirace"; // 多种族已停用，国度模式同样置灰
     public string RestoreText => $"恢复沿用基础（当前{(State.CoaOn ? "开" : "关")}）";
 }
 
@@ -141,8 +142,9 @@ public sealed class ModulesViewModel : PageViewModel
     public bool MultiraceEnabled => _s.MultiraceEnabled;
     public bool MultiraceBots => _s.MultiraceBots;
     public string MultiraceModeText => !_s.MultiraceEnabled ? "当前：关闭" : _s.MultiraceBots ? "当前：开启（包含机器人生成多种族）" : "当前：仅玩家开启（机器人不生成）";
-    public bool MultiraceToggleEnabled => _s.MultiraceCore && _s.DbcCount >= _s.DbcNeeded && !_s.WorldRunning;
-    public bool CanToggleClientPatch => !_s.WorldRunning;
+    //By leewheel 20261227 多种族开关与相关操作统一置灰停用（仅保留状态只读展示）
+    public bool MultiraceToggleEnabled => false;
+    public bool CanToggleClientPatch => false;
     public string ClientPatchButtonText => _s.ClientPatchState is "yes" or "partial" ? "在游戏里关闭补丁（移除客户端补丁）" : "在游戏里启用补丁（安装客户端补丁）";
     public bool MultiraceScriptAvailable => _s.MultiraceScript;
     private string _multiracePlanText = "";
@@ -255,6 +257,7 @@ public sealed class ModulesViewModel : PageViewModel
 
     private async Task ToggleModuleAsync(string id)
     {
+        if (id == "multirace") { Notify("多种族功能已停用，不可操作"); return; }
         var m = App.ModulesMain;
         if (IsRealmMode)
         {
@@ -321,6 +324,7 @@ public sealed class ModulesViewModel : PageViewModel
 
     private async Task RestoreModuleAsync(string id)
     {
+        if (id == "multirace") { Notify("多种族功能已停用，不可操作"); return; }
         if (string.IsNullOrEmpty(RealmKey)) return;
         await App.ServerConfig.SetModuleAsync(RealmKey, id, "coa");
         Notify("已恢复沿用主服基础设置（删除此国度的差异项）");
