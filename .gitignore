@@ -30,3 +30,5 @@ COALauncher/native/
 *.suo
 # PlayerbotsDashboard 独立仓库历史备份（改名保存，需要独立仓库时改回 .git）
 **/.git-module/
+# WorkBuddy 项目工作记忆（本地数据，不入库）
+.workbuddy/
