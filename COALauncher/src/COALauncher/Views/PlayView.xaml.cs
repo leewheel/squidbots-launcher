@@ -1,5 +1,6 @@
-//By leewheel 20261224 游戏首页：原版 serverhome.js 的免费声明 canvas 故障特效（20fps 按帧重绘、
-// 文案运行时 base64 解码生成而非固定 XAML 文本，含色散重影、随机横向切片错位、扫描噪点、辉光与闪烁）。
+//By leewheel 20261224 游戏首页：原版 serverhome.js 的免费声明 canvas 故障特效（文案运行时 base64 解码生成而非固定 XAML 文本）。
+//By leewheel 20261227 重构为「事件驱动的信号失锁」模型：平静期完全静止无重影，每隔数秒偶发一次短爆发，
+// 爆发内模拟 失锁→水平撕裂→回锁 三个阶段，色散跟随主题强调色，资源占用低于原先的常驻抖动。
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -17,23 +18,27 @@ public partial class PlayView : UserControl
     private const string FreeNoticeB64 = "5pys5qih5ouf5Zmo5a6M5YWo5YWN6LS577yM6Iqx6ZKx6LSt5Lmw55qE6YO95piv5YK76YC8IeWAkuWNlueLl+WkqeWkqei4qeeLl+Wxju+8gQ==";
     private const string FreeMetaB64 = "5Y+q5pyJ55So54ix5Y+R55S155qE5Y+v5Lul6L+Z5qC36K+0CumYtOmYs+aAquawlOaKiueUqOeIseWPkeeUtQrnkIbmiYDlvZPnhLbnmoTkurrmsqHotYTmoLw=";
 
-    //By leewheel 20261227 降耗：12.5fps 再降到 5fps（200ms）——故障字幕本质是间歇随机抖动，
-    // 5fps 视觉观感一致，定时回调与布局重算减少 60%；同时去掉 CPU 光栅化的 DropShadowEffect，
-    // 所有画刷冻结共享（不参与动画与逐帧资源分配），并在窗口失活/最小化时彻底停摆。
-    private readonly DispatcherTimer _glitchTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    // 事件驱动定时器：平静期单次长间隔等待（不空转），爆发期切到 45ms 连续跑 6~9 帧。
+    // 平均约 1.5 帧/秒，低于旧版 5fps 常驻全量重绘；窗口失活/最小化彻底停摆并复位干净画面。
+    private readonly DispatcherTimer _fxTimer = new() { Interval = TimeSpan.FromMilliseconds(3800) };
     private readonly Random _rand = new();
     private readonly string _slogan;
-    private TextBlock _main, _ghostRed, _ghostCyan;
+    private TextBlock _main, _ghostWarm, _ghostAccent;
+    private Rectangle _scanLine;
     private readonly List<Border> _slices = new();
     private readonly List<TextBlock> _sliceTexts = new();
     private readonly List<Rectangle> _specks = new();
-    private static readonly SolidColorBrush SpeckA = Frozen(82, 126, 243, 255);
-    private static readonly SolidColorBrush SpeckB = Frozen(56, 255, 60, 120);
-    private readonly SolidColorBrush _white = Frozen(255, 234, 252, 255);
-    private readonly SolidColorBrush _red = Frozen(230, 255, 60, 120);
-    private readonly SolidColorBrush _cyan = Frozen(230, 0, 229, 255);
-    private double _fontSize = 22;
-    private DateTime _started = DateTime.UtcNow;
+
+    // 冻结画刷：不参与动画、不逐帧分配；主体与文字层级统一为中性白
+    private static readonly SolidColorBrush MainText = Frozen(255, 245, 246, 246);
+    private static readonly SolidColorBrush WarmGhost = Frozen(230, 255, 110, 140);
+    private static readonly SolidColorBrush SpeckA = Frozen(88, 126, 243, 255);
+    private static readonly SolidColorBrush SpeckB = Frozen(60, 255, 60, 120);
+    private static readonly SolidColorBrush ScanHighlight = Frozen(110, 245, 246, 246);
+
+    private double _fontSize = 18;
+    private int _burstFramesLeft;
+    private int _burstTotalFrames;
 
     private static SolidColorBrush Frozen(byte a, byte r, byte g, byte b)
     {
@@ -49,14 +54,13 @@ public partial class PlayView : UserControl
         FreeMetaText.Text = string.Join("\n", DecodeUtf8(FreeMetaB64).Split('\n'));
         FreeMetaText.SizeChanged += (_, _) => FitFreeMetaFont();
         BuildFreeStage();
-        _glitchTimer.Tick += (_, _) => PaintFreeNotice();
+        _fxTimer.Tick += FxTimer_Tick;
         //By leewheel 20261226 修复切 TAB 导致整机卡死：首页在 MainWindow 里只切 Visibility，不会触发 Unloaded，
         // 旧代码的 20fps 故障文字定时器与 Forever 扫光/辉光动画切走后照跑，隐藏页面仍持续重绘特效（实测空转 23%~45% 单核 + GPU），
         // 切到带 WebView2 的页面时把桌面合成一起拖死。现在统一按 IsVisible 起停定时器与动画，离开首页彻底停。
         IsVisibleChanged += (_, _) => SyncEffects();
         Loaded += (_, _) =>
         {
-            _started = DateTime.UtcNow;
             SyncEffects();
             var win = Window.GetWindow(this);
             if (win != null)
@@ -90,17 +94,19 @@ public partial class PlayView : UserControl
         if (on && !_fxActive)
         {
             _fxActive = true;
-            _started = DateTime.UtcNow;
             EnsureFreeBoard();
             _freeBoard.Begin(this, true);
-            _glitchTimer.Start();
-            PaintFreeNotice();
+            // 首次爆发稍快出现（1.2~3.0s），之后按 3.8~7.6s 随机间隔
+            _fxTimer.Interval = TimeSpan.FromMilliseconds(1200 + _rand.Next(1800));
+            _fxTimer.Start();
         }
         else if (!on && _fxActive)
         {
             _fxActive = false;
-            _glitchTimer.Stop();
+            _fxTimer.Stop();
             _freeBoard?.Stop(this);
+            _burstFramesLeft = 0;
+            ClearGlitch();
         }
     }
     //End By leewheel
@@ -163,18 +169,21 @@ public partial class PlayView : UserControl
         _sliceTexts.Clear();
         _specks.Clear();
 
-        // 噪点层放最底（原版是在主体后叠半透明噪点，层级接近，放顶层也不挡主体文字，这里放底层主体清晰）
-        _ghostRed = MakeSloganBlock(_red);
-        _ghostCyan = MakeSloganBlock(_cyan);
-        _main = MakeSloganBlock(_white);
-        FreeCanvas.Children.Add(_ghostRed);
-        FreeCanvas.Children.Add(_ghostCyan);
+        // 一层暖色散 + 一层主题强调色散：后者用 DynamicResource 跟随主题切换，不写死青蓝
+        _ghostWarm = MakeSloganBlock(WarmGhost);
+        _ghostAccent = MakeSloganBlock(MainText);
+        _ghostAccent.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        _main = MakeSloganBlock(MainText);
+        _ghostWarm.Opacity = 0;
+        _ghostAccent.Opacity = 0;
+        FreeCanvas.Children.Add(_ghostWarm);
+        FreeCanvas.Children.Add(_ghostAccent);
         FreeCanvas.Children.Add(_main);
 
-        // 预创建 3 个横向切片窗口（内部放同一段文字的副本，通过负 Margin 把对应横条对齐后横向错位）
+        // 预创建 3 个横向撕裂窗口：背景绑定横幅底色，遮住原位文字后再画错位副本，形成真正的「切断错位」
         for (var i = 0; i < 3; i++)
         {
-            var inner = MakeSloganBlock(_white);
+            var inner = MakeSloganBlock(MainText);
             inner.HorizontalAlignment = HorizontalAlignment.Left;
             inner.VerticalAlignment = VerticalAlignment.Top;
             var clip = new Border
@@ -184,21 +193,34 @@ public partial class PlayView : UserControl
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed,
             };
+            clip.SetResourceReference(Border.BackgroundProperty, "BannerBg");
             _slices.Add(clip);
             _sliceTexts.Add(inner);
             FreeCanvas.Children.Add(clip);
         }
 
-        for (var i = 0; i < 18; i++)
+        // 细短水平扫描噪点（1px 高，不是大块雪花）
+        for (var i = 0; i < 8; i++)
         {
             var r = new Rectangle
             {
                 Fill = i % 2 == 0 ? SpeckA : SpeckB,
                 IsHitTestVisible = false,
+                Height = 1,
             };
             _specks.Add(r);
             FreeCanvas.Children.Add(r);
         }
+
+        // 单条同步亮线：信号失锁时掠过的一细条高亮
+        _scanLine = new Rectangle
+        {
+            Fill = ScanHighlight,
+            Height = 1,
+            IsHitTestVisible = false,
+            Opacity = 0,
+        };
+        FreeCanvas.Children.Add(_scanLine);
         RefreshFreeFontSize();
     }
 
@@ -214,7 +236,7 @@ public partial class PlayView : UserControl
         _main.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         if (_main.DesiredSize.Width > limit)
             _fontSize = Math.Max(11, Math.Floor(_fontSize * (limit / _main.DesiredSize.Width)));
-        foreach (var tb in new[] { _main, _ghostRed, _ghostCyan })
+        foreach (var tb in new[] { _main, _ghostWarm, _ghostAccent })
         {
             tb.FontSize = _fontSize;
             tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -224,73 +246,115 @@ public partial class PlayView : UserControl
             tb.FontSize = _fontSize;
             tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         }
+        if (_burstFramesLeft == 0) ClearGlitch();
     }
 
-    private double Burst(double clock, double period, double duration, double range)
+    private void FxTimer_Tick(object sender, EventArgs e)
     {
-        var phase = clock % period;
-        if (phase > duration) return 0;
-        return (_rand.NextDouble() * 2 - 1) * range * (0.6 + _rand.NextDouble());
+        if (_burstFramesLeft > 0)
+        {
+            _burstFramesLeft--;
+            if (_burstFramesLeft <= 0)
+            {
+                // 回锁：清掉全部特效，恢复完全干净的静止画面，并安排下一次随机间隔
+                ClearGlitch();
+                _fxTimer.Interval = TimeSpan.FromMilliseconds(3800 + _rand.Next(3800));
+            }
+            else
+            {
+                PaintFreeNotice(_burstTotalFrames - _burstFramesLeft, _burstTotalFrames);
+            }
+        }
+        else
+        {
+            // 失锁起始：6~9 帧 × 45ms ≈ 270~405ms，模拟一次短促的信号干扰
+            _burstTotalFrames = 6 + _rand.Next(4);
+            _burstFramesLeft = _burstTotalFrames - 1;
+            _fxTimer.Interval = TimeSpan.FromMilliseconds(45);
+            PaintFreeNotice(0, _burstTotalFrames);
+        }
     }
 
-    private void PaintFreeNotice()
+    private void PaintFreeNotice(int frame, int total)
     {
         if (FreeCanvas == null || FreeCanvas.ActualWidth < 40) return;
         var width = FreeCanvas.ActualWidth;
         const double height = 44;
-        var clock = (DateTime.UtcNow - _started).TotalSeconds;
-        var flicker = clock % 6.5 > 6.34;
+        // 包络：起手快速爬升、中段最强、末段回锁衰减
+        var t = frame / (double)Math.Max(1, total - 1);
+        var env = Math.Sin(Math.PI * (0.12 + 0.88 * t)) * (1.0 - 0.15 * t);
+        env = Math.Max(0.12, Math.Min(1, env));
 
-        var shiftA = Burst(clock, 3.7, 0.16, 2.2 + _rand.NextDouble() * 3.0);
-        var shiftB = Burst(clock, 4.3, 0.13, 1.8 + _rand.NextDouble() * 2.4);
-        var centerX = width / 2 + shiftA * 0.6;
-        var middle = height / 2;
-        var mainTop = middle - _main.DesiredSize.Height / 2;
-        var chroma = 1 + _rand.NextDouble() * 2.2;
+        var centerX = width / 2;
+        var mainTop = height / 2 - _main.DesiredSize.Height / 2;
+        var textW = Math.Max(10, _main.DesiredSize.Width);
+        var shiftX = (_rand.NextDouble() * 2 - 1) * 2.6 * env;
 
-        // 红/青色散重影
-        Place(_ghostRed, centerX + chroma + shiftA - _ghostRed.DesiredSize.Width / 2, mainTop + 0.4 + shiftB * 0.3);
-        _ghostRed.Opacity = 0.55;
-        Place(_ghostCyan, centerX - chroma - shiftB - _ghostCyan.DesiredSize.Width / 2, mainTop - 0.4 - shiftA * 0.3);
-        _ghostCyan.Opacity = 0.55;
+        // 色散只在爆发期出现，峰值约 0.34 透明度、偏移 0.8~2.6px（不再常驻 55% 霓虹双影）
+        var chroma = (0.8 + _rand.NextDouble() * 1.8) * env;
+        _ghostWarm.Opacity = 0.34 * env;
+        _ghostAccent.Opacity = 0.34 * env;
+        Place(_ghostWarm, centerX + chroma + shiftX - _ghostWarm.DesiredSize.Width / 2, mainTop);
+        Place(_ghostAccent, centerX - chroma + shiftX - _ghostAccent.DesiredSize.Width / 2, mainTop);
 
-        // 主体 + 随机辉光 + 6.5 秒亮度跳动（不再逐帧改 BlurRadius，避免每帧重算阴影）
-        Place(_main, centerX - _main.DesiredSize.Width / 2, mainTop);
-        _main.Opacity = flicker ? 0.55 : 1;
+        // 主体：随同步轻微水平抖动，回锁末帧一次短促亮度波动
+        Place(_main, centerX + shiftX - textW / 2, mainTop);
+        _main.Opacity = t > 0.82 ? 0.78 + _rand.NextDouble() * 0.22 : 1;
 
-        // 横向切片错位（1~3 条，厚度 1~14px、位移 ±14px，随机触发）
-        var slices = 1 + _rand.Next(3);
+        // 水平撕裂带：1~3 条，厚度 2~6.5px，位移 ±5~12px；先用底色遮住原位文字再错位
+        var sliceCount = env > 0.55 ? 1 + _rand.Next(3) : (_rand.NextDouble() > 0.5 ? 1 : 0);
+        var boxW = Math.Min(width, textW + 36);
         for (var i = 0; i < _slices.Count; i++)
         {
             var box = _slices[i];
-            if (i >= slices || _rand.NextDouble() > 0.42)
+            if (i >= sliceCount)
             {
                 box.Visibility = Visibility.Collapsed;
                 continue;
             }
-            var top = _rand.NextDouble() * height;
-            var band = 1 + _rand.NextDouble() * 13;
-            var dx = (_rand.NextDouble() * 2 - 1) * 14;
-            var boxW = Math.Max(10, _main.DesiredSize.Width);
+            var top = Math.Max(0, Math.Min(height - 3, mainTop + _rand.NextDouble() * _main.DesiredSize.Height));
+            var band = 2 + _rand.NextDouble() * 4.5;
+            var dx = (_rand.NextDouble() * 2 - 1) * (5 + _rand.NextDouble() * 7) * env;
             box.Width = boxW;
             box.Height = band;
             box.Visibility = Visibility.Visible;
             // 内部文本负偏移露出对应横条，整个窗口相对文字中心横向错位 dx
             _sliceTexts[i].Margin = new Thickness((boxW - _sliceTexts[i].DesiredSize.Width) / 2, mainTop - top, 0, 0);
-            Canvas.SetLeft(box, centerX - boxW / 2 + dx);
+            Canvas.SetLeft(box, centerX + shiftX - boxW / 2 + dx);
             Canvas.SetTop(box, top);
         }
 
-        // 扫描噪点：随机位置、宽高
-        var specks = 4 + _rand.Next(14);
+        // 细短水平扫描噪点：2~5 条，只落在文字所在区域
+        var specks = 2 + _rand.Next(4);
         for (var i = 0; i < _specks.Count; i++)
         {
             if (i >= specks) { _specks[i].Width = 0; continue; }
-            _specks[i].Width = 4 + _rand.NextDouble() * 56;
-            _specks[i].Height = 1 + _rand.NextDouble() * 5;
-            Canvas.SetLeft(_specks[i], _rand.NextDouble() * width);
-            Canvas.SetTop(_specks[i], _rand.NextDouble() * height);
+            _specks[i].Width = 8 + _rand.NextDouble() * 30;
+            _specks[i].Opacity = (0.22 + _rand.NextDouble() * 0.28) * env;
+            Canvas.SetLeft(_specks[i], centerX - textW / 2 + _rand.NextDouble() * textW);
+            Canvas.SetTop(_specks[i], Math.Max(0, Math.Min(height - 1, mainTop + _rand.NextDouble() * _main.DesiredSize.Height)));
         }
+
+        // 单条同步亮线
+        _scanLine.Width = 36 + _rand.NextDouble() * Math.Max(20, textW * 0.35);
+        _scanLine.Opacity = 0.28 * env;
+        Canvas.SetLeft(_scanLine, centerX - textW / 2 + _rand.NextDouble() * Math.Max(1, textW - _scanLine.Width));
+        Canvas.SetTop(_scanLine, Math.Max(0, Math.Min(height - 1, mainTop + _rand.NextDouble() * _main.DesiredSize.Height)));
+    }
+
+    /// <summary>复位到完全干净的静止画面（平静期与停摆时调用）。</summary>
+    private void ClearGlitch()
+    {
+        if (FreeCanvas == null || _main == null) return;
+        var centerX = FreeCanvas.ActualWidth / 2;
+        var mainTop = 44 / 2 - _main.DesiredSize.Height / 2;
+        Place(_main, centerX - _main.DesiredSize.Width / 2, mainTop);
+        _main.Opacity = 1;
+        _ghostWarm.Opacity = 0;
+        _ghostAccent.Opacity = 0;
+        foreach (var s in _slices) s.Visibility = Visibility.Collapsed;
+        foreach (var p in _specks) p.Width = 0;
+        _scanLine.Opacity = 0;
     }
 
     private static void Place(UIElement el, double left, double top)
