@@ -1,0 +1,349 @@
+<UserControl x:Class="COALauncher.Views.WizardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="900" d:DesignWidth="1280">
+  <UserControl.Resources>
+    <!--By leewheel 20261227 选项胶囊：ToggleButton 只负责外观，选中逻辑在 ViewModel 里保证同类唯一-->
+    <DataTemplate x:Key="ChoiceTpl">
+      <ToggleButton Style="{StaticResource ChipToggle}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="{Binding Hint}">
+        <StackPanel>
+          <TextBlock Text="{Binding Label}"/>
+          <TextBlock Text="{Binding AdvisedText}" FontSize="9.5" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
+        </StackPanel>
+      </ToggleButton>
+    </DataTemplate>
+
+    <!--By leewheel 20261227 向导统一卡片：内边距一致、卡片之间等距，宽屏时整页限宽居中，不再把内容拉到两千像素宽-->
+    <Style x:Key="WizCard" TargetType="Border" BasedOn="{StaticResource Card}">
+      <Setter Property="Padding" Value="22,18"/>
+      <Setter Property="Margin" Value="0,12,0,0"/>
+    </Style>
+    <Style x:Key="WizTitle" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    </Style>
+    <Style x:Key="WizDesc" TargetType="TextBlock" BasedOn="{StaticResource Small}">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Margin" Value="0,5,0,12"/>
+    </Style>
+    <!-- 左侧行标签：所有带标签的设置项共用 168 宽度，右侧控件从同一条竖线开始 -->
+    <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource Small}">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="#FFCFE9F5"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,0,14,8"/>
+    </Style>
+    <Style x:Key="WizSwitch" TargetType="CheckBox" BasedOn="{StaticResource Switch}">
+      <Setter Property="Margin" Value="0,0,0,8"/>
+    </Style>
+  </UserControl.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+    <!--By leewheel 20261227 整页限宽 1160 并居中：默认 1280 窗口铺满，超宽屏左右留白对称，不再把卡片拉成细长条-->
+    <StackPanel Margin="24,18,24,18" MaxWidth="1160" HorizontalAlignment="Center">
+
+      <!-- 页头 -->
+      <Grid>
+        <StackPanel Margin="0,0,150,0">
+          <TextBlock Text="开服向导" FontSize="24" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+          <TextBlock Text="几个问题把你的世界配好。每一项都有推荐值；不点「应用」之前什么都不会改，角色、账号、小号一律不动。"
+                     Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Button Content="按当前配置重新读" Style="{StaticResource BtnGhost}" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" Command="{Binding ReloadCommand}"/>
+      </Grid>
+
+      <!-- 1 世界观 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="1 · 机器人怎么活" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="从 1 级慢慢长大，还是一上线整个世界就都是人。" Style="{StaticResource WizDesc}"/>
+          <ItemsControl ItemsSource="{Binding Styles}" ItemTemplate="{StaticResource ChoiceTpl}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- 2 机器人数与经验 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="2 · 机器人数与练级速度" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="先定服务器里有多少机器人，再定你和机器人的升级快慢、聊天语言。" Style="{StaticResource WizDesc}"/>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1*"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="1.15*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：随机机器人数量 + 聚集开关 -->
+            <StackPanel Grid.Column="0" Margin="0,0,26,0">
+              <TextBlock Text="随机机器人数量" Style="{StaticResource RowLabel}" Margin="0,0,0,4"/>
+              <TextBlock Text="每个机器人吃一点内存，8G 内存大约 500 个" Style="{StaticResource Small}" FontSize="11" Margin="0,0,0,8"/>
+              <ItemsControl ItemsSource="{Binding BotsCounts}" ItemTemplate="{StaticResource ChoiceTpl}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <CheckBox Style="{StaticResource WizSwitch}" IsChecked="{Binding Around}" Margin="0,8,0,0">
+                <StackPanel>
+                  <TextBlock Text="机器人聚在我身边" FontSize="12.5"/>
+                  <TextBlock Text="按在线玩家的等级挑机器人上线（没人时会空一些，但身边总有人）" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+              </CheckBox>
+            </StackPanel>
+
+            <!-- 竖直分隔线 -->
+            <Border Grid.Column="1" Width="1" Background="{DynamicResource LineSoft}" Margin="0,2,0,6"/>
+
+            <!-- 右：经验倍率与聊天语言 -->
+            <StackPanel Grid.Column="2" Margin="26,0,0,0">
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="132"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="我的角色经验倍率" Style="{StaticResource RowLabel}" Margin="0,0,10,8"/>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding XpRates}" ItemTemplate="{StaticResource ChoiceTpl}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </Grid>
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="132"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="机器人的经验倍率" Style="{StaticResource RowLabel}" Margin="0,0,10,8"/>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding BotXpRates}" ItemTemplate="{StaticResource ChoiceTpl}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </Grid>
+              <Grid Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="132"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="机器人聊天语言" Style="{StaticResource RowLabel}" Margin="0,0,10,8"/>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Languages}" ItemTemplate="{StaticResource ChoiceTpl}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 3 PvP 与战场 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="3 · 野外 PvP 与战场" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="野外有多少机器人会跟你动手，战场和竞技场要不要机器人自己排。" Style="{StaticResource WizDesc}"/>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="野外 PvP 强度" Style="{StaticResource RowLabel}"/>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Pvp}" ItemTemplate="{StaticResource ChoiceTpl}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Grid>
+
+          <Grid Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="战场机器人" Style="{StaticResource RowLabel}"/>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding BgMode}" ItemTemplate="{StaticResource ChoiceTpl}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Grid>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding ArenaAuto}" Content="机器人也排评级竞技场"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Losses}">
+              <StackPanel>
+                <TextBlock Text="高风险玩家死亡掉装备" FontSize="12.5"/>
+                <TextBlock Text="跟 Ascension 一样：装备、材料、金币进箱子，附近高风险玩家能捡" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+              </StackPanel>
+            </CheckBox>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 4 生活与难度 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="4 · 生活规则与难度" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="跑图、修理、金币、怪物强度和外观收集，想省事就点「舒服一点」。" Style="{StaticResource WizDesc}"/>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="生活档位" Style="{StaticResource RowLabel}"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,4">
+              <Button Content="原汁原味" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Command="{Binding LifeAuthenticCommand}"/>
+              <Button Content="舒服一点" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Command="{Binding LifeComfortCommand}"/>
+            </StackPanel>
+          </Grid>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Flights}" Content="瞬间飞行点"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Wear}" Content="死亡掉装备耐久"/>
+          </Grid>
+
+          <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="新角色初始金币" Style="{StaticResource RowLabel}"/>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Money}" ItemTemplate="{StaticResource ChoiceTpl}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Grid>
+          <Grid Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="怪物难度" Style="{StaticResource RowLabel}"/>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Scaling}" ItemTemplate="{StaticResource ChoiceTpl}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Grid>
+          <Grid Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="外观收集" Style="{StaticResource RowLabel}"/>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Collect}" ItemTemplate="{StaticResource ChoiceTpl}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Riding}" Content="1 级就满骑术"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 5 小号与团本 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="5 · 小号与团队活动" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="小号会不会补队伍、跟任务、存材料、出去跑任务。" Style="{StaticResource WizDesc}"/>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Lfg}" Content="机器人会接随机副本（随机副本排队能补齐队伍）"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding QuestSync}" Content="小号跟你一起完成任务"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding GuildBank}" Content="小号往公会银行存材料"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Missions}" Content="小号可以派出去做任务"/>
+          </Grid>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="168"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="同时最多派几个小号" Style="{StaticResource RowLabel}"/>
+            <!--By leewheel 20261225 去掉写死的 30 高，走 Input 样式自然高度，避免文字被裁-->
+            <TextBox Grid.Column="1" Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left" Text="{Binding MissionCount, UpdateSourceTrigger=PropertyChanged}"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 6 汇总 -->
+      <Border Style="{StaticResource WizCard}">
+        <StackPanel>
+          <TextBlock Text="6 · 汇总（点应用之前先看清楚）" Style="{StaticResource WizTitle}"/>
+          <TextBlock Text="{Binding Summary}" Style="{StaticResource WizDesc}"/>
+
+          <Border Background="#66081826" BorderBrush="#FF12293A" BorderThickness="1" CornerRadius="7" Padding="12,8" MaxHeight="300">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding Changes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,3">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="#FFD8EFFA" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="10" Foreground="#FF5E8398"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding From}" FontSize="11" Foreground="#FF7E9FB2"/>
+                        <TextBlock Text="  →  " FontSize="11" Foreground="#FF4E7386"/>
+                        <TextBlock Text="{Binding To}" FontSize="11.5" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <Button Content="应用这些设置" Style="{StaticResource BtnPrimary}" Height="38" MinWidth="150" Command="{Binding ApplyCommand}"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="11.5" Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

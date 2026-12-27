@@ -1,0 +1,10 @@
+0000000000000000000000000000000000000000 bb383d70d4c7c6b06e02790d8663a2e3db3f886e leewheel <leewheel@coa.local> 1796518956 +0800	commit (initial): 源仓 3.4.2 基线
+bb383d70d4c7c6b06e02790d8663a2e3db3f886e 51e39c93e1252f48674284c849021d4b3e1beb2b leewheel <leewheel@coa.local> 1796518972 +0800	commit: 本地汉化 (基于 3.4.2)
+51e39c93e1252f48674284c849021d4b3e1beb2b b4c7946c433fad6095a34db6c7642ab966ba3f59 leewheel <leewheel@coa.local> 1796518977 +0800	commit: 本地汉化 (基于 3.4.2)
+b4c7946c433fad6095a34db6c7642ab966ba3f59 b551f0011b49dbef1346729b841b7fd3cfe56579 leewheel <leewheel@coa.local> 1796519690 +0800	commit: Dashboard 3.4.2汉化版全量升级到3.4.3：保留全部汉化+新增GM/权限/定时重启功能
+b551f0011b49dbef1346729b841b7fd3cfe56579 a60fb9d05e2c7c2ddd873df63840f70204ffecee leewheel <leewheel@coa.local> 1796609049 +0800	commit: 汉化存档：3.4.3 基线全部本地汉化（GM/权限/定时重启/监控词条），合并 3.4.4 前的保护提交
+a60fb9d05e2c7c2ddd873df63840f70204ffecee 0af07a0aac00f1c961ba148ddbe266572a1ae92e leewheel <leewheel@coa.local> 1796610433 +0800	commit: Dashboard 3.4.4：合并上游 3.4.4（玩家聊天记录/Bans/日志脱敏/模拟副本掉落），保留全部汉化；修复地图不显示（renderMap 画布常量 W 遮蔽语言词表 W 致 TypeError）；修私有脚本名泄漏进公开页
+0af07a0aac00f1c961ba148ddbe266572a1ae92e 1cf7a1ae646f51e86969048c34331e1815d3fa32 leewheel <leewheel@coa.local> 1796939165 +0800	commit: 汉化补全：GM 举报面板词条 + 地图区域名中文兜底（bug_212）
+1cf7a1ae646f51e86969048c34331e1815d3fa32 ce76917de7eb22dab4c9e5e4b510de27bdea249f leewheel <leewheel@coa.local> 1796939565 +0800	commit: Dashboard 3.4.5：合并上游 5 个提交，全部汉化与功能保留
+ce76917de7eb22dab4c9e5e4b510de27bdea249f 9ad935e1677f69992a6dc56dda84926a23a4e5fa leewheel <leewheel@coa.local> 1797213304 +0800	commit: Dashboard 3.4.9：应用上游7提交（多物品邮寄/传送、物品搜索、Linux proc、环境变量账号），补齐 GM 中文词条，保全部汉化 (2026.12.14)
+9ad935e1677f69992a6dc56dda84926a23a4e5fa ba2baf78bf1bb622c6151e6c2b947fec4e086c4b leewheel <leewheel@coa.local> 1798107440 +0800	commit: Dashboard 3.6.1：合并上游 3.4.9→3.6.1 新功能（PvP 战场/装备来源/晚间团队），补齐中文并保启动器面板功能 (2026.12.24)

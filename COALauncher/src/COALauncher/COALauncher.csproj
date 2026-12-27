@@ -1,0 +1,96 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--By leewheel 20261214 征服艾泽拉斯启动器：WPF 原生重写版（取代 Electron 版 squidbots-launcher）-->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!--托盘图标需要 WinForms 的 NotifyIcon（与 WPF 共存，单文件发布没问题）-->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416;WFO1000;WFAC010</NoWarn>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>COALauncher</AssemblyName>
+    <RootNamespace>COALauncher</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <!--By leewheel 20261224 自更新用精确到分钟的 InformationalVersion（1.0.yyyyMMddHHmm 与原版一致；数字段超 65535 故不塞 AssemblyVersion 防编译 CS7034）-->
+    <InformationalVersion>1.0.202612270809</InformationalVersion>
+    <FileVersion>1.0.2506.0</FileVersion>
+    <Product>征服艾泽拉斯 启动器</Product>
+    <AssemblyTitle>征服艾泽拉斯 启动器</AssemblyTitle>
+    <Company>leewheel</Company>
+    <Authors>leewheel</Authors>
+    <Copyright>© leewheel 2026</Copyright>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!--单文件自包含发布：win-x64 一个 exe，原生 StormLib.dll 随包自解压-->
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--By leewheel 20261214 机器人面板（squidbots.py 网页面板）要内嵌显示，用 WebView2；
+        运行库已随 Windows 安装，包内只需 WebView2Loader.dll（单文件会一起自解压）-->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
+    <PackageReference Include="QRCoder" Version="1.4.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\emblem.png" />
+    <!--By leewheel 20261225 顶部导航改用图标：引入 WPF-UI（wpfui）同款 Fluent System Icons 字体，内嵌进 exe，不依赖系统字体-->
+    <Resource Include="Assets\FluentSystemIcons-Regular.ttf" />
+    <!--End By leewheel-->
+  </ItemGroup>
+
+  <!--By leewheel 20261214 去掉 WinForms 的全局 using：WPF 里同名类型（Application/Button/TextBox…）太多，
+      只在需要托盘的地方用 Forms 别名显式引用，避免全项目命名冲突-->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <!--StormLib 原生库以嵌入资源形式打进单文件，运行时释放到本地缓存目录再加载-->
+  <ItemGroup>
+    <EmbeddedResource Include="Native\StormLib.dll" Condition="Exists('Native\StormLib.dll')">
+      <LogicalName>COALauncher.Native.StormLib.dll</LogicalName>
+    </EmbeddedResource>
+    <!--服务端设置目录（分组、中文标签、取值类型），与原版 server-settings.json 同源-->
+    <EmbeddedResource Include="Assets\server-settings.json">
+      <LogicalName>COALauncher.Assets.server-settings.json</LogicalName>
+    </EmbeddedResource>
+    <!--By leewheel 20261224 鲜活世界清单：与原版 catalog.cjs 同源合并进设置目录（12 组约 254 项选项）-->
+    <EmbeddedResource Include="Assets\living-world.json">
+      <LogicalName>COALauncher.Assets.living-world.json</LogicalName>
+    </EmbeddedResource>
+    <!--End By leewheel-->
+    <!--By leewheel 20261224 建表兜底脚本：与原版 schema-guard 同源，并补齐核心近期 21 张新表（仅 CREATE TABLE IF NOT EXISTS）-->
+    <EmbeddedResource Include="Assets\schema-world.sql">
+      <LogicalName>COALauncher.Assets.schema-world.sql</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\schema-characters.sql">
+      <LogicalName>COALauncher.Assets.schema-characters.sql</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\schema-auth.sql">
+      <LogicalName>COALauncher.Assets.schema-auth.sql</LogicalName>
+    </EmbeddedResource>
+    <!--End By leewheel-->
+    <!--By leewheel 20261225 专精拾取属性权重表兜底：核心 20261218 新增 coa_spec_loot_profile，缺表时世界服启动到 LoadProfiles 直接 ABORT；仅 CREATE TABLE IF NOT EXISTS + INSERT IGNORE-->
+    <EmbeddedResource Include="Assets\schema-world-coa-spec-loot.sql">
+      <LogicalName>COALauncher.Assets.schema-world-coa-spec-loot.sql</LogicalName>
+    </EmbeddedResource>
+    <!--End By leewheel-->
+  </ItemGroup>
+
+</Project>

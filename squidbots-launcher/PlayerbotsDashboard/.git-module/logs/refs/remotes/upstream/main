@@ -1,0 +1,4 @@
+0000000000000000000000000000000000000000 ea497c3c144721148ba92c98b4f73144ccb9fba9 leewheel <leewheel@coa.local> 1796518978 +0800	fetch -q upstream: storing head
+ea497c3c144721148ba92c98b4f73144ccb9fba9 c4079ce1c16ddedd95dc23f76d73f2ed5e2045f7 leewheel <leewheel@coa.local> 1796609056 +0800	fetch upstream: fast-forward
+c4079ce1c16ddedd95dc23f76d73f2ed5e2045f7 0282fb26ea243afde615d7692fabf674460d2bc3 leewheel <leewheel@coa.local> 1796939189 +0800	fetch upstream main: fast-forward
+0282fb26ea243afde615d7692fabf674460d2bc3 3a43716c5c3b22b2e74c75b385bc86704fc484e7 leewheel <leewheel@coa.local> 1798106978 +0800	fetch upstream: fast-forward

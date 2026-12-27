@@ -1,0 +1,240 @@
+<Window x:Class="COALauncher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:COALauncher.Views"
+        Title="征服艾泽拉斯 启动器" Width="1280" Height="820" MinWidth="1080" MinHeight="680"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource WindowBg}" Icon="Assets/app.ico"
+        TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True" SnapsToDevicePixels="True">
+
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+  </shell:WindowChrome.WindowChrome>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="60"/>
+      <RowDefinition Height="46"/>
+      <!--By leewheel 20261227 新增启动器更新提示条行：自动检测到新版时展开，平时高度 0 不占位-->
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="30"/>
+    </Grid.RowDefinitions>
+
+    <!-- 顶栏 -->
+    <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,0,0,1"
+            MouseLeftButtonDown="OnHeaderDrag">
+      <Grid Margin="18,0,10,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Image Source="/Assets/emblem.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding AppName}" FontFamily="{StaticResource UiFont}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+            <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0"/>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="BUG" Style="{StaticResource NavPill}" Command="{Binding NavigateCommand}" CommandParameter="bug" ToolTip="提交遇到的问题"/>
+          <Button Content="打赏" Style="{StaticResource NavPill}" Command="{Binding ShowTokenCommand}" ToolTip="给这个项目买点 Token：纯自愿"/>
+          <Button x:Name="MinButton" Content="—" Style="{StaticResource BtnIcon}" Click="OnMinimize" ToolTip="最小化"/>
+          <Button x:Name="MaxButton" Content="▢" Style="{StaticResource BtnIcon}" Click="OnMaximize" ToolTip="最大化 / 还原"/>
+          <Button x:Name="CloseButton" Content="✕" Style="{StaticResource BtnIcon}" Click="OnCloseWindow" ToolTip="关闭"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!--By leewheel 20261225 导航改为纯图标（老大要求：文字太占地方，图标的含义要和页面文字接轨）；
+         图标取自 WPF-UI（F:\AllGreatProjectFromGithub\wpfui）同款 Fluent System Icons，每个图标旁悬停显示 ToolTip，AutomationProperties.Name 保留中文便于读屏/自动化定位-->
+    <Border Grid.Row="1" Background="{DynamicResource NavBarBg}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,0,0,1">
+      <Grid Margin="18,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+          <!-- 游戏：播放键 = 开始游戏 / 首页 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="游戏 · 首页（一键开服 / 开始游戏 / 在线情况）" AutomationProperties.Name="游戏"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=play, Mode=TwoWay}">
+            <TextBlock Text="&#xF608;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 服务端：服务器机箱 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="服务端：启动与停止、账号、备份、日志" AutomationProperties.Name="服务端"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=server, Mode=TwoWay}">
+            <TextBlock Text="&#xF76C;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 国度：地球 = 多个服务器国度 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="国度：多国度创建与跟随启动" AutomationProperties.Name="国度"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=realms, Mode=TwoWay}">
+            <TextBlock Text="&#xF45B;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 模块：拼图块 = 可插拔模块开关 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="模块：SquidBots / 拍卖行 / 随机副本等模块开关" AutomationProperties.Name="模块"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=modules, Mode=TwoWay}">
+            <TextBlock Text="&#xE9EA;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 数据：带数据库的书本 = COA 数据资料站 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="数据：COA 职业天赋模拟器与技能图鉴" AutomationProperties.Name="数据"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=coadata, Mode=TwoWay}">
+            <TextBlock Text="&#xE16F;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 机器人：机器人头 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="机器人：机器人仪表盘（地图、统计、聊天）" AutomationProperties.Name="机器人"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=dashboard, Mode=TwoWay}">
+            <TextBlock Text="&#xF1F9;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 转服：两个人互换 = 角色跨服转移 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="转服：角色跨服转移" AutomationProperties.Name="转服"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=transfer, Mode=TwoWay}">
+            <TextBlock Text="&#xF5DD;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 资源：多个包裹箱 = 客户端资源 / MPQ 补丁档 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="资源：MPQ 补丁档 / DBC 注入与提取" AutomationProperties.Name="资源"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=mpq, Mode=TwoWay}">
+            <TextBlock Text="&#xE1C8;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 更新：循环同步箭头 = 检查更新 / 重装 / 回滚 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="更新：检查更新 / 强制重装 / 回滚" AutomationProperties.Name="更新"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=update, Mode=TwoWay}">
+            <TextBlock Text="&#xF191;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 配置：滑块 = 服务端参数配置 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="配置：服务端参数（按国度分层设置）" AutomationProperties.Name="配置"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=config, Mode=TwoWay}">
+            <TextBlock Text="&#xF588;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 向导：魔法棒 = 设置向导 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="向导：设置向导（回答几个问题自动配好）" AutomationProperties.Name="向导"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=wizard, Mode=TwoWay}">
+            <TextBlock Text="&#xEE38;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 控制台：终端窗口 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="控制台：服务器命令与 SQL 查询" AutomationProperties.Name="控制台"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=console, Mode=TwoWay}">
+            <TextBlock Text="&#xEE6F;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 诊断：听诊器 = 体检 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="诊断：一键全面体检（环境 / 文件 / 网络）" AutomationProperties.Name="诊断"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=verify, Mode=TwoWay}">
+            <TextBlock Text="&#xF725;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!-- 设置：齿轮 = 启动器自身设置 -->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="设置：启动器自身设置" AutomationProperties.Name="设置"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=settings, Mode=TwoWay}">
+            <TextBlock Text="&#xF6AA;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <!--End By leewheel-->
+
+    <!--By leewheel 20261227 启动器自更新顶部区：启动 1.5 秒后自动检测，发现新版就在所有页面顶部提示；
+         点「立即更新」并确认后直接在顶部显示下载/校验/安装进度，不跳转到更新页-->
+    <StackPanel Grid.Row="2">
+      <Border Background="#FF0E2A3A" BorderBrush="{DynamicResource AccentDim}" BorderThickness="0,0,0,1" Padding="22,7"
+              Visibility="{Binding LauncherNoticeVisible, Converter={StaticResource BoolVis}}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="↑" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="13" Margin="0,0,8,0"/>
+            <TextBlock Text="{Binding LauncherNoticeText}" Style="{StaticResource Small}" FontSize="12" Foreground="#FFD8EFFA" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="立即更新" Style="{StaticResource BtnPrimary}" Height="28" Padding="16,3" Margin="0,0,8,0" Command="{Binding LauncherNoticeGoCommand}"
+                    AutomationProperties.AutomationId="TopLauncherInstallBtn"/>
+            <Button Content="稍后" Style="{StaticResource BtnGhost}" Height="28" Padding="12,3" Command="{Binding LauncherNoticeDismissCommand}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!--By leewheel 20261227 顶部执行进度：阶段文字 + 百分比 + 进度条 + 取消下载（与更新页完全独立，玩家不用离开当前页面）-->
+      <Border Background="#FF0E2A3A" BorderBrush="{DynamicResource AccentDim}" BorderThickness="0,0,0,1" Padding="22,7"
+              Visibility="{Binding UpdatePage.LauncherInstalling, Converter={StaticResource BoolVis}}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="正在更新启动器" Foreground="{DynamicResource Accent}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+            <TextBlock Text="{Binding UpdatePage.LauncherState}" Style="{StaticResource Small}" FontSize="12" Foreground="#FFD8EFFA" TextTrimming="CharacterEllipsis"/>
+            <ProgressBar Style="{StaticResource ThinProgress}" Height="6" Minimum="0" Maximum="100" Value="{Binding UpdatePage.LauncherProgress, Mode=OneWay}" Margin="0,5,0,0"/>
+          </StackPanel>
+          <TextBlock Grid.Column="2" Text="{Binding UpdatePage.LauncherProgress, StringFormat={}{0:0}%}" Style="{StaticResource Small}" FontSize="12" Foreground="#FFD8EFFA"
+                     VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="42" TextAlignment="Right"/>
+          <Button Grid.Column="3" Content="取消下载" Style="{StaticResource BtnGhost}" Height="28" Padding="12,3" VerticalAlignment="Center"
+                  Command="{Binding UpdatePage.CancelLauncherCommand}" AutomationProperties.AutomationId="TopLauncherCancelBtn"/>
+        </Grid>
+      </Border>
+    </StackPanel>
+    <!--End By leewheel-->
+
+    <!-- 页面 -->
+    <!--By leewheel 20261226 修复切 TAB 卡死：原实现把 15 个页面 View 全部硬编码常驻可视树只切 Visibility，
+        启动时一次性解析全部 XAML、触发全部 Loaded 与绑定（隐藏页也触发），且各页后台数据变化持续刷新整棵隐藏树。
+        改为 PageHost 按需懒加载 + 实例缓存：首次进入某页才创建该页 View（对应 ViewModel 也同步懒创建），
+        切走只隐藏保留实例（滚动位置与 WebView2 状态不丢，各页既有 IsVisibleChanged/Unloaded 停特效逻辑照常生效）。-->
+    <Grid Grid.Row="3">
+      <Grid x:Name="PageHost"/>
+      <!--End By leewheel-->
+
+      <!-- 全局忙碌条 -->
+      <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,10,0,0" Padding="16,9" CornerRadius="8"
+              Background="#E60A1C2A" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1"
+              Visibility="{Binding ServerPage.IsBusy, Converter={StaticResource BoolVis}}">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="◌" Foreground="{DynamicResource Accent}" FontSize="14" Margin="0,0,8,0"/>
+          <TextBlock Text="{Binding ServerPage.BusyText}" Style="{StaticResource Small}" Foreground="{DynamicResource Text}"/>
+        </StackPanel>
+      </Border>
+
+      <!-- 提示条 -->
+      <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,18" Padding="18,10" CornerRadius="9"
+              Background="#F20C2233" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+              Visibility="{Binding ToastVisible, Converter={StaticResource BoolVis}}"
+              Effect="{StaticResource CardShadow}">
+        <TextBlock Text="{Binding ToastText}" Style="{StaticResource Body}" Foreground="{Binding ToastLevel, Converter={StaticResource LevelBrush}}" MaxWidth="720"/>
+      </Border>
+    </Grid>
+
+    <!-- 状态栏 -->
+    <Border Grid.Row="4" Background="#F207131D" BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,1,0,0">
+      <Grid Margin="18,0">
+        <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource Small}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+            <Ellipse Width="7" Height="7" Fill="{Binding StatusState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Small}" FontSize="11" Foreground="#FFCFE9F5"/>
+          </StackPanel>
+          <TextBlock Text="{Binding ClientDirText}" Style="{StaticResource Small}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!--By leewheel 20261224 原版 force-update.js 强制更新全屏遮罩（离线不弹；点立即去更新后关闭遮罩进入更新页）-->
+    <Border Grid.Row="0" Grid.RowSpan="5" Background="#E6061018" Panel.ZIndex="99"
+            Visibility="{Binding ForceMaskVisible, Converter={StaticResource BoolVis}}">
+      <Border Style="{StaticResource Card}" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="30,26"
+              BorderBrush="#CCFFB454" BorderThickness="1.5">
+        <StackPanel>
+          <TextBlock Text="必须更新后才能使用" FontSize="22" FontWeight="Bold" Foreground="#FFFFC870"/>
+          <TextBlock FontSize="14" Foreground="{DynamicResource Text}" Margin="0,16,0,0">
+            <Run Text="当前版本 "/><Run Text="{Binding ForceMaskCurrent, Mode=OneWay}" FontWeight="Bold"/><Run Text="  →  需要版本 "/><Run Text="{Binding ForceMaskMin, Mode=OneWay}" FontWeight="Bold" Foreground="#FF7EF3FF"/>
+          </TextBlock>
+          <TextBlock Text="{Binding ForceMaskReason}" Style="{StaticResource Body}" Margin="0,14,0,0" TextWrapping="Wrap" LineHeight="22"/>
+          <TextBlock Text="点下面的按钮会关闭本提示并打开更新页。请先在更新页完成更新，更新完成后重新打开启动器即可正常使用。"
+                     Style="{StaticResource Small}" Margin="0,12,0,20" TextWrapping="Wrap"/>
+          <Button Content="立即更新" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" MinWidth="150" MinHeight="40"
+                  Padding="22,9" FontSize="14" Command="{Binding ForceMaskGoCommand}" AutomationProperties.AutomationId="ForceMaskGoBtn"/>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</Window>

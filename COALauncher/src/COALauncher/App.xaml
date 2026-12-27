@@ -1,0 +1,24 @@
+<Application x:Class="COALauncher.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="clr-namespace:COALauncher.Core"
+             ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Themes/SciFi.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+
+      <core:BoolToVisibilityConverter x:Key="BoolVis"/>
+      <core:NullToVisibilityConverter x:Key="NullVis"/>
+      <core:StateBrushConverter x:Key="StateBrush"/>
+      <core:LevelBrushConverter x:Key="LevelBrush"/>
+      <core:StateTextConverter x:Key="StateText"/>
+      <core:BytesConverter x:Key="Bytes"/>
+      <core:InverseBoolConverter x:Key="Not"/>
+      <core:EqualsVisibilityConverter x:Key="EqVis"/>
+      <core:EqualsCheckedConverter x:Key="EqCheck"/>
+      <core:CountToVisibilityConverter x:Key="CountVis"/>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

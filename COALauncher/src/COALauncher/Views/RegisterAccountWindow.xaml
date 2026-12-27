@@ -1,0 +1,110 @@
+<Window x:Class="COALauncher.Views.RegisterAccountWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="注册账号" Width="470" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Background="#FF07121B" Icon="pack://application:,,,/COALauncher;component/Assets/app.ico"
+        TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <!--By leewheel 20261226 主页「注册账号」弹窗（对齐原版 showAccountRegister）：标准非分层窗口，无 AllowsTransparency，
+       支持主服或当前运行国度建号；未开服时给出一键开服引导-->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <Border Background="#FF0A1926" BorderBrush="#FF12293A" BorderThickness="0,0,0,1" Padding="22,16">
+      <StackPanel>
+        <TextBlock Text="注册账号" FontSize="19" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+        <TextBlock Text="创建进游戏登录用的账号，保存在服务端的账号库里。" Style="{StaticResource Small}" FontSize="12" Margin="0,5,0,0"/>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" Margin="22,16,22,6">
+      <!-- 世界服未运行：提示并给一键开服入口 -->
+      <StackPanel x:Name="NotRunningPanel" Visibility="Collapsed">
+        <Border Background="#331F1A10" BorderBrush="#FF5A4324" BorderThickness="1" CornerRadius="8" Padding="14,12">
+          <StackPanel>
+            <TextBlock Text="世界服还没有运行，暂时不能建号" FontSize="14" FontWeight="SemiBold" Foreground="#FFFFC879"/>
+            <TextBlock Text="建号命令要由正在运行的世界服写进数据库。点下方「一键开服」，等服务器就绪后再打开注册窗口。"
+                       Style="{StaticResource Body}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- 世界服在运行：建号表单 -->
+      <StackPanel x:Name="FormPanel" Visibility="Collapsed">
+        <Border Background="#FF0B1F2D" BorderBrush="#FF1A4358" BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,0,0,14">
+          <!--By leewheel 20261227 改 Grid + TextWrapping：原横向 StackPanel 宽度无限，TextBlock 不换行，
+               带端口号的国度名把「（建号保存在共用账号库，所有国度可登录）」整段顶出窗口右边被裁掉-->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="#FF4CE0A0" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="1" x:Name="TargetText" Text="世界服运行中" FontSize="12.5" Foreground="#FFBCE9F8"
+                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+          </Grid>
+          <!--End By leewheel-->
+        </Border>
+
+        <TextBlock Text="账号" Style="{StaticResource Small}" Foreground="#FFCFE9F5" Margin="0,0,0,6"/>
+        <TextBox x:Name="AccountBox" Style="{StaticResource Input}" MaxLength="17" MaxLines="1"
+                 VerticalContentAlignment="Center" FontSize="14"/>
+
+        <TextBlock Text="密码" Style="{StaticResource Small}" Foreground="#FFCFE9F5" Margin="0,12,0,6"/>
+        <!--By leewheel 20261226 PasswordBox 不能套 TargetType=TextBox 的 Input 样式，单独给等规格深色模板-->
+        <PasswordBox x:Name="PasswordBox" MaxLength="16" MinHeight="36" Padding="10,6"
+                     FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{DynamicResource Text}"
+                     Background="#FF07131D" BorderBrush="{DynamicResource Line}" BorderThickness="1" CaretBrush="{DynamicResource Accent}">
+          <!--By leewheel 20261227 与主题 Input 模板同一根因：WPF PasswordBox 内建的 ScrollContentPresenter 会自己把
+               PasswordBox.Padding 当 Margin 用一次，Border 再套一遍 Padding 会让密码字体多缩进 6px、整框被撑高 12px。
+               Border 只保留边框/圆角，内缩交给 PasswordBox 自己的 Padding-->
+          <PasswordBox.Template>
+            <ControlTemplate TargetType="PasswordBox">
+              <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="1" CornerRadius="7">
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Border>
+              <!--End By leewheel-->
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </PasswordBox.Template>
+        </PasswordBox>
+        <!--End By leewheel-->
+
+        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+          <CheckBox x:Name="GmCheck" Content="设为 GM（3 级管理员）" Style="{StaticResource Switch}"/>
+        </StackPanel>
+
+        <TextBlock Text="账号 3-17 位字母或数字；密码 6-16 位字符，不能有空格。" Style="{StaticResource Small}" FontSize="11.5" Margin="0,10,0,0"/>
+
+        <TextBlock x:Name="StatusText" Text="" Style="{StaticResource Body}" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0"/>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="2" Margin="22,10,22,16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <Button Grid.Column="0" Content="去账号页改密码" Style="{StaticResource LinkBtn}" HorizontalAlignment="Left"
+              VerticalAlignment="Center" Click="OnGoAccountsClick"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button x:Name="StartServerBtn" Content="一键开服" Style="{StaticResource BtnPrimary}" MinWidth="110" Height="36"
+                Margin="0,0,10,0" Visibility="Collapsed" Click="OnStartServerClick"/>
+        <Button x:Name="CreateBtn" Content="创建账号" Style="{StaticResource BtnPrimary}" MinWidth="110" Height="36"
+                Margin="0,0,10,0" Visibility="Collapsed" Click="OnCreateClick"/>
+        <Button Content="关闭" Style="{StaticResource Btn}" MinWidth="84" Height="36" Click="OnClose"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+  <!--End By leewheel-->
+</Window>

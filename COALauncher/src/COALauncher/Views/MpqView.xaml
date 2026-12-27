@@ -1,0 +1,141 @@
+<UserControl x:Class="COALauncher.Views.MpqView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
+  <!--By leewheel 20261214 资源页：内置 StormLib 直接读写补丁档（注入/提取/删除/重排/校验/DBC 双发布）-->
+  <!--By leewheel 20261227 整页限宽 1380 居中-->
+  <Grid Margin="24,18,24,18" MaxWidth="1380">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <Grid>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="资源 / MPQ" Style="{StaticResource H1}"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="重新扫描" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding RefreshCommand}"/>
+        <Button Content="新建补丁档" Style="{StaticResource Btn}" Margin="0,0,8,0" Command="{Binding CreateArchiveCommand}"/>
+        <Button Content="打开 Data" Style="{StaticResource BtnGhost}" Command="{Binding OpenDataFolderCommand}"/>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="270"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="330"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- 档列表 -->
+      <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="12">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="客户端补丁档（按加载顺序）" Style="{StaticResource Small}" Margin="2,0,0,8"/>
+          <ListBox Style="{StaticResource PlainList}" ItemsSource="{Binding Archives}" SelectedItem="{Binding SelectedArchive}"
+                   ItemContainerStyle="{StaticResource RowItem}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource CardTight}" Padding="10,8">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Style="{StaticResource Small}" FontSize="11">
+                      <Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding FilesText, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource Small}" FontSize="11" Text="{Binding ModifiedText}"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- 条目列表 -->
+      <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="12">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{Binding ArchiveInfo}" Style="{StaticResource Small}" Margin="2,0,0,8" TextWrapping="Wrap"/>
+            <TextBox Style="{StaticResource Input}" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" Tag="输入关键字过滤文件名…"
+                     ToolTip="输入关键字过滤文件名"/>
+          </StackPanel>
+          <ListBox Style="{StaticResource PlainList}" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" ItemContainerStyle="{StaticResource RowItem}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="6,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Size, Converter={StaticResource Bytes}}" Style="{StaticResource Small}" Margin="10,0,0,0"/>
+                  <TextBlock Grid.Column="2" Text="{Binding FlagsText}" Style="{StaticResource Small}" Margin="10,0,0,0" FontSize="11"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- 操作 -->
+      <Border Grid.Column="2" Style="{StaticResource Card}">
+        <ScrollViewer Style="{StaticResource PageScroll}">
+          <StackPanel>
+            <TextBlock Text="操作" Style="{StaticResource H2}"/>
+            <TextBlock Text="{Binding TargetText}" Style="{StaticResource Small}" Margin="0,8,0,12" TextTrimming="CharacterEllipsis"/>
+
+            <CheckBox Content="zlib 压缩" Style="{StaticResource Switch}" IsChecked="{Binding Compress}"/>
+            <CheckBox Content="自动登记清单（listfile）" Style="{StaticResource Switch}" IsChecked="{Binding RegisterListfile}" Margin="0,10,0,0"/>
+
+            <TextBlock Text="注入前缀（可留空）" Style="{StaticResource Small}" Margin="0,14,0,6"/>
+            <TextBox Style="{StaticResource Input}" Text="{Binding Prefix, UpdateSourceTrigger=PropertyChanged}" Tag="例如 Interface\AddOns\MyAddon" ToolTip="例如 Interface\AddOns\MyAddon"/>
+
+            <Button Content="注入单个文件…" Style="{StaticResource BtnPrimary}" Margin="0,14,0,0" Command="{Binding InjectFilesCommand}"/>
+            <Button Content="注入整个文件夹…" Style="{StaticResource Btn}" Margin="0,8,0,0" Command="{Binding InjectFolderCommand}"/>
+            <Button Content="发布 DBC（客户端 + 服务端）…" Style="{StaticResource Btn}" Margin="0,8,0,0" Command="{Binding PublishDbcCommand}"/>
+
+            <Border Style="{StaticResource Divider}" Margin="0,14,0,10"/>
+
+            <Button Content="提取选中条目…" Style="{StaticResource BtnGhost}" Command="{Binding ExtractCommand}"/>
+            <Button Content="删除选中条目" Style="{StaticResource BtnDanger}" Margin="0,8,0,0" Command="{Binding DeleteEntryCommand}"/>
+            <Button Content="重排归档（compact）" Style="{StaticResource BtnGhost}" Margin="0,8,0,0" Command="{Binding CompactCommand}"/>
+            <Button Content="校验整档" Style="{StaticResource BtnGhost}" Margin="0,8,0,0" Command="{Binding VerifyCommand}"/>
+            <Button Content="重建清单" Style="{StaticResource BtnGhost}" Margin="0,8,0,0" Command="{Binding RebuildListfileCommand}"/>
+
+            <TextBlock Text="注入时内容相同的文件会跳过；DBC 双发布会同时写客户端补丁档和服务端 DataDir\dbc，避免两边不一致。" Style="{StaticResource Small}" Margin="0,14,0,0" LineHeight="18"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <!--By leewheel 20261227 没有消息时整块隐藏，不再在底部留一条空白占位卡片-->
+    <Border Grid.Row="2" Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="12"
+            Visibility="{Binding Messages.Count, Converter={StaticResource CountVis}}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid>
+          <TextBlock Text="{Binding Stage}" Style="{StaticResource Small}"/>
+          <TextBlock Text="{Binding BusyText}" Style="{StaticResource Small}" HorizontalAlignment="Right"/>
+        </Grid>
+        <ProgressBar Grid.Row="1" Style="{StaticResource ThinProgress}" Value="{Binding Progress, Mode=OneWay}" Maximum="100" Margin="0,6,0,8"/>
+        <ScrollViewer Grid.Row="2" MaxHeight="86" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Messages}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontSize="11.5" TextWrapping="Wrap"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

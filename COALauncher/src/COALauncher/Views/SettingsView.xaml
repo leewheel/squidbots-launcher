@@ -1,0 +1,270 @@
+<UserControl x:Class="COALauncher.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
+  <!--By leewheel 20261226 主题预览卡片样式：缩略界面预览 + 色板圆点 + 选中勾标-->
+  <UserControl.Resources>
+    <Style x:Key="ThemeCardBtn" TargetType="Button">
+      <Setter Property="Margin" Value="0,0,12,12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" CornerRadius="10" BorderThickness="1.5" BorderBrush="{DynamicResource SubBorder}"
+                    Background="{DynamicResource PanelAlt}" Padding="12,10" SnapsToDevicePixels="True">
+              <StackPanel>
+                <Border Height="54" CornerRadius="7" Background="{Binding Palette.PreviewBg}" BorderBrush="{Binding Palette.PreviewBorder}" BorderThickness="1" Padding="10,8">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="60" CornerRadius="5" Background="{Binding Palette.PreviewPanel}" BorderBrush="{Binding Palette.PreviewBorder}" BorderThickness="1" Padding="7,6" Margin="0,0,12,0">
+                      <StackPanel>
+                        <Border Width="34" Height="4" CornerRadius="2" Background="{Binding Palette.PreviewAccent}" HorizontalAlignment="Left"/>
+                        <Border Width="42" Height="3" CornerRadius="1.5" Background="#55FFFFFF" Margin="0,5,0,0" HorizontalAlignment="Left"/>
+                      </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <Border Height="22" CornerRadius="5" Background="{Binding Palette.PreviewCta}" Padding="10,3" HorizontalAlignment="Left">
+                        <TextBlock Text="主行动按钮" FontSize="10" FontWeight="Bold" Foreground="{Binding Palette.CtaInk}"/>
+                      </Border>
+                      <TextBlock Text="正文与辅助说明预览" FontSize="10" Foreground="{Binding Palette.Text}" Margin="0,5,0,0" TextWrapping="NoWrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                      <Ellipse Width="12" Height="12" Fill="{Binding Palette.PreviewAccent}" Margin="0,0,5,0"/>
+                      <Ellipse Width="12" Height="12" Fill="{Binding Palette.PreviewCta}" Margin="0,0,5,0"/>
+                      <Ellipse Width="12" Height="12" Fill="{Binding Palette.PreviewBorder}"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Grid Margin="0,9,0,0">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Palette.Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="NoWrap"/>
+                    <TextBlock Text="{Binding Palette.Desc}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" TextWrapping="NoWrap"/>
+                  </StackPanel>
+                  <Border x:Name="checkBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Width="24" Height="24" CornerRadius="12"
+                          Background="{DynamicResource Accent}" Visibility="Collapsed">
+                    <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource CtaInk}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
+              </Trigger>
+              <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="checkBadge" Property="Visibility" Value="Visible"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+  <!--End By leewheel-->
+  <!--By leewheel 20261214 设置页：目录、行为开关、开机自启、多实例-->
+  <ScrollViewer Style="{StaticResource PageScroll}" Margin="24,18,24,18">
+    <!--By leewheel 20261227 整页限宽 1220 居中-->
+    <StackPanel MaxWidth="1220">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="设置" Style="{StaticResource H1}"/>
+        <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" Margin="14,8,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+
+      <!--By leewheel 20261226 界面主题色预设卡：6 套配色（默认科幻青），点击立即换肤并自动保存-->
+      <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+        <StackPanel>
+          <Grid>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="界面主题色" Style="{StaticResource H2}"/>
+              <Border Style="{StaticResource Chip}" Padding="10,3" Margin="12,0,0,0">
+                <TextBlock Text="{Binding CurrentThemeBadge}" FontSize="11.5" Foreground="{DynamicResource Accent}" TextWrapping="NoWrap"/>
+              </Border>
+            </StackPanel>
+            <TextBlock Text="点选立即生效并自动保存，重启启动器也会保持。" Style="{StaticResource Small}" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding ThemeOptions}" Margin="-2,12,-12,-12">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="3"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Style="{StaticResource ThemeCardBtn}" AutomationProperties.Name="{Binding Palette.Name}"
+                        AutomationProperties.AutomationId="{Binding Palette.Id}"
+                        Command="{Binding DataContext.SelectThemeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <!--End By leewheel-->
+
+      <Grid Margin="0,4,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左：行为 -->
+        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+          <StackPanel>
+            <TextBlock Text="启动与关闭" Style="{StaticResource H2}"/>
+
+            <CheckBox Content="打开启动器时自动开服" Style="{StaticResource Switch}" IsChecked="{Binding StartServerOnOpen}" Margin="0,14,0,0"/>
+            <TextBlock Text="MySQL、世界服、登录服按顺序拉起来；世界服要等初始化完成才算好。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+
+            <CheckBox Content="进游戏后最小化启动器" Style="{StaticResource Switch}" IsChecked="{Binding MinimizeOnLaunch}" Margin="0,14,0,0"/>
+
+            <CheckBox Content="点关闭时缩到托盘（不关服务器）" Style="{StaticResource Switch}" IsChecked="{Binding TrayOnClose}" Margin="0,14,0,0"/>
+            <TextBlock Text="不勾选时，关启动器会把服务器按规则停掉（世界服先存档）。" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+
+            <CheckBox Content="跟着 Windows 一起启动" Style="{StaticResource Switch}" IsChecked="{Binding StartWithWindows}" Margin="0,14,0,0"/>
+
+            <Border Style="{StaticResource Divider}" Margin="0,16,0,14"/>
+
+            <TextBlock Text="界面" Style="{StaticResource H2}"/>
+            <TextBlock Text="打开的页面" Style="{StaticResource Small}" Margin="0,10,0,6"/>
+            <ListBox Style="{StaticResource ChipList}" SelectedValuePath="Tag" SelectedValue="{Binding StartPage, Mode=TwoWay}">
+              <ListBoxItem Content="游戏" Tag="play" Style="{StaticResource ChipItem}" IsSelected="True"/>
+              <ListBoxItem Content="服务端" Tag="server" Style="{StaticResource ChipItem}"/>
+            </ListBox>
+            <TextBlock Text="提示：其他页面也可以在上方导航直接切换，这里只决定每次打开落到哪一页。" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+            <CheckBox Content="减少动效（低配机更流畅）" Style="{StaticResource Switch}" IsChecked="{Binding ReduceMotion}" Margin="0,10,0,0"/>
+          </StackPanel>
+        </Border>
+
+        <!-- 右：路径与实例 -->
+        <StackPanel Grid.Column="1">
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="目录" Style="{StaticResource H2}"/>
+
+              <TextBlock Text="服务端（含 worldserver.exe）" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardTight}" Padding="10,8" Background="#FF061019">
+                  <TextBlock Text="{Binding ServerDir}" Style="{StaticResource Mono}" TextTrimming="CharacterEllipsis"/>
+                </Border>
+                <Button Grid.Column="1" Content="更改" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding BrowseServerCommand}"/>
+              </Grid>
+
+              <TextBlock Text="客户端（含 Data）" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardTight}" Padding="10,8" Background="#FF061019">
+                  <TextBlock Text="{Binding ClientDir}" Style="{StaticResource Mono}" TextTrimming="CharacterEllipsis"/>
+                </Border>
+                <Button Grid.Column="1" Content="更改" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding BrowseClientCommand}"/>
+              </Grid>
+
+              <TextBlock Text="设置文件" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+              <TextBlock Text="{Binding SettingsFile}" Style="{StaticResource Mono}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+              <Button Content="打开设置目录" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Margin="0,10,0,0" Command="{Binding OpenSettingsCommand}"/>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+              <Grid>
+                <TextBlock Text="实例（多个整合包并存）" Style="{StaticResource H2}"/>
+                <Button Content="登记当前目录为实例" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Command="{Binding AddInstanceCommand}"/>
+              </Grid>
+              <ListBox Style="{StaticResource PlainList}" ItemsSource="{Binding Instances}" ItemContainerStyle="{StaticResource RowItem}" Margin="0,10,0,0" MaxHeight="150">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource CardTight}" Padding="10,8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                          <Button Content="切换" Style="{StaticResource BtnGhost}" Padding="8,2" FontSize="11"
+                                  Command="{Binding DataContext.SwitchInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}"/>
+                          <Button Content="移除" Style="{StaticResource BtnGhost}" Padding="8,2" FontSize="11" Margin="6,0,0,0"
+                                  Command="{Binding DataContext.RemoveInstanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding}"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="游戏内时间" Style="{StaticResource H2}"/>
+              <TextBlock Text="玩家晚上上线也能看到白天：默认跟随电脑本地时间；选「每天固定时刻」可固定为例如 08:00。主服直接写入 configs\modules\coa.conf，国度写入该国度 settings.json 差异（生成配置时不丢失），保存后需重启对应世界服才生效。"
+                         Style="{StaticResource Small}" Margin="0,4,0,10" TextWrapping="Wrap"/>
+
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                <TextBlock Text="国度" Style="{StaticResource Small}" VerticalAlignment="Center" Width="40"/>
+                <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding ClockTargets}" SelectedItem="{Binding ClockTarget, Mode=TwoWay}"
+                         ItemContainerStyle="{StaticResource ChipItem}" Width="520">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                </ListBox>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <RadioButton Content="跟随电脑本地时间" GroupName="ClockMode" IsChecked="{Binding ClockFollowLocal}" Foreground="#FFD8EEF8" FontSize="12"/>
+                <RadioButton Content="每天固定时刻" GroupName="ClockMode" IsChecked="{Binding ClockFixed}" Margin="18,0,0,0" Foreground="#FFD8EEF8" FontSize="12"/>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding ClockFixed}">
+                <TextBlock Text="时" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                <TextBox Style="{StaticResource Input}" Width="64" Margin="8,0,0,0" AutomationProperties.AutomationId="ClockHourBox" Text="{Binding ClockHourText, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Text="时（0-23）" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                <TextBox Style="{StaticResource Input}" Width="64" Margin="14,0,0,0" AutomationProperties.AutomationId="ClockMinuteBox" Text="{Binding ClockMinuteText, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Text="分（0-59）" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button Content="保存游戏内时间" Style="{StaticResource BtnPrimary}" Height="32" Padding="18,0" AutomationProperties.AutomationId="ClockSaveBtn" Command="{Binding SaveClockCommand}"/>
+                <Button Content="重新读取" Style="{StaticResource BtnGhost}" Height="32" Padding="14,0" Margin="8,0,0,0" Command="{Binding LoadClockCommand}"/>
+                <TextBlock Text="{Binding ClockModeText}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+              </StackPanel>
+              <TextBlock Text="{Binding ClockFile}" Style="{StaticResource Mono}" FontSize="10.5" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="主服的 configs\modules\coa.conf 不存在：请检查上方服务端目录是否选对（国度的设置保存在国度目录的 settings.json 中，不受此影响）。"
+                         Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"
+                         Visibility="{Binding ClockConfigured, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="其他" Style="{StaticResource H2}"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button Content="恢复默认界面设置" Style="{StaticResource BtnGhost}" Command="{Binding ResetCommand}"/>
+              </StackPanel>
+              <TextBlock Text="{Binding ConfigSource}" Style="{StaticResource Small}" Margin="0,12,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

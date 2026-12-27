@@ -1,0 +1,81 @@
+<UserControl x:Class="COALauncher.Views.BugReportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1200">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <!--By leewheel 20261227 整页限宽 1140 居中，标题与说明改上下两行不挤在一起-->
+    <Grid Margin="26,20,26,18" MaxWidth="1140">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!--By leewheel 20261227 标题与说明上下两行，右侧按钮独立一列，不再把标题和长说明挤在同一行-->
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+          <TextBlock Text="BUG 提交" Style="{StaticResource H1}"/>
+          <TextBlock Text="带上环境信息和日志，管理员才能定位问题。提交后按 QQ 号联系你。" Style="{StaticResource Small}"
+                     FontSize="11.5" Margin="0,5,0,0"/>
+        </StackPanel>
+        <Button Grid.Column="1" Content="看看会附上什么环境信息" Style="{StaticResource BtnGhost}" VerticalAlignment="Center" Command="{Binding EnvPreviewCommand}"/>
+      </Grid>
+
+      <Grid Grid.Row="1" Margin="0,16,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="240"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,14,0">
+          <TextBlock Text="QQ 号（必填，方便联系）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+          <TextBox Style="{StaticResource Input}" Text="{Binding QQ, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="例如：12345678"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="一句话标题" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+          <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键开服后界面卡住"/>
+        </StackPanel>
+      </Grid>
+
+      <StackPanel Grid.Row="2" Margin="0,14,0,0">
+        <TextBlock Text="详细描述（什么时候、做了什么、看到什么、期望是什么）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+        <TextBox Style="{StaticResource Input}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Height="180"
+                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Tag="什么时候、做了什么、看到什么、期望是什么…"/>
+      </StackPanel>
+
+      <Border Grid.Row="3" Style="{StaticResource CardTight}" Padding="14,12" Margin="0,14,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="12" Foreground="#FFCFE9F5"/>
+            <TextBlock Text="服务端日志默认带最后 2MB（Server.log / Errors.log / launcher-world.log / Playerbots.log）。"
+                       Style="{StaticResource Small}" FontSize="10.5" Margin="0,4,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <CheckBox Content="附带服务端日志" Style="{StaticResource Switch}" IsChecked="{Binding IncludeLogs}" Margin="0,0,16,0" VerticalAlignment="Center"/>
+            <Button Content="选截图" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PickShotsCommand}"/>
+            <Button Content="清空" Style="{StaticResource BtnGhost}" Command="{Binding ClearShotsCommand}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="4" Margin="0,16,0,0">
+        <TextBlock Text="{Binding Result}" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Content="只打包，不上传" Style="{StaticResource Btn}" Width="150" Height="38" Margin="0,0,12,0" Command="{Binding SaveOnlyCommand}"/>
+          <Button Content="提交 BUG" Style="{StaticResource BtnPrimary}" Width="140" Height="38" Command="{Binding SubmitCommand}"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

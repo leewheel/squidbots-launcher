@@ -1,0 +1,166 @@
+<UserControl x:Class="COALauncher.Views.TransferView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="880" d:DesignWidth="1260">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+    <!--By leewheel 20261227 整页限宽 1120 居中，表单卡片不再横跨整块超宽屏-->
+    <StackPanel Margin="26,20,20,18" MaxWidth="1120">
+
+      <TextBlock Text="角色转服" FontSize="24" FontWeight="SemiBold" Foreground="#FFF2FBFF"/>
+      <TextBlock Text="把某个账号的角色，从一个国度搬到另一个国度。只转角色个人数据（金币、装备、背包与仓库物品、任务、成就、天赋、技能、宠物、邮件等），公会与好友等社交关系不会转移。"
+                 Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+      <!-- 账号 -->
+      <Border Style="{StaticResource CardTight}" Margin="0,16,0,0" Padding="18,14">
+        <StackPanel>
+          <TextBlock Text="游戏账号" FontSize="12.5" Foreground="#FFCFE9F5"/>
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBox x:Name="AccountBox" Style="{StaticResource Input}" Width="300" MinHeight="40" Padding="12,8" Tag="输入游戏账号…"
+                     Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" MaxLength="20"/>
+            <Button x:Name="ListBtn" Content="列出所有角色" Style="{StaticResource BtnPrimary}" MinHeight="40" MinWidth="140" Margin="10,0,0,0"
+                    Command="{Binding ListCommand}"/>
+            <Button Content="换账号" Style="{StaticResource BtnGhost}" MinHeight="40" Margin="8,0,0,0" Command="{Binding BackCommand}"/>
+          </StackPanel>
+          <TextBlock Text="{Binding Line}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!--By leewheel 20261214 角色存档：导出成 .sql 带走 / 从 .sql 导进来（原版 charsDialog 的导出导入）-->
+      <Border Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="18,14">
+        <StackPanel>
+          <TextBlock Text="角色存档（导出 / 导入）" FontSize="12.5" Foreground="#FFCFE9F5"/>
+          <TextBlock Text="导出走世界服的 pdump，导出的 .sql 存在 Server\Backups\pdump；导入时角色会落到上面填的游戏账号名下。世界服要在运行。"
+                     Style="{StaticResource Small}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <TextBox x:Name="ExportBox" Style="{StaticResource Input}" Width="220" Height="36" VerticalContentAlignment="Center" Tag="要导出的角色名…"
+                     Text="{Binding ExportName, UpdateSourceTrigger=PropertyChanged}" MaxLength="24"/>
+            <Button x:Name="ExportBtn" Content="导出这个角色" Style="{StaticResource BtnPrimary}" Height="36" MinWidth="120" Margin="10,0,0,0"
+                    Command="{Binding ExportCommand}"/>
+            <Button x:Name="ImportBtn" Content="导入存档…" Style="{StaticResource BtnGhost}" Height="36" Margin="8,0,0,0"
+                    Command="{Binding ImportCommand}"/>
+            <Button Content="打开存档目录" Style="{StaticResource BtnGhost}" Height="36" Margin="8,0,0,0"
+                    Command="{Binding OpenPdumpCommand}"/>
+          </StackPanel>
+          <TextBlock Text="{Binding PdumpLine}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- 角色分组 + 目标国度 -->
+      <Border Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="18,14"
+              Visibility="{Binding Listed, Converter={StaticResource BoolVis}}">
+        <StackPanel>
+          <TextBlock Text="勾选要转服的角色（只能选同一个国度的角色），再选一个不同的国度作为目标。"
+                     Style="{StaticResource Small}" FontSize="11.5"/>
+
+          <ItemsControl ItemsSource="{Binding Groups}" Margin="0,12,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="#FF0A1620" BorderBrush="#FF12293A" BorderThickness="1" CornerRadius="7" Padding="14,10" Margin="0,0,0,10">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                      <TextBlock Text="{Binding Header}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Characters}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="#FF0D1C26" BorderBrush="#FF16303F" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,0,6">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Picked, Mode=TwoWay}" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" Foreground="#FFEAF7FF" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                              <TextBlock Grid.Column="2" Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="11" VerticalAlignment="Center"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="这个国度还没有角色。" Style="{StaticResource Small}" FontSize="11"
+                               Visibility="{Binding HasChars, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="目标国度" FontSize="12.5" Foreground="#FFCFE9F5" Margin="0,4,0,6"/>
+          <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}"/>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Title}" FontSize="12.5"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Text="{Binding PickHint}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="⚠ 转服要求源国度与目标国度都已停止服务，请先在「国度」页把它们停掉。" Style="{StaticResource Small}" FontSize="11"
+                     Foreground="{StaticResource Gold}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <Button Content="开始转服" Style="{StaticResource BtnPrimary}" Height="38" MinWidth="150" Command="{Binding RunCommand}"/>
+            <Button Content="查看恢复备份" Style="{StaticResource BtnGhost}" Height="38" Margin="10,0,0,0" Command="{Binding ToggleBackupsCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 备份列表 -->
+      <Border Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="18,14"
+              Visibility="{Binding ShowBackups, Converter={StaticResource BoolVis}}">
+        <StackPanel>
+          <Grid>
+            <TextBlock Text="转服备份" FontSize="14" FontWeight="SemiBold" Foreground="#FFEAF7FF" VerticalAlignment="Center"/>
+            <Button Content="刷新" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Command="{Binding RefreshBackupsCommand}"/>
+          </Grid>
+          <TextBlock Text="还没有转服备份。转服时会给源角色自动备份一份，随时可以恢复。" Margin="0,8,0,0">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Backups.Count}" Value="0">
+                    <Setter Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <ItemsControl ItemsSource="{Binding Backups}" Margin="0,10,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="#FF0D1C26" BorderBrush="#FF16303F" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,6">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="#FFEAF7FF"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Route}" Style="{StaticResource Small}" FontSize="10.5"/>
+                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="10.5"/>
+                        <TextBlock Text="{Binding When}" Style="{StaticResource Small}" FontSize="10.5"/>
+                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="10.5"/>
+                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" FontSize="10.5"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <!--By leewheel 20261225 对齐 WPF-UI：去掉写死的 28 高与内边距，由样式自然撑高-->
+                    <Button Grid.Column="1" Content="恢复" Style="{StaticResource BtnGhost}"
+                            Command="{Binding DataContext.RestoreCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

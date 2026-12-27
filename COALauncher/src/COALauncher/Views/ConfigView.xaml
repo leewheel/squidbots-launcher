@@ -1,0 +1,591 @@
+<UserControl x:Class="COALauncher.Views.ConfigView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="clr-namespace:COALauncher.Services"
+             xmlns:vm="clr-namespace:COALauncher.ViewModels">
+  <!--By leewheel 20261224 配置页：对齐原版 settingsView（国度芯片 + 分组侧栏 + 双段搜索 + 前缀卡 + 三层差异 + 配方/档案 + 全部参数）-->
+  <UserControl.Resources>
+    <Style x:Key="ConfChoiceRadio" TargetType="RadioButton">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,8,6"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="bd" Background="#141A3446" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="16" Padding="12,5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter TargetName="bd" Property="Background" Value="#3322C7E0"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="FoldToggle" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border Background="Transparent" Padding="2">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ContentPresenter VerticalAlignment="Center"/>
+                <TextBlock x:Name="arrow" Grid.Column="1" Text="▾" FontSize="14" Foreground="{DynamicResource Accent}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="False">
+                <Setter TargetName="arrow" Property="RenderTransform">
+                  <Setter.Value>
+                    <RotateTransform Angle="-90"/>
+                  </Setter.Value>
+                </Setter>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 统一的参数行模板：精选 / 搜索命中 / 全部参数共用（不重复造行样式） -->
+    <DataTemplate x:Key="ConfRowTemplate" DataType="{x:Type services:ConfSetting}">
+      <Border Margin="0,0,0,10" Padding="16,12" CornerRadius="8" BorderThickness="1">
+        <Border.Style>
+          <Style TargetType="Border" BasedOn="{StaticResource CardTight}">
+            <Setter Property="Background" Value="{DynamicResource Panel}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineSoft}"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Changed}" Value="True">
+                <Setter Property="Background" Value="#2222C7E0"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentDim}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" MinWidth="260"/>
+            <ColumnDefinition Width="2*" MinWidth="210"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Top">
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" FontWeight="SemiBold" FontSize="13.5" Margin="0,0,10,2"/>
+              <!-- 国度的来源徽章（沿用基础/仅此国度/由游戏模式决定） -->
+              <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,8,2"
+                      Visibility="{Binding DataContext.IsRealm, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="{Binding OriginText}" FontSize="11.5" Foreground="{DynamicResource Accent}"/>
+              </Border>
+              <!-- 搜索命中时显示所在组 -->
+              <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,8,2"
+                      Visibility="{Binding GroupLabel, Converter={StaticResource NullVis}}">
+                <TextBlock Text="{Binding GroupLabel}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
+              </Border>
+            </WrapPanel>
+
+            <!-- 国度的恢复为基础值入口（只放这里，与原版 originTag 一致） -->
+            <Button Content="{Binding CoaValue, StringFormat=恢复为基础值（{0}）}" Style="{StaticResource LinkBtn}"
+                    Command="{Binding DataContext.ResetSettingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}" HorizontalAlignment="Left" Margin="0,4,0,2"
+                    Visibility="{Binding Origin, Converter={StaticResource EqVis}, ConverterParameter=own}"/>
+
+            <TextBlock Text="{Binding Help}" Style="{StaticResource Small}" Margin="0,2,0,0" LineHeight="19"/>
+            <!-- 全部参数行额外显示所属文件与默认值 -->
+            <WrapPanel Margin="0,4,0,0" Visibility="{Binding Group, Converter={StaticResource EqVis}, ConverterParameter=__allkeys__}">
+              <TextBlock Text="{Binding File, StringFormat=文件：{0}}" Style="{StaticResource Small}" Margin="0,0,14,0"/>
+              <TextBlock Text="{Binding Default, StringFormat=默认值：{0}}" Style="{StaticResource Small}" Margin="0,0,0,0"
+                         Visibility="{Binding Default, Converter={StaticResource NullVis}}"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding WhenLabel, StringFormat=生效时机：{0}}" Style="{StaticResource Small}" Margin="0,4,0,0"
+                       Visibility="{Binding WhenLabel, Converter={StaticResource NullVis}}"/>
+            <TextBlock Text="{Binding IsOffHint}" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="0,4,0,0"
+                       Visibility="{Binding IsOffHint, Converter={StaticResource NullVis}}"/>
+            <TextBlock Text="{Binding LockText}" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="0,4,0,0"
+                       Visibility="{Binding Locked, Converter={StaticResource BoolVis}}"/>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <Grid IsEnabled="{Binding IsEnabled}">
+              <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BoolValue}" HorizontalAlignment="Left"
+                        Visibility="{Binding IsBool, Converter={StaticResource BoolVis}}"/>
+              <ItemsControl ItemsSource="{Binding Choices}" VerticalAlignment="Center"
+                            Visibility="{Binding IsChoice, Converter={StaticResource BoolVis}}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <RadioButton Style="{StaticResource ConfChoiceRadio}" Content="{Binding Label}"
+                                 IsChecked="{Binding IsCurrent, Mode=OneWay}" Tag="{Binding Value}" Click="Choice_Click"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBox Style="{StaticResource Input}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                       MinHeight="38"
+                       Visibility="{Binding IsText, Converter={StaticResource BoolVis}}"/>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+              <TextBlock Text="未保存" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" FontWeight="SemiBold"
+                         Visibility="{Binding Changed, Converter={StaticResource BoolVis}}"/>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+    <!--By leewheel 20261226 配置列表虚拟化样式：用虚拟化 ListBox 替换原 ScrollViewer + ItemsControl（StackPanel 非虚拟化一次铺满几百上千行导致切页假死）-->
+    <Style x:Key="ConfRowItem" TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <ContentPresenter/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ConfVirtualList" TargetType="ListBox" BasedOn="{StaticResource PlainList}">
+      <Setter Property="ItemContainerStyle" Value="{StaticResource ConfRowItem}"/>
+      <Setter Property="VirtualizingStackPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingStackPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <!--By leewheel 20261227 像素滚动单位：表头占位行比视口还高时也能按像素平滑滚动，同时保持回收虚拟化-->
+      <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+      <!--End By leewheel-->
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- 顶部通用三卡（横幅 / 前缀 / 国度单独改动），供各面板复用，各自带 Visibility 自行收起 -->
+    <DataTemplate x:Key="ConfigTopCards">
+      <StackPanel>
+        <Border Style="{StaticResource StripPanel}" Padding="12,10" Margin="0,0,0,12" Visibility="{Binding ShowBanner, Converter={StaticResource BoolVis}}">
+          <TextBlock Text="{Binding BannerText}" Style="{StaticResource Body}"/>
+        </Border>
+
+        <Border Style="{StaticResource CardTight}" Margin="0,0,0,14" Padding="16,12" Visibility="{Binding ShowPrefixCard, Converter={StaticResource BoolVis}}">
+          <StackPanel>
+            <Grid>
+              <TextBlock Text="机器人名字前缀" Style="{StaticResource H2}"/>
+              <Button Content="重试读取" Style="{StaticResource LinkBtn}" HorizontalAlignment="Right" Command="{Binding RetryPrefixCommand}"/>
+            </Grid>
+            <TextBlock Text="{Binding PrefixCurrentText}" Style="{StaticResource Body}" Margin="0,6,0,0" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding PrefixReasonText}" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="0,4,0,0"
+                       Visibility="{Binding HasPrefixReason, Converter={StaticResource BoolVis}}"/>
+            <Grid Margin="0,10,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                <TextBox Style="{StaticResource Input}" Text="{Binding PrefixInput, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
+                         IsEnabled="{Binding PrefixOk}" MinHeight="38" VerticalContentAlignment="Center"
+                         AutomationProperties.AutomationId="BotPrefixInput"/>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                  <TextBlock Text="{Binding PrefixCountText}" Style="{StaticResource Small}" Margin="0,0,14,0"/>
+                  <TextBlock Text="2~12 个字符，空格自动去掉" Style="{StaticResource Small}"/>
+                </StackPanel>
+              </StackPanel>
+              <Button Grid.Column="1" Content="修改前缀" Style="{StaticResource Btn}" VerticalAlignment="Top" Padding="20,8"
+                      IsEnabled="{Binding PrefixCanSave}" Command="{Binding SavePrefixCommand}"/>
+            </Grid>
+            <TextBlock Text="改完要重启服务器才会统一应用到现有机器人（新创建的机器人立即生效）。这个设置对所有国度的机器人名字共用一张表。" Style="{StaticResource Small}" Margin="0,8,0,0"/>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardTight}" Margin="0,0,0,14" Padding="14,10" Visibility="{Binding ShowChangesPanel, Converter={StaticResource BoolVis}}">
+          <StackPanel>
+            <ToggleButton Style="{StaticResource FoldToggle}" IsChecked="{Binding ChangesExpanded}">
+              <TextBlock Text="{Binding OwnChangesTitle}" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+            </ToggleButton>
+            <StackPanel Margin="0,8,0,0" Visibility="{Binding ChangesExpanded, Converter={StaticResource BoolVis}}">
+              <TextBlock Text="没有单独改动：这个国度完全沿用基础档的设置。" Style="{StaticResource Small}"
+                         Visibility="{Binding HasOwnChanges, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
+              <StackPanel Visibility="{Binding HasOwnChanges, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="粗体是这个国度当前用的值，括号里是基础档的值（去对应分组里把该项改回基础值会自动恢复沿用）。" Style="{StaticResource Small}" Margin="0,0,0,8"/>
+                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding OwnChanges}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Padding="8,6" Margin="0,0,0,4" Background="#14000000" CornerRadius="4">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="12" Foreground="{DynamicResource Accent}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                              <TextBlock Text="{Binding Value}" Style="{StaticResource Body}" FontWeight="Bold" FontSize="12.5"/>
+                              <TextBlock Text="{Binding CoaValue, StringFormat=　（基础档：{0}）}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding File}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0"/>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <!--By leewheel 20261227 配置页右侧整页滚动：
+        原实现把顶部卡片/表头固定在 Auto 行（面板 D 还套 MaxHeight=340 的 ScrollViewer），窗口不高时把参数列表挤成 0~5px 无法滚动设置；
+        现在把表头作为虚拟化列表的第一项（占位行），与参数行一起滚动，表头滚走后整屏都是参数行-->
+    <!-- 普通参数行（各面板共用同一模板） -->
+    <DataTemplate DataType="{x:Type services:ConfSetting}">
+      <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConfRowTemplate}"/>
+    </DataTemplate>
+
+    <!-- 面板 D 表头：顶部三卡 + 分组标题 + 内存建议 + Solo 提示 -->
+    <DataTemplate DataType="{x:Type vm:ConfigTopRow}">
+      <StackPanel Margin="0,0,8,0">
+        <ContentPresenter Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" ContentTemplate="{StaticResource ConfigTopCards}"/>
+        <TextBlock Text="{Binding DataContext.GroupHeading, RelativeSource={RelativeSource AncestorType=ListBox}}" Style="{StaticResource H2}" Margin="0,2,0,10"/>
+        <Border Style="{StaticResource StripPanel}" Padding="12,10" Margin="0,0,0,12"
+                Visibility="{Binding DataContext.ShowRamAdvice, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolVis}}">
+          <StackPanel>
+            <TextBlock Text="{Binding DataContext.RamAdviceText, RelativeSource={RelativeSource AncestorType=ListBox}}" Style="{StaticResource Body}"/>
+            <TextBlock Text="{Binding DataContext.RamTooManyText, RelativeSource={RelativeSource AncestorType=ListBox}}" Style="{StaticResource Body}" Foreground="{StaticResource Warn}" FontWeight="SemiBold" Margin="0,6,0,0"
+                       Visibility="{Binding DataContext.RamTooManyVisible, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolVis}}"/>
+            <Button Content="把建议的机器人上限填入草稿" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,5"
+                    Command="{Binding DataContext.ApplyRamAdviceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource StripPanel}" Padding="12,10" Margin="0,0,0,12"
+                Visibility="{Binding DataContext.SelfFoundNoteVisible, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolVis}}">
+          <TextBlock Text="Solo 自选（Self-Found）已开启：机器人只通过打怪练级（未生成装备最高到 59 级，60 级起正常配装）。下面的等级设置大多不生效，只有「机器人在你等级附近」相关项有效。" Style="{StaticResource Body}"/>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 面板 A 表头：顶部三卡 + 精选命中标题/无结果提示 -->
+    <DataTemplate DataType="{x:Type vm:ConfigSearchTopRow}">
+      <StackPanel Margin="0,0,8,0">
+        <ContentPresenter Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" ContentTemplate="{StaticResource ConfigTopCards}"/>
+        <TextBlock Text="{Binding DataContext.SearchExplainedCount, RelativeSource={RelativeSource AncestorType=ListBox}, StringFormat=启动器的精选参数（{0} 项）}" Style="{StaticResource H2}" Margin="0,2,0,10"/>
+        <TextBlock Text="{Binding DataContext.SearchNoneText, RelativeSource={RelativeSource AncestorType=ListBox}}" Style="{StaticResource Small}" Margin="0,0,0,14"
+                   Visibility="{Binding DataContext.SearchExplainedCount, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource CountVis}, ConverterParameter=invert}"/>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 面板 A：.conf 其它参数键 标题行 -->
+    <DataTemplate DataType="{x:Type vm:ConfigSearchRawHeadRow}">
+      <StackPanel Margin="0,0,8,0"
+                  Visibility="{Binding DataContext.IsMain, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolVis}}">
+        <TextBlock Text="{Binding DataContext.SearchRawCount, RelativeSource={RelativeSource AncestorType=ListBox}, StringFormat=.conf 文件里的其它参数键（{0} 项，最多列前 60 项）}" Style="{StaticResource H2}" Margin="0,2,0,10"/>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 面板 B 表头：顶部三卡 + 配置文件/过滤框卡片 -->
+    <DataTemplate DataType="{x:Type vm:ConfigAllKeysTopRow}">
+      <StackPanel Margin="0,0,8,0">
+        <ContentPresenter Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" ContentTemplate="{StaticResource ConfigTopCards}"/>
+        <Border Style="{StaticResource CardTight}" Padding="14,12" Margin="0,0,0,14">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="配置文件：" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox Width="320" Style="{StaticResource ComboDark}"
+                        ItemsSource="{Binding DataContext.Files, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        DisplayMemberPath="Name"
+                        SelectedItem="{Binding DataContext.SelectedFile, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.AutomationId="AllKeysFileCombo"/>
+            </StackPanel>
+            <TextBlock Text="过滤键名或说明：" Style="{StaticResource Body}" Margin="0,10,0,6"/>
+            <TextBox Style="{StaticResource Input}" Text="{Binding DataContext.AllKeyFilter, RelativeSource={RelativeSource AncestorType=ListBox}, UpdateSourceTrigger=PropertyChanged}" MinHeight="36"
+                     VerticalContentAlignment="Center" Tag="输入键名或说明里的关键字…" AutomationProperties.AutomationId="AllKeysFilterBox"/>
+            <TextBlock Text="{Binding DataContext.AllKeyHint, RelativeSource={RelativeSource AncestorType=ListBox}}" Style="{StaticResource Small}" Margin="0,10,0,0"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 面板 B：每个 .conf 文件分节卡片 -->
+    <DataTemplate DataType="{x:Type vm:AllKeySection}">
+      <Border Style="{StaticResource CardTight}" Padding="12,8" Margin="0,0,0,12">
+        <StackPanel>
+          <ToggleButton Style="{StaticResource FoldToggle}" IsChecked="{Binding IsExpanded}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding Title}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+              <TextBlock Text="{Binding Count, StringFormat=　（{0} 项）}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </ToggleButton>
+          <ListBox Margin="0,8,0,0" MaxHeight="480" Style="{StaticResource ConfVirtualList}"
+                   ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ConfRowTemplate}"
+                   Visibility="{Binding IsExpanded, Converter={StaticResource BoolVis}}"/>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <!--End By leewheel-->
+  </UserControl.Resources>
+
+  <!--By leewheel 20261227 整页限宽 1500 居中：超宽屏左右留白对称，配置工作区不会被无限制拉宽-->
+  <Grid Margin="22,16,22,16" MaxWidth="1500">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- 0 标题行（标题+按钮一行，说明单独一行，不挤在一起） -->
+    <Grid Grid.Row="0">
+      <TextBlock Text="服务端配置" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+      <Button Content="重新读取" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Padding="16,8" Command="{Binding ReloadCommand}"/>
+    </Grid>
+    <!--By leewheel 20261224 补齐各区域 Grid.Row，修复标题/说明/搜索框全叠在第0行导致大黑条与右上角按钮错位的问题-->
+    <TextBlock Grid.Row="1" Text="按国度分开设置：基础 conf → 国度单独差异 → 游戏模式强制项（选好下面的国度芯片再改）" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+    <!--End By leewheel-->
+
+    <!-- 2 国度选择芯片（按 Key 去重，绝不翻倍） -->
+    <Border Grid.Row="2" Style="{StaticResource CardTight}" Margin="0,10,0,0" Padding="12,10">
+      <StackPanel>
+        <Grid>
+          <TextBlock Text="当前配置的国度" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding RealmTitle}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Right"/>
+        </Grid>
+        <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding RealmChips}" SelectedItem="{Binding SelectedRealmChip}" Margin="0,8,0,0"
+                 AutomationProperties.AutomationId="ConfigRealmList">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}">
+              <Setter Property="ToolTip" Value="{Binding SubText}"/>
+              <Setter Property="Padding" Value="12,5"/>
+              <Setter Property="Margin" Value="0,0,8,8"/>
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Label}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
+    </Border>
+
+    <!-- 3 搜索框（跨组搜索，输入至少 2 字） -->
+    <StackPanel Grid.Row="3" Margin="0,12,0,0">
+      <TextBox Style="{StaticResource Input}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" MinHeight="38"
+               VerticalContentAlignment="Center" Tag="搜索参数：输入至少 2 个字（参数名、说明或 .conf 键名）" AutomationProperties.AutomationId="ConfigSearchBox" ToolTip="搜索参数：输入名称、说明或 .conf 键名（至少 2 个字）"/>
+      <TextBlock Text="搜索提示：输入至少 2 个字开始跨组搜索（参数名、说明或 .conf 键名均可）；清空搜索框回到分组浏览。" Style="{StaticResource Small}" Margin="2,6,0,0"/>
+    </StackPanel>
+
+    <!-- 4 主工作区 -->
+    <Grid Grid.Row="4" Margin="0,10,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="212"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <Border Style="{StaticResource Card}" Padding="10" Margin="0,0,12,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="设置分组" Style="{StaticResource Small}" Margin="4,0,0,8"/>
+          <ListBox Style="{StaticResource PlainList}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
+                   ItemContainerStyle="{StaticResource SideNavItem}" AutomationProperties.AutomationId="ConfigTabsList">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <TextBlock Text="{Binding SectionHeader}" Style="{StaticResource Small}" Foreground="{DynamicResource Accent}" FontWeight="Bold" Margin="0,10,0,4"
+                             Visibility="{Binding HasSectionHeader, Converter={StaticResource BoolVis}}"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" CornerRadius="10" Background="#3322C7E0" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Visibility="{Binding HasBadge, Converter={StaticResource BoolVis}}">
+                      <TextBlock Text="{Binding BadgeCount}" FontSize="11" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
+                    </Border>
+                  </Grid>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- 右栏：顶栏 bar 固定，其余内容在下方滚动（不叠盖、不挤字） -->
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!--By leewheel 20261227 顶栏压缩为一行：状态在左、操作按钮在右，不再把「全部已保存」单独占一大块卡片高度-->
+        <Border Grid.Row="0" Style="{StaticResource CardTight}" Padding="14,8" Margin="0,0,0,10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock VerticalAlignment="Center">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                    <Setter Property="Text" Value="{Binding ChangedText}"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource Warn}"/>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <TextBlock Text="{Binding BusyText}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+
+            <!-- 有未保存草稿时 -->
+            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{Binding IsDirty, Converter={StaticResource BoolVis}}">
+              <Button Content="放弃" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding DiscardCommand}"/>
+              <Button Content="保存" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Padding="20,8" Command="{Binding SaveCommand}" AutomationProperties.AutomationId="ConfigSaveBtn"/>
+              <Button Content="保存并重启" Style="{StaticResource BtnPrimary}" Command="{Binding SaveRestartCommand}"
+                      Visibility="{Binding CanSaveRestart, Converter={StaticResource BoolVis}}"/>
+            </WrapPanel>
+
+            <!-- 已保存（无草稿）时：主服 = 打开日志+重建机器人+历史记录；国度 = 打开日志+重建这个国度的机器人（原版 bar 一致） -->
+            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{Binding IsDirty, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+              <Button Content="打开日志" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding OpenLogsCommand}" ToolTip="打开服务端日志目录（Server.log、Errors.log、机器人日志都在里面）"/>
+              <Button Content="重建机器人" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PurgeBotsCommand}"
+                      Visibility="{Binding IsMain, Converter={StaticResource BoolVis}}" IsEnabled="{Binding CanPurgeBots}"/>
+              <Button Content="重建这个国度的机器人" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PurgeBotsCommand}"
+                      Visibility="{Binding IsRealm, Converter={StaticResource BoolVis}}" IsEnabled="{Binding CanPurgeBots}"/>
+              <Button Content="历史记录" Style="{StaticResource BtnGhost}" Command="{Binding HistoryCommand}"
+                      Visibility="{Binding IsMain, Converter={StaticResource BoolVis}}" ToolTip="每次保存前留存的配置文件版本，可一键恢复"/>
+            </WrapPanel>
+          </Grid>
+        </Border>
+        <!--End By leewheel-->
+
+        <!--By leewheel 20261226 主体改为互斥四面板 + 原生虚拟化 ListBox：
+            原实现把全部列表塞进一个大 ScrollViewer 里的非虚拟化 ItemsControl，切页/切分组瞬间同步实例化上千个复杂行控件直接卡死 UI；
+            现在每个面板只在对应页签可见，列表自身有界并启用 Recycling 虚拟化，同时最多只实例化十几行-->
+        <Grid Grid.Row="1">
+          <!-- 面板 A：跨组搜索结果（By leewheel 20261227 表头与精选/其它参数键合并进同一虚拟化列表一起滚动） -->
+          <Grid Margin="0,0,8,0" Visibility="{Binding IsSearching, Converter={StaticResource BoolVis}}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ListBox Grid.Row="0" Style="{StaticResource ConfVirtualList}" ItemsSource="{Binding SearchRows}"/>
+            <StackPanel Grid.Row="1" Visibility="{Binding IsMain, Converter={StaticResource BoolVis}}" Margin="0,6,0,0">
+              <TextBlock Text="{Binding SearchRawMoreText}" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="0,0,0,4"
+                         Visibility="{Binding HasSearchRawMore, Converter={StaticResource BoolVis}}"/>
+              <TextBlock Text="{Binding Hint}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- 面板 B：全部参数页签（By leewheel 20261227 表头与分节列表合并进同一虚拟化列表一起滚动） -->
+          <Grid Margin="0,0,8,0" Visibility="{Binding IsAllKeysTab, Converter={StaticResource BoolVis}}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ListBox Grid.Row="0" Style="{StaticResource ConfVirtualList}" ItemsSource="{Binding AllKeyRows}"/>
+            <StackPanel Grid.Row="1">
+              <TextBlock Text="{Binding AllKeyMoreText}" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="0,6,0,4"
+                         Visibility="{Binding AllKeyMoreText, Converter={StaticResource NullVis}}"/>
+              <TextBlock Text="{Binding Hint}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- 面板 C：预设与配置档页签（卡片少，普通滚动即可） -->
+          <ScrollViewer Grid.Row="0" Style="{StaticResource PageScroll}" Margin="0,0,8,0"
+                        Visibility="{Binding IsPresetsTab, Converter={StaticResource BoolVis}}">
+            <StackPanel>
+              <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConfigTopCards}"/>
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource CardTight}" Padding="16,14" Margin="0,0,8,10">
+                  <StackPanel>
+                    <TextBlock Text="设置向导" Style="{StaticResource H2}"/>
+                    <TextBlock Text="回答几个简单问题（服务器类型、等级、机器人、PvP……），每题给出推荐，最后汇总确认后才改动。" Style="{StaticResource Small}" Margin="0,8,0,12"/>
+                    <Button Content="打开设置向导" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" Padding="18,8" Command="{Binding OpenWizardCommand}"/>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CardTight}" Padding="16,14" Margin="8,0,0,10">
+                  <StackPanel>
+                    <TextBlock Text="你的设置配置档" Style="{StaticResource H2}"/>
+                    <TextBlock Text="把你改过的设置存成一个文件：留作备份、分享给别人，或搬到另一台服务器。导入前会先列出与当前值的差异供你勾选，准备到草稿后由你保存生效。" Style="{StaticResource Small}" Margin="0,8,0,12"/>
+                    <StackPanel Orientation="Horizontal">
+                      <Button Content="导出配置档" Style="{StaticResource Btn}" Margin="0,0,10,0" Padding="16,8" Command="{Binding ExportCommand}" AutomationProperties.AutomationId="ConfigExportBtn"/>
+                      <Button Content="导入配置档" Style="{StaticResource Btn}" Padding="16,8" Command="{Binding ImportCommand}" AutomationProperties.AutomationId="ConfigImportBtn"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <TextBlock Text="现成设置方案" Style="{StaticResource H2}" Margin="0,10,0,10"/>
+              <ItemsControl ItemsSource="{Binding QuickRecipes}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Width="340" Style="{StaticResource CardTight}" Padding="16,14" Margin="0,0,12,12">
+                      <StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" Style="{StaticResource Body}" FontWeight="Bold" Margin="0,0,8,2"/>
+                          <Border Style="{StaticResource Chip}" Padding="6,1" Visibility="{Binding Soon, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="即将推出" FontSize="11" Foreground="{StaticResource Warn}"/>
+                          </Border>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" Margin="0,8,0,12" LineHeight="19"/>
+                        <Button Content="使用这个方案" Style="{StaticResource Btn}" HorizontalAlignment="Left" Padding="16,7"
+                                IsEnabled="{Binding Soon, Converter={StaticResource Not}}"
+                                Command="{Binding DataContext.ApplyRecipeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="提示：方案会先把要改的参数填入草稿并在分组里标黄，不会偷偷写盘——你检查满意后点上方「保存」才生效。点 Fresh（1 级新世界）方案时会额外询问是否连现有机器人一起重做。" Style="{StaticResource Small}" Margin="2,4,0,10"/>
+              <TextBlock Text="{Binding Hint}" Style="{StaticResource Small}" Margin="0,8,0,4"/>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- 面板 D：普通参数组（By leewheel 20261227 顶部卡片/分组标题/内存建议并入列表一起滚动，彻底消除固定表头把参数列表挤成 0 高的问题） -->
+          <Grid Margin="0,0,8,0" Visibility="{Binding IsNormalTab, Converter={StaticResource BoolVis}}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ListBox Grid.Row="0" Style="{StaticResource ConfVirtualList}" ItemsSource="{Binding GroupRows}"/>
+            <TextBlock Grid.Row="1" Text="{Binding Hint}" Style="{StaticResource Small}" Margin="0,8,0,4"/>
+          </Grid>
+        </Grid>
+        <!--End By leewheel-->
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

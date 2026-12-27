@@ -1,0 +1,169 @@
+<UserControl x:Class="COALauncher.Views.RealmsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
+  <!--By leewheel 20261214 国度页：左边已建国度，右边创建新国度-->
+  <!--By leewheel 20261227 整页限宽 1400 居中-->
+  <Grid Margin="24,18,24,18" MaxWidth="1400">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <Grid>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="国度" Style="{StaticResource H1}"/>
+        <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" Margin="14,8,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="620"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="启动跟随国度" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Command="{Binding StartAutostartCommand}"/>
+        <Button Content="全部停止" Style="{StaticResource Btn}" Margin="0,0,8,0" Command="{Binding StopAllCommand}"/>
+        <Button Content="刷新" Style="{StaticResource BtnGhost}" Command="{Binding RefreshCommand}"/>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="350"/>
+      </Grid.ColumnDefinitions>
+
+      <ScrollViewer Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+        <StackPanel>
+          <!--By leewheel 20261224 主服（COA）卡片外观与省电模式入口（原版主服卡片齿轮 + coa eco 开关）-->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Ellipse Width="10" Height="10" Fill="#22D3EE" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <TextBlock Text="主服（COA）" Style="{StaticResource H2}"/>
+                  <TextBlock Text="主服本身在游戏列表里的卡片外观与省电设置" Style="{StaticResource Small}" Margin="12,4,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Content="主服列表外观" Style="{StaticResource Btn}" MinHeight="32" Margin="0,0,14,0" Command="{Binding EditMainCardCommand}" ToolTip="设置主服在游戏「选择服务器」列表里显示的卡片名称、副标题、背景图和简介"/>
+                  <!--By leewheel 20261226 对齐原版主服卡片的「随服务器启动」：关掉后一键开服只起 MySQL+登录服+勾了跟随启动的国度，不起主服 worldserver（防同时起两个世界服）-->
+                  <CheckBox Content="跟随启动" Style="{StaticResource Switch}" IsChecked="{Binding MainAutostart}" VerticalAlignment="Center" Margin="0,0,14,0"
+                            ToolTip="开：一键开服同时启动主服世界服务器。关：一键开服只启动 MySQL、登录服务器和勾了「跟随启动」的国度，不再启动主服世界服务器（至少要有一个国度勾了跟随启动，否则仍会启动主服）。"/>
+                  <!--End By leewheel-->
+                  <CheckBox Content="省电模式" Style="{StaticResource Switch}" IsChecked="{Binding MainEcoOn}" VerticalAlignment="Center" ToolTip="连续 10 分钟无真人玩家时机器人自动休眠；一有玩家上线立即恢复"/>
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Style="{StaticResource Small}" Text="连续 10 分钟无真人时让远处机器人休眠（机器人 ≥ 2.9.1）。"/>
+                <TextBlock Text="　当前状态：省电休眠中" Style="{StaticResource Small}" Foreground="#22D3EE" FontWeight="SemiBold" Visibility="{Binding MainEcoAsleep, Converter={StaticResource BoolVis}}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Width="10" Height="10" Fill="{Binding State, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <StackPanel Grid.Column="1">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource H2}"/>
+                        <TextBlock Text="{Binding ModeName}" Style="{StaticResource Small}" Margin="10,3,0,0"/>
+                        <TextBlock Text="（已关闭，不在游戏列表显示）" FontSize="12" Foreground="#F59E0B" Margin="10,4,0,0" VerticalAlignment="Center">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Disabled}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <TextBlock Style="{StaticResource Small}">
+                          <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding BotsText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
+                        </TextBlock>
+                        <TextBlock Text="省电休眠中" Style="{StaticResource Small}" Foreground="#22D3EE" Visibility="{Binding EcoAsleep, Converter={StaticResource BoolVis}}"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                      <CheckBox Content="跟随启动" Style="{StaticResource Switch}" IsChecked="{Binding Autostart}" VerticalAlignment="Center" ToolTip="主服世界服启动时（包括手动从脚本拉起）自动跟着启动此国度"/>
+                      <CheckBox Content="省电模式" Style="{StaticResource Switch}" IsChecked="{Binding EcoOn}" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="连续 10 分钟无真人玩家时让此国度的机器人休眠，有真人上线立即恢复"/>
+                    </StackPanel>
+                  </Grid>
+                  <WrapPanel Grid.Row="1" Margin="0,14,0,0">
+                    <Button Content="启动" Style="{StaticResource BtnPrimary}" MinWidth="76" Margin="0,0,8,6" Command="{Binding StartCommand}"/>
+                    <Button Content="停止" Style="{StaticResource Btn}" MinWidth="76" Margin="0,0,8,6" Command="{Binding StopCommand}"/>
+                    <Button Content="{Binding DisableButtonText}" Style="{StaticResource Btn}" MinWidth="96" Margin="0,0,8,6" Command="{Binding ToggleDisableCommand}" ToolTip="关闭：停服并从游戏服务器列表隐藏，角色/机器人/设置全保留；启用：重新放回游戏服务器列表"/>
+                    <Button Content="卡片外观" Style="{StaticResource BtnGhost}" MinWidth="88" Margin="0,0,8,6" Command="{Binding EditCardCommand}" ToolTip="设置该国度在游戏「选择服务器」里的名称、副标题、背景图和简介（齿轮）"/>
+                    <Button Content="备份" Style="{StaticResource BtnGhost}" MinWidth="76" Margin="0,0,8,6" Command="{Binding BackupCommand}"/>
+                    <Button Content="恢复" Style="{StaticResource BtnGhost}" MinWidth="76" Margin="0,0,8,6" Command="{Binding RestoreCommand}"/>
+                    <Button Content="重置世界" Style="{StaticResource BtnDanger}" Margin="0,0,8,6" Command="{Binding ResetCommand}"/>
+                    <Button Content="日志" Style="{StaticResource BtnGhost}" MinWidth="76" Margin="0,0,8,6" Command="{Binding OpenLogsCommand}"/>
+                    <Button Content="目录" Style="{StaticResource BtnGhost}" MinWidth="76" Margin="0,0,8,6" Command="{Binding OpenFolderCommand}"/>
+                  </WrapPanel>
+                  <TextBlock Grid.Row="2" Text="{Binding MemoryNeed}" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Grid.Column="1" Style="{StaticResource Card}">
+        <!--By leewheel 20261224 右栏改为「标题 / 自适应玩法列表(内部滚动) / 固定底部表单」三行布局，避免嵌套滚动把「创建国度」按钮裁掉半截-->
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <StackPanel>
+            <TextBlock Text="创建国度" Style="{StaticResource H2}"/>
+            <TextBlock Text="选一种玩法。每个国度的端口按 100 递增（世界 8185/8285…），角色库独立。" Style="{StaticResource Small}" Margin="0,8,0,10" TextWrapping="Wrap"/>
+          </StackPanel>
+          <ListBox Grid.Row="1" Style="{StaticResource PlainList}" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}"
+                   ItemContainerStyle="{StaticResource RowItem}" Margin="0,0,0,8" MinHeight="120" VerticalAlignment="Stretch">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource CardTight}" Padding="12,10" Margin="0,0,0,6">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource Text}"/>
+                      <TextBlock Text="{Binding StateText}" Style="{StaticResource Small}" Margin="8,2,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Description}" Style="{StaticResource Small}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Margin="0,4,0,0">
+            <TextBlock Text="世界名（只有「鲜活世界」可以自定义）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+            <TextBox Style="{StaticResource Input}" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditName}" MinHeight="36" Tag="鲜活世界的世界名"/>
+            <TextBlock Text="机器人数量" Style="{StaticResource Small}" Margin="0,10,0,6"/>
+            <TextBox Style="{StaticResource Input}" Text="{Binding NewBots, UpdateSourceTrigger=PropertyChanged}" MinHeight="36" Tag="机器人数量，例如 150"/>
+            <Button Content="创建国度" Style="{StaticResource BtnPrimary}" Margin="0,14,0,0" MinHeight="44" Command="{Binding CreateCommand}"/>
+            <TextBlock Text="创建会复制角色库结构（约 1-3 分钟）。国度的世界服用自己的 configs，端口和 RA 都不会和主服打架。" Style="{StaticResource Small}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Grid>
+        <!--End By leewheel-->
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

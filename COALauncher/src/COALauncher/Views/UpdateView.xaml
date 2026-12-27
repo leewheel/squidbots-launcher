@@ -1,0 +1,347 @@
+<UserControl x:Class="COALauncher.Views.UpdateView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:svc="clr-namespace:COALauncher.Services"
+             mc:Ignorable="d" d:DesignHeight="880" d:DesignWidth="1260">
+
+  <!--By leewheel 20261225 删掉本页私有的 ComboBox / ComboBoxItem 浅色样式（没有模板，渲出来是系统白底看不清），
+       下拉框统一用主题字典 Themes/SciFi.xaml 里的深色 ComboDark 隐式样式-->
+
+  <!--By leewheel 20261227 根布局加一层 Grid，用于显示启动器自更新进度遮罩（不再让用户只看到卡片底部一行字、也不知进度）-->
+  <Grid>
+  <!--By leewheel 20261227 左列（版本 / 操作 / 启动器自身更新 / 修复重装 / 回滚）与右列（待装队列 / 更新说明 / 最近发布 / 判定依据 / 更新记录）
+       改成两个互不干涉的独立滚动区：页头固定在上方，左右各自拥有 ScrollViewer，滚左边不会带动右边，滚右边也不会把左边操作区滚走-->
+  <Grid Margin="24,16,24,16" MaxWidth="1280">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+
+      <!-- 页头：标题一行，操作与说明分行，不拥挤 -->
+      <Grid>
+        <TextBlock Text="更新" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+        <Button Content="检查更新（查服务端整合包）" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right" Padding="20,9" MinHeight="38"
+                Command="{Binding CheckCommand}" AutomationProperties.AutomationId="UpdateCheckBtn"/>
+      </Grid>
+      <TextBlock Text="只检查和更新本启动器 exe 所在目录下的模拟器（相对路径，不看别处绝对路径）。所有请求直连 GitHub 官方，不走系统代理与任何反代镜像链接。"
+                 Style="{StaticResource Small}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+    </StackPanel>
+
+    <!--By leewheel 20261227 两个独立滚动 Group：左右并列、各自滚动回弹互不干涉-->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="400" MinWidth="360"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- ==================== 左列：独立滚动 Group 1（版本 / 操作 / 启动器自身更新 / 修复重装 / 回滚） ==================== -->
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+        <StackPanel Margin="0,0,6,10">
+
+          <!-- 版本卡 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="版本" Style="{StaticResource H2}"/>
+              <!--By leewheel 20261227 版本三行改两列 Grid + 省略裁剪：长版本名不再压到左侧标签或下一行（实弹 1215 反而显示、最新版名挤行）-->
+              <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="当前（整合包）" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                <Grid Grid.Column="1" Margin="12,0,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="{Binding CurrentVersion}" Style="{StaticResource Body}" FontWeight="SemiBold"
+                             HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentVersion}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding CurrentDateText}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </Grid>
+              </Grid>
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="线上最新发布" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                <!--By leewheel 20261227 线上最新发布改为版本号在上、日期在下右对齐，长 Tag（COA-UPDATE-202612160033）不再被日期挤到折行-->
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding LatestVersion}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                             HorizontalAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding LatestVersion}"/>
+                  <TextBlock Text="{Binding LatestDateText}" Style="{StaticResource Small}" FontSize="11" HorizontalAlignment="Right" Margin="0,1,0,0"/>
+                </StackPanel>
+              </Grid>
+              <Grid Margin="0,8,0,0" Visibility="{Binding CoreText, Converter={StaticResource NullVis}}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="核心：" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding CoreSummary}" Style="{StaticResource Small}" Margin="4,0,0,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding CoreSummary}"/>
+              </Grid>
+              <!--By leewheel 20261227 明确标出当前版本号的来源（声明文件 / 更新记录 / 核心 exe 修改时间），避免再拿过期声明当现状-->
+              <TextBlock Text="{Binding VersionSource, StringFormat=版本来源：{0}}" Style="{StaticResource Small}" Foreground="{DynamicResource Muted}"
+                         Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding VersionSource}"
+                         Visibility="{Binding VersionSource, Converter={StaticResource NullVis}}"/>
+              <!--End By leewheel-->
+
+              <Separator Margin="0,12" Background="{DynamicResource LineSoft}"/>
+
+              <TextBlock Text="模拟器目录" Style="{StaticResource Small}" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding TargetDirText}" Style="{StaticResource Small}" FontWeight="SemiBold" Foreground="#FFB8ECFF" Margin="0,3,0,10" TextWrapping="Wrap"/>
+
+              <TextBlock Text="{Binding StatusText}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="#223C2226" BorderBrush="#6648B0A8"
+                      Visibility="{Binding HasError, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="{Binding Error}" Foreground="#FFFF9AA2" FontSize="12" TextWrapping="Wrap"/>
+              </Border>
+
+              <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowProgress, Converter={StaticResource BoolVis}}">
+                <!--By leewheel 20261225 改走主题里的 ThinProgress 自绘模板（默认 WPF 进度条是系统浅色槽，深色页面上会闪出白条）-->
+                <ProgressBar Style="{StaticResource ThinProgress}" Height="8" Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}"/>
+                <TextBlock Text="{Binding Stage}" Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 操作卡 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="操作" Style="{StaticResource H2}"/>
+              <Button Content="{Binding PendingButtonText}" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Stretch" MinHeight="40" Margin="0,10,0,10"
+                      Command="{Binding InstallCommand}" AutomationProperties.AutomationId="UpdateInstallAllBtn"/>
+              <WrapPanel>
+                <Button Content="安装本地更新包 (zip)" Style="{StaticResource Btn}" Margin="0,0,8,8" Padding="13,8" Command="{Binding InstallZipCommand}" AutomationProperties.AutomationId="UpdateLocalZipBtn"/>
+                <Button Content="取消当前下载/安装" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="13,8" Command="{Binding CancelRunCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}"/>
+              </WrapPanel>
+              <WrapPanel Margin="0,2,0,0">
+                <Button Content="备份目录" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="12,6" Command="{Binding OpenBackupFolderCommand}"/>
+                <Button Content="记录目录" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="12,6" Command="{Binding OpenHistoryCommand}"/>
+                <Button Content="已下载缓存" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="12,6" Command="{Binding OpenDownloadFolderCommand}"/>
+                <Button Content="打开发布页" Style="{StaticResource BtnGhost}" Margin="0,0,8,8" Padding="12,6" Command="{Binding OpenReleasePageCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 启动器自身更新卡（对应原版「检测更新 / 更新启动器」） -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1">
+            <StackPanel>
+              <TextBlock Text="启动器自身更新" Style="{StaticResource H2}"/>
+              <TextBlock Text="检测并升级启动器程序本身（launcher:check / launcher:install）。有新版时先装启动器，再装更新包。"
+                         Style="{StaticResource Small}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+
+              <Grid Margin="0,2,0,0">
+                <TextBlock Text="本机启动器版本" Style="{StaticResource Small}"/>
+                <TextBlock Text="{Binding LauncherCurrentVersion}" Style="{StaticResource Body}" FontSize="12.5" HorizontalAlignment="Right"/>
+              </Grid>
+              <TextBlock Text="{Binding LauncherRemoteText}" Style="{StaticResource Small}" Foreground="{DynamicResource Accent}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="{Binding LauncherRemoteText, Converter={StaticResource NullVis}}"/>
+
+              <TextBlock Text="{Binding LauncherState}" Style="{StaticResource Body}" FontSize="12.5" Margin="0,10,0,10" TextWrapping="Wrap" LineHeight="19"/>
+              <!--By leewheel 20261227 卡片内也显示进度条（遮罩关闭后仍能看到上次结果）-->
+              <ProgressBar Style="{StaticResource ThinProgress}" Height="8" Minimum="0" Maximum="100" Value="{Binding LauncherProgress, Mode=OneWay}"
+                           Margin="0,0,0,10" Visibility="{Binding LauncherInstalling, Converter={StaticResource BoolVis}}"/>
+              <!--End By leewheel-->
+
+              <WrapPanel>
+                <Button Content="检测启动器更新" Style="{StaticResource Btn}" Margin="0,0,8,8" Padding="13,8" MinHeight="36"
+                        Command="{Binding CheckLauncherCommand}" AutomationProperties.AutomationId="LauncherCheckBtn"/>
+                <Button Content="{Binding LauncherButtonText}" Style="{StaticResource BtnPrimary}" Margin="0,0,8,8" Padding="14,8" MinHeight="36"
+                        Command="{Binding InstallLauncherCommand}" AutomationProperties.AutomationId="LauncherInstallBtn"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!--By leewheel 20261227 不再限制更新：手动修复重装卡（原「强制更新」横幅已始终隐藏）-->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="修复重装 / 指定版本（手动）" Style="{StaticResource H2}"/>
+
+              <!-- 服务端声明/线上策略要求必须强制更新时的醒目横幅 -->
+              <Border Style="{StaticResource StripPanel}" Background="#331F1A10" BorderBrush="#CCFFB454" Padding="12,10" Margin="0,10,0,10"
+                      Visibility="{Binding HasForce, Converter={StaticResource BoolVis}}">
+                <StackPanel>
+                  <TextBlock Text="必须更新后才能正常使用" Style="{StaticResource Body}" FontWeight="Bold" Foreground="#FFFFC870"/>
+                  <TextBlock Text="{Binding ForceMinText}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="#FFFFC870" Margin="0,4,0,0"/>
+                  <TextBlock Text="{Binding ForceReason}" Style="{StaticResource Small}" Foreground="#FFFFE2B8" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                  <Button Content="立即强制更新" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left" MinHeight="36" Margin="0,10,0,0" Padding="16,7"
+                          Command="{Binding ForceNowCommand}" AutomationProperties.AutomationId="ForceNowBtn"/>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="用于文件损坏、想指定装到某一版、或线上同名包重传了内容的情况：即使历史里记着装过，也会重新下载并覆盖（装前的版本都会按旧→新自动补齐）。"
+                         Style="{StaticResource Small}" Margin="0,8,0,8" TextWrapping="Wrap"/>
+              <ComboBox Style="{StaticResource ComboDark}" ItemsSource="{Binding ForceOptions}" SelectedItem="{Binding SelectedForce}"
+                        AutomationProperties.AutomationId="ForceVersionCombo">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate DataType="{x:Type svc:ReleaseInfo}">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding Version}" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                      <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Content="{Binding ForceButtonText}" Style="{StaticResource Btn}" HorizontalAlignment="Left" MinHeight="36" Margin="0,10,0,0" Padding="16,7"
+                      Command="{Binding ForceInstallCommand}" AutomationProperties.AutomationId="ForceInstallBtn"/>
+            </StackPanel>
+          </Border>
+
+          <!-- 回滚卡 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,4" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="回滚更新" Style="{StaticResource H2}"/>
+              <TextBlock Text="选择一份更新前自动做的备份：把当时的旧文件盖回去、把这次新增加的文件移走，并撤销对应的更新记录（下次检查更新会重新提示）。回滚前的当前文件也会再备一份。"
+                         Style="{StaticResource Small}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+              <ComboBox Style="{StaticResource ComboDark}" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}"
+                        AutomationProperties.AutomationId="RollbackBackupCombo">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate DataType="{x:Type svc:UpdateBackupInfo}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Content="回滚所选备份" Style="{StaticResource Btn}" HorizontalAlignment="Left" MinHeight="36" Margin="0,10,0,0" Padding="16,7"
+                      Command="{Binding RollbackCommand}" AutomationProperties.AutomationId="RollbackRunBtn"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <!--End By leewheel 左列独立滚动 Group-->
+
+      <!-- ==================== 右列：独立滚动 Group 2（待装队列 / 更新说明 / 最近发布 / 判定依据 / 更新记录） ==================== -->
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,0,0,0">
+        <StackPanel Margin="6,0,10,10">
+
+          <!-- 待装队列 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <Grid>
+                <TextBlock Text="待装队列" Style="{StaticResource H2}"/>
+                <Button Content="一键装全部" Style="{StaticResource LinkBtn}" HorizontalAlignment="Right" Command="{Binding InstallCommand}"/>
+              </Grid>
+              <TextBlock Text="{Binding PendingCountText}" Style="{StaticResource Small}" Margin="0,6,0,10"/>
+              <ItemsControl ItemsSource="{Binding Pending}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type svc:ReleaseInfo}">
+                    <Border Background="#FF091824" BorderBrush="{DynamicResource LineSoft}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                          </StackPanel>
+                          <TextBlock Text="{Binding AssetName}" Style="{StaticResource Small}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="只装这一版" Style="{StaticResource BtnGhost}" Padding="10,5" Margin="12,0,0,0" VerticalAlignment="Center"
+                                Command="{Binding DataContext.InstallOneCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- 更新说明 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="{Binding NotesTitle}" Style="{StaticResource H2}"/>
+              <TextBlock Text="{Binding Notes}" Style="{StaticResource Body}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="21"/>
+            </StackPanel>
+          </Border>
+
+          <!-- 最近的发布（可选中查看对应版本说明） -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="最近的发布（GitHub 正式版，新 → 旧）" Style="{StaticResource H2}"/>
+              <TextBlock Text="点选某一版，上方「更新说明」会切换成那一版的说明。" Style="{StaticResource Small}" Margin="0,4,0,8"/>
+              <ListBox ItemsSource="{Binding Releases}" SelectedItem="{Binding SelectedRelease}" Background="Transparent" BorderThickness="0"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="ReleaseList">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="8,6"/>
+                    <Setter Property="Margin" Value="0,0,0,2"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="{x:Type svc:ReleaseInfo}">
+                    <StackPanel>
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding DateText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <TextBlock Text="{Binding AssetName}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <!-- 判定依据（透明公开凭什么说已最新/可更新） -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="版本与判定依据" Style="{StaticResource H2}"/>
+              <TextBlock Text="{Binding BasisText}" Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="18"/>
+            </StackPanel>
+          </Border>
+
+          <!-- 更新记录 -->
+          <Border Style="{StaticResource Card}" Margin="0,0,0,4" Padding="18,14">
+            <StackPanel>
+              <TextBlock Text="更新记录" Style="{StaticResource H2}"/>
+              <TextBlock Text="每装过一个更新包都会记一行（整合包自带 / 本地更新包 / 在线更新）；回滚会撤销对应记录。" Style="{StaticResource Small}" Margin="0,4,0,8" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding History}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type svc:UpdateHistoryEntry}">
+                    <Border BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,0,0,1" Padding="2,7" Margin="0,0,0,2">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontSize="12.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding OriginText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                          </StackPanel>
+                          <!--By leewheel 20261225 改绑 AssetText：滤掉旧版启动器留下的 "[object Object]" 脏记录-->
+                          <TextBlock Text="{Binding AssetText}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                          <!--End By leewheel-->
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding When}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+      <!--End By leewheel 右列独立滚动 Group-->
+    </Grid>
+    <!--End By leewheel 双滚动 Group-->
+  </Grid>
+
+  <!--By leewheel 20261227 启动器自更新的进度显示统一挪到主窗口顶部提示条执行（老大定规：点了确认就在顶部执行，不切换到更新页），
+       本页不再盖整页遮罩；左侧「启动器自身更新」卡片内仍保留当前状态与卡片内进度条-->
+  </Grid>
+</UserControl>

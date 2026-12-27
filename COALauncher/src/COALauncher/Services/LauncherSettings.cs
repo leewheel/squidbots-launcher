@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace COALauncher.Services;
+
+//By leewheel 20261214 玩家设置：键名与原版 settings.json 保持一致，老配置可以直接沿用
+public sealed class LauncherSettings
+{
+    public string Language { get; set; } = "zh";
+    public string StartPage { get; set; } = "play";
+    public string Channel { get; set; } = "stable";
+    public string Realmlist { get; set; } = "";
+    public bool MinimizeOnLaunch { get; set; } = true;
+    public bool ReduceMotion { get; set; }
+    //By leewheel 20261226 界面主题色 ID（默认 cyan = 科幻青），预设见 ThemeService.Presets
+    public string ThemeId { get; set; } = "cyan";
+    //End By leewheel
+    public bool AutoCheckAddons { get; set; } = true;
+    public bool BetaUpdates { get; set; }
+    public bool HideCloseNotice { get; set; }
+    public bool TrayOnClose { get; set; }
+    public bool Notifications { get; set; } = true;
+    public bool StartWithWindows { get; set; }
+    public bool StartServerOnOpen { get; set; }
+    public bool RestartWorldOnCrash { get; set; }
+    public bool DailyBackup { get; set; }
+    public string LastSeenVersion { get; set; } = "";
+    public string LauncherSkipVersion { get; set; } = "";
+    //By leewheel 20261224 玩家点过「忽略」的更新包版本（对应原版 settings.ignoredReleases，最多保留 30 个）
+    public List<string> IgnoredReleases { get; set; } = new();
+    //End By leewheel
+    public Dictionary<string, string> InstallPaths { get; set; } = new();
+    public List<string> Instances { get; set; } = new();
+    public Dictionary<string, bool> Modules { get; set; } = new() { ["squidbots"] = true };
+
+    //By leewheel 20261214 新增：窗口尺寸与上次打开页，方便多显示器玩家
+    public double WindowWidth { get; set; } = 1280;
+    public double WindowHeight { get; set; } = 820;
+    public bool WindowMaximized { get; set; }
+}
+
+public sealed class SettingsStore
+{
+    private readonly string _file;
+
+    public SettingsStore(string file)
+    {
+        _file = file;
+        Current = Load();
+    }
+
+    public LauncherSettings Current { get; private set; }
+    public string FilePath => _file;
+
+    private LauncherSettings Load()
+    {
+        var raw = JsonUtil.Read<LauncherSettings>(_file);
+        return Sanitize(raw ?? new LauncherSettings());
+    }
+
+    public LauncherSettings Reload()
+    {
+        Current = Load();
+        return Current;
+    }
+
+    public void Save(LauncherSettings value)
+    {
+        Current = Sanitize(value);
+        JsonUtil.Write(_file, Current);
+    }
+
+    public void Patch(Action<LauncherSettings> edit)
+    {
+        edit(Current);
+        Save(Current);
+    }
+
+    private static LauncherSettings Sanitize(LauncherSettings s)
+    {
+        var langs = new[] { "zh", "en", "ru", "fr" };
+        if (!langs.Contains(s.Language)) s.Language = "zh";
+        if (s.StartPage != "play" && s.StartPage != "server") s.StartPage = "play";
+        if (s.Channel != "stable" && s.Channel != "test") s.Channel = "stable";
+        s.ThemeId = ThemeService.NormalizeId(s.ThemeId); //By leewheel 20261226 非法/未知主题 ID 回退默认科幻青
+        if (s.WindowWidth < 900 || s.WindowWidth > 8000) s.WindowWidth = 1280;
+        if (s.WindowHeight < 620 || s.WindowHeight > 5000) s.WindowHeight = 820;
+        s.InstallPaths ??= new Dictionary<string, string>();
+        s.InstallPaths = s.InstallPaths
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Value))
+            .ToDictionary(kv => kv.Key, kv => CleanFolder(kv.Value));
+        s.Instances = (s.Instances ?? new List<string>())
+            .Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathRooted(p))
+            .Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(12)
+            .ToList();
+        s.Modules ??= new Dictionary<string, bool>();
+        s.IgnoredReleases ??= new List<string>();
+        if (!s.Modules.ContainsKey("squidbots")) s.Modules["squidbots"] = true;
+        return s;
+    }
+
+    // 相对路径（如 Client、Server）照旧接受，但禁止 .. 往外跳
+    public static string CleanFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return "";
+        folder = folder.Trim();
+        if (Path.IsPathRooted(folder)) return Path.GetFullPath(folder);
+        var parts = folder.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p == ".." || p == ".")) return "";
+        return Path.Combine(parts);
+    }
+}

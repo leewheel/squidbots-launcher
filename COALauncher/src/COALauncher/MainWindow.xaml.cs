@@ -1,0 +1,222 @@
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using COALauncher.ViewModels;
+using Forms = System.Windows.Forms;
+
+namespace COALauncher;
+
+//By leewheel 20261214 主窗口：无边框自绘标题栏 + 顶部导航 + 托盘
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _vm;
+    private Forms.NotifyIcon _tray;
+    private bool _forceClose;
+
+    public MainWindow(MainViewModel vm)
+    {
+        InitializeComponent();
+        _vm = vm;
+        DataContext = vm;
+
+        var settings = vm.App.Settings;
+        Width = settings.WindowWidth;
+        Height = settings.WindowHeight;
+        if (settings.WindowMaximized) WindowState = WindowState.Maximized;
+
+        //By leewheel 20261226 页面 View 懒加载与缓存
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.SelectedTab)) SyncPageView(vm.SelectedTab);
+        };
+        Loaded += (_, _) => SyncPageView(vm.SelectedTab);
+
+        Closing += OnClosing;
+        StateChanged += (_, _) => MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "▢";
+        Loaded += (_, _) => BuildTray();
+        //By leewheel 20261227 启动 1.5 秒后自动检测启动器更新（对齐原版 setTimeout(() => launcherUpdates.check(), 1500)），
+        // 检测结果不阻塞界面；发现新版由 MainViewModel 显示顶部提示条
+        Loaded += async (_, _) =>
+        {
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(1500);
+                await vm.AutoCheckLauncherUpdateAsync(true);
+            }
+            catch { /* 自动检测失败只记日志，绝不弹窗打扰启动 */ }
+        };
+    }
+
+    //By leewheel 20261226 按需创建页面视图并缓存：已访问过的页只切可见性，未访问过的页连 XAML 都不解析
+    private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.UserControl> _pageViews = new();
+
+    private void SyncPageView(string tab)
+    {
+        var key = string.IsNullOrEmpty(tab) ? "play" : tab;
+        foreach (var kv in _pageViews)
+            kv.Value.Visibility = kv.Key == key ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_pageViews.ContainsKey(key)) return;
+
+        System.Windows.Controls.UserControl view = key switch
+        {
+            "server" => new Views.ServerView { DataContext = _vm.ServerPage },
+            "realms" => new Views.RealmsView { DataContext = _vm.RealmsPage },
+            "mpq" => new Views.MpqView { DataContext = _vm.MpqPage },
+            "dashboard" => new Views.DashboardView { DataContext = _vm.DashboardPage },
+            "modules" => new Views.ModulesView { DataContext = _vm.ModulesPage },
+            "coadata" => new Views.CoaDataView { DataContext = _vm.CoaDataPage },
+            "bug" => new Views.BugReportView { DataContext = _vm.BugPage },
+            "update" => new Views.UpdateView { DataContext = _vm.UpdatePage },
+            "config" => new Views.ConfigView { DataContext = _vm.ConfigPage },
+            "verify" => new Views.VerifyView { DataContext = _vm.VerifyPage },
+            "settings" => new Views.SettingsView { DataContext = _vm.SettingsPage },
+            "transfer" => new Views.TransferView { DataContext = _vm.TransferPage },
+            "console" => new Views.ConsoleView { DataContext = _vm.ConsolePage },
+            "wizard" => new Views.WizardView { DataContext = _vm.WizardPage },
+            _ => new Views.PlayView { DataContext = _vm.Play },
+        };
+        view.Visibility = Visibility.Visible;
+        _pageViews[key] = view;
+        PageHost.Children.Add(view);
+    }
+    //End By leewheel
+
+    // ---------------------------------------------------------------- 窗口按钮
+    private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximize(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnCloseWindow(object sender, RoutedEventArgs e) => Close();
+
+    private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState != MouseButtonState.Pressed) return;
+        if (e.ClickCount == 2)
+        {
+            OnMaximize(sender, e);
+            return;
+        }
+        try { DragMove(); } catch { }
+    }
+
+    // ---------------------------------------------------------------- 托盘
+    private void BuildTray()
+    {
+        try
+        {
+            var icon = LoadIcon();
+            _tray = new Forms.NotifyIcon
+            {
+                Text = "征服艾泽拉斯 启动器",
+                Icon = icon,
+                Visible = false,
+            };
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("显示启动器", null, (_, _) => RestoreFromTray());
+            menu.Items.Add("停止服务器并退出", null, async (_, _) =>
+            {
+                await _vm.ShutdownAsync();
+                _forceClose = true;
+                Dispatcher.Invoke(() =>
+                {
+                    if (_tray != null) _tray.Visible = false;
+                    Close();
+                });
+            });
+            _tray.ContextMenuStrip = menu;
+            _tray.DoubleClick += (_, _) => RestoreFromTray();
+        }
+        catch (Exception ex)
+        {
+            _vm.App.Log.Warn("托盘图标创建失败：" + ex.Message);
+        }
+    }
+
+    private static System.Drawing.Icon LoadIcon()
+    {
+        try
+        {
+            var stream = Application.GetResourceStream(new Uri("Assets/app.ico", UriKind.Relative))?.Stream;
+            if (stream != null) return new System.Drawing.Icon(stream);
+        }
+        catch { }
+        return System.Drawing.SystemIcons.Application;
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+    }
+
+    // ---------------------------------------------------------------- 关闭
+    private async void OnClosing(object sender, CancelEventArgs e)
+    {
+        SaveGeometry();
+        if (_forceClose) return;
+
+        var running = _vm.Services.Any(s => s.State is "running" or "starting");
+        if (!running) return;
+
+        if (_vm.App.Settings.TrayOnClose && _tray != null)
+        {
+            // 缩到托盘：服务器保持运行
+            e.Cancel = true;
+            Hide();
+            _tray.Visible = true;
+            _tray.ShowBalloonTip(2500, "还在后台运行", "服务器没停。双击托盘图标可以回到启动器，右键菜单可以直接停服退出。", Forms.ToolTipIcon.Info);
+            return;
+        }
+
+        if (!_vm.Ui.Confirm("关闭启动器", "服务器还在运行。关闭启动器会把它按规矩停下来（世界服先存档，最多要等几分钟）。\n\n继续关闭？"))
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        e.Cancel = true;
+        IsEnabled = false;
+        Title = "正在停止服务器…";
+        try
+        {
+            await _vm.ShutdownAsync();
+        }
+        finally
+        {
+            if (_tray != null) _tray.Visible = false;
+            _forceClose = true;
+            Close();
+        }
+    }
+
+    //By leewheel 20261224 自更新换手专用退出：只关闭启动器本身，绝不走「服务器还在运行→确认停服」分支，也不停任何服务
+    public void ExitForSelfUpdate()
+    {
+        try { SaveGeometry(); } catch { }
+        _forceClose = true;
+        try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+        System.Windows.Application.Current.Shutdown(0);
+        Environment.Exit(0);
+    }
+
+    private void SaveGeometry()
+    {
+        var settings = _vm.App.Settings;
+        settings.WindowMaximized = WindowState == WindowState.Maximized;
+        if (WindowState == WindowState.Normal)
+        {
+            settings.WindowWidth = Math.Max(MinWidth, ActualWidth);
+            settings.WindowHeight = Math.Max(MinHeight, ActualHeight);
+        }
+        try { _vm.App.SettingsStore.Save(settings); } catch { }
+    }
+}
