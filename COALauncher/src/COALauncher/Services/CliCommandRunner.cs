@@ -1067,9 +1067,13 @@ public static class CliCommandRunner
             "version=" + manifestOk?.Version + " asset=" + manifestOk?.AssetName + " url=" + manifestOk?.AssetUrl);
         var manifestBad = LauncherUpdateService.ParseManifestJson("{\"version\":\"1.0.202612282300\",\"asset\":\"readme.txt\"}", "leewheel/squidbots-launcher");
         Check("launcher_manifest_parse_rejects_non_exe", manifestBad == null, manifestBad == null ? "null" : "unexpected=" + manifestBad.AssetName);
-        var pickedTag = LauncherUpdateService.PickLatestJsDelivrTag(
-            "{\"versions\":[{\"version\":\"COA-LAUNCHER-1.0.202612282107\"},{\"version\":\"COA-LAUNCHER-1.0.202612282301\"},{\"version\":\"COA-LAUNCHER-1.0.202612282052\"}]}");
-        Check("launcher_jsdelivr_pick_latest_tag", pickedTag == "COA-LAUNCHER-1.0.202612282301", "tag=" + pickedTag);
+        var fallbackUrls = LauncherUpdateService.BuildFallbackUrls("leewheel/squidbots-launcher", "main");
+        Check("launcher_jsdelivr_latest_preferred_over_main",
+            fallbackUrls.Count == 4
+            && fallbackUrls[0] == "https://cdn.jsdelivr.net/gh/leewheel/squidbots-launcher@latest/launcher-release.json"
+            && fallbackUrls[1] == "https://cdn.jsdelivr.net/gh/leewheel/squidbots-launcher@latest/squidbots-launcher/launcher-release.json"
+            && fallbackUrls[2].Contains("@main/launcher-release.json") && fallbackUrls[3].Contains("@main/squidbots-launcher/launcher-release.json"),
+            string.Join(" | ", fallbackUrls));
 
         var okAll = results.All(r => r["ok"].GetValue<bool>());
         return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };

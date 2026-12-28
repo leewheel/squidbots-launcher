@@ -1,6 +1,6 @@
 //By leewheel 20261224 启动器自身在线更新（原版 launcher-selfupdate.cjs 口径）：
 //  1) 查询：GitHub 官方 raw 清单 launcher-release.json + 官方 API releases 双通道直连（带 no-cache），取版本更高者；
-//     By leewheel 20261228 官方两条都不通时启用第三通道：jsDelivr 数据 API 解析最新 Release 标签 → 固定标签路径取清单（再退回 @main）；
+//     By leewheel 20261228 官方两条都不通时启用第三通道：jsDelivr @latest 镜像清单（解析最新 Release 标签）→ @main 兜底；
 //  2) 比对：版本号 1.0.yyyyMMddHHmm 按 long 分段比较（第三段超 20 亿，绝不能用 int 或 System.Version 溢出）；
 //  3) 下载：By leewheel 20261227 官方 github.com 直链在此网络下 443 不通，改为并发探测官方直链 + 实测镜像，
 //     按首字节延迟选最快源、同源自开 4 段 Range 并发下载到 <exe目录>\Update\launcher\，失败自动切下一源；
@@ -62,11 +62,7 @@ public sealed class LauncherUpdateService
             : manifestUrl.Trim();
 
         //By leewheel 20261228 第三通道：jsDelivr 镜像清单兜底（官方 raw 与 api.github.com 都不通时仍能检查更新）
-        ManifestFallbackUrls = new[]
-        {
-            $"https://cdn.jsdelivr.net/gh/{Repo}@{Branch}/launcher-release.json",
-            $"https://cdn.jsdelivr.net/gh/{Repo}@{Branch}/squidbots-launcher/launcher-release.json",
-        };
+        ManifestFallbackUrls = BuildFallbackUrls(Repo, Branch);
 
         // 直连：禁用系统代理与一切反代，原版 Electron 默认 netFetch 也是直连
         var handler = new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All };
@@ -152,13 +148,14 @@ public sealed class LauncherUpdateService
         catch (Exception ex) { errors.Add("API：" + ex.Message); }
 
         // 通道 3（By leewheel 20261228）：jsDelivr 镜像清单兜底。
-        //  只在官方两条通道全部失败时才请求；先查 jsDelivr 数据 API 解析最新 Release 标签，
-        //  再用标签固定路径取清单（避免 @main 分支缓存滞后 12 小时拿到旧版本），最后才退回 @main。
+        //  只在官方两条通道全部失败时才请求；@latest 别名会解析到最新 Release 标签（实测即时新鲜），
+        //  @main 分支缓存可能滞后 12 小时仅作最后兜底；多个镜像全部请求、取返回版本最高者，
+        //  避免先取到滞后的 @main 清单就提前停止。
         //  镜像只传清单正文，下载 URL 仍由清单内 tag 拼 github.com 官方地址并经 SHA256 + PE 校验，安全边界不变。
         if (candidates.Count == 0)
         {
             var tried = 0;
-            foreach (var fallbackUrl in await ResolveJsDelivrManifestUrlsAsync(token).ConfigureAwait(false))
+            foreach (var fallbackUrl in ManifestFallbackUrls)
             {
                 tried++;
                 try
@@ -166,11 +163,12 @@ public sealed class LauncherUpdateService
                     var mirrorInfo = await FromManifestAsync(fallbackUrl, token).ConfigureAwait(false);
                     if (mirrorInfo != null)
                     {
-                        mirrorInfo.Source = "jsDelivr 镜像清单";
+                        mirrorInfo.Source = fallbackUrl.Contains("@latest", StringComparison.OrdinalIgnoreCase)
+                            ? "jsDelivr@latest 镜像清单"
+                            : "jsDelivr@main 镜像清单";
                         candidates.Add(mirrorInfo);
-                        break;
                     }
-                    errors.Add($"jsDelivr#{tried} 无有效版本");
+                    else errors.Add($"jsDelivr#{tried} 无有效版本");
                 }
                 catch (Exception ex) { errors.Add($"jsDelivr#{tried}：" + ex.Message); }
             }
@@ -190,58 +188,17 @@ public sealed class LauncherUpdateService
         return best;
     }
 
-    //By leewheel 20261228 jsDelivr 兜底地址解析：先用数据 API 找最新 Release 标签（标签不可变、立即可取），
-    //  取不到再把 @main 两份路径当最后兜底（可能滞后，但聊胜于无）。
-    private async Task<List<string>> ResolveJsDelivrManifestUrlsAsync(CancellationToken token)
+    //By leewheel 20261228 jsDelivr 兜底地址：@latest 别名最优先（解析最新 Release 标签，不受分支缓存滞后影响），
+    //  @main 两份路径最后兜底（可能滞后，聊胜于无）。
+    internal static List<string> BuildFallbackUrls(string repo, string branch)
     {
-        var urls = new List<string>();
-        try
+        return new List<string>
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            cts.CancelAfter(TimeSpan.FromSeconds(10));
-            var api = $"https://data.jsdelivr.com/v1/packages/gh/{Repo}?_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-            using var req = new HttpRequestMessage(HttpMethod.Get, api);
-            req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
-            using var res = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
-            if (res.IsSuccessStatusCode)
-            {
-                var text = await res.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-                var tag = PickLatestJsDelivrTag(text);
-                if (tag.Length > 0)
-                {
-                    var escaped = Uri.EscapeDataString(tag);
-                    urls.Add($"https://cdn.jsdelivr.net/gh/{Repo}@{escaped}/launcher-release.json");
-                    urls.Add($"https://cdn.jsdelivr.net/gh/{Repo}@{escaped}/squidbots-launcher/launcher-release.json");
-                }
-            }
-        }
-        catch { }
-
-        foreach (var url in ManifestFallbackUrls)
-            if (!urls.Contains(url, StringComparer.OrdinalIgnoreCase)) urls.Add(url);
-        return urls;
-    }
-
-    internal static string PickLatestJsDelivrTag(string json)
-    {
-        try
-        {
-            if (JsonNode.Parse(json) is not JsonObject o || o["versions"] is not JsonArray versions) return "";
-            string bestTag = "", bestVersion = "";
-            foreach (var node in versions)
-            {
-                var tag = node?["version"]?.GetValue<string>() ?? "";
-                var version = CleanVersion(tag);
-                if (version.Length == 0) continue;
-                if (bestVersion.Length == 0 || CompareDotVersion(version, bestVersion) > 0)
-                {
-                    bestVersion = version;
-                    bestTag = tag;
-                }
-            }
-            return bestTag;
-        }
-        catch { return ""; }
+            $"https://cdn.jsdelivr.net/gh/{repo}@latest/launcher-release.json",
+            $"https://cdn.jsdelivr.net/gh/{repo}@latest/squidbots-launcher/launcher-release.json",
+            $"https://cdn.jsdelivr.net/gh/{repo}@{branch}/launcher-release.json",
+            $"https://cdn.jsdelivr.net/gh/{repo}@{branch}/squidbots-launcher/launcher-release.json",
+        };
     }
 
     private async Task<LauncherUpdateInfo> FromManifestAsync(string manifestUrl, CancellationToken token)
