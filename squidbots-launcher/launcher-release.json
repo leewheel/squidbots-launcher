@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612282115",
-  "title": "COA-LAUNCHER-1.0.202612282115",
-  "asset": "CoA-Launcher-1.0.202612282115.exe",
-  "size": 70118780,
-  "sha256": "007a5b1fe77fea33ae5e9c3ce8002f1a738dcd83cb8f93e469d1db8b125ca94e",
-  "notes": "本次更新（1.0.202612282115）\\n\\n- 启动器自更新新增第三通道（兜底）：官方 raw 清单与 api.github.com 都不可用时，自动改走 jsDelivr 镜像清单；\\n  · 先查 jsDelivr 数据 API 解析最新 Release 标签，再按固定标签路径取清单（避免 @main 分支缓存滞后拿到旧版本）；\\n  · 标签通道失败才退回 @main 两份路径；镜像只传清单正文，下载仍走 github.com 官方地址并校验大小、PE 头与 SHA256；\\n  · 检查结果日志会标注来源（raw 清单 / GitHub API / jsDelivr 镜像清单），便于排查玩家网络。\\n- 保留双包严谨状态机（12.27 底包 + 当日累计全量包）、Server\\\\configs 防误删更新记录、文件指纹补认已完整安装的 12.27 底包与霓虹动态「问题提交」按钮。\\n\\n⚠ 使用提示\\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\\n- 请勿删除 Server\\\\configs 下带 dont-delete 的更新记录文件。\\n\\nCoA-Launcher-1.0.202612282115.exe sha256=007a5b1fe77fea33ae5e9c3ce8002f1a738dcd83cb8f93e469d1db8b125ca94e\\n",
-  "at": "2026-12-28T13:16:48Z"
-}\n
+  "version": "1.0.202612282120",
+  "title": "COA-LAUNCHER-1.0.202612282120",
+  "asset": "CoA-Launcher-1.0.202612282120.exe",
+  "size": 70117790,
+  "sha256": "62724c57b54ce226d92722c6c8e685c7365aeadffdfe65d08d90dbcb61047588",
+  "notes": "本次更新（1.0.202612282120）\n\n- 启动器自更新新增第三通道（兜底）：官方 raw 清单与 api.github.com 都不可用时，自动改走 jsDelivr 镜像清单；\n  · 优先取 @latest 别名（即时解析到最新 Release 标签，实测不会拿到滞后的旧清单），@main 分支路径仅作最后兜底；\n  · 多个镜像全部请求后取版本最高者，避免被滞后的 @main 缓存误导；\n  · 镜像只传清单正文，下载仍走 github.com 官方地址并校验大小、PE 头与 SHA256；\n  · 检查结果日志标注来源（raw 清单 / GitHub API / jsDelivr@latest 镜像清单）。\n- 保留双包严谨状态机（12.27 底包 + 当日累计全量包）、Server\\configs 防误删更新记录、文件指纹补认已完整安装的 12.27 底包与霓虹动态「问题提交」按钮。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n- 请勿删除 Server\\configs 下带 dont-delete 的更新记录文件。\n\nCoA-Launcher-1.0.202612282120.exe sha256=62724c57b54ce226d92722c6c8e685c7365aeadffdfe65d08d90dbcb61047588\n",
+  "at": "2026-12-28T13:20:40Z"
+}
