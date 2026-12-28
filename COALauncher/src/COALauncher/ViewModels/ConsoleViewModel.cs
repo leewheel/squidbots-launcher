@@ -21,6 +21,7 @@ public sealed class ConsoleViewModel : PageViewModel
     private string _meta = "";
     private string _reply = "";
     private bool _busy;
+    private bool _autoScrollLogs = true;
     private long _lastSize = -1;
     private DateTime _lastWrite = DateTime.MinValue;
 
@@ -43,6 +44,7 @@ public sealed class ConsoleViewModel : PageViewModel
     public AsyncCommand QuickCommand { get; }
 
     public string Log { get => _log; private set => Set(ref _log, value); }
+    public bool AutoScrollLogs { get => _autoScrollLogs; set => Set(ref _autoScrollLogs, value); }
     //By leewheel 20261225 命令回复以前只在 SQL 模式显示，服务器命令发出去后回复无处可看（老大实弹：点了发送界面毫无反应）。
     // 现在服务器命令模式也在日志框底部显示「命令回复」条，ShowConsoleReply 控制它是否出现。
     public string Reply { get => _reply; private set { if (Set(ref _reply, value)) OnPropertyChanged(nameof(ShowConsoleReply)); } }

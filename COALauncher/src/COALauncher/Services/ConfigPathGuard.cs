@@ -78,6 +78,7 @@ public static class ConfigPathGuard
                 }
             }
 
+            EnsureMissingDefaults(text, ref text, changes, $"{realmKey} worldserver.conf");
             if (text != orig) WriteAtomic(wsFile, text, changes, $"{realmKey} worldserver.conf");
         }
 
@@ -123,6 +124,7 @@ public static class ConfigPathGuard
                 }
             }
 
+            EnsureMissingDefaults(text, ref text, changes, "main worldserver.conf");
             if (text != orig) WriteAtomic(wsFile, text, changes, "main worldserver.conf");
         }
 
@@ -146,5 +148,66 @@ public static class ConfigPathGuard
         var updated = ServerConfigService.WriteValue(text, "CoaBots.TalentBuildsPath", $"\"{want}\"", "");
         if (updated != text && WriteAtomic(file, updated, changes, $"{tag} mod_coa_playerbots.conf"))
             changes.Add($"{tag}: CoaBots.TalentBuildsPath \"{cur}\" -> \"{want}\"");
+    }
+
+    //By leewheel 20261228 消除控制台/Server.log「Config: Missing property」告警：
+    // 以下键在 C++ 模块 GetOption 中未在 .conf 显式声明就会打印告警并回落到默认值。
+    // 这里显式写入的值就是 C++ 原默认值（行为零变化），玩家若已在 .conf 自定义过该键则保留玩家的值不动。
+    private static readonly (string Key, string Val)[] MissingDefaults = new (string, string)[]
+    {
+        ("AiPlayerbot.CoaCombat.WakingTears.Enable", "0"),
+        ("Social.RealIdFriends", "0"),
+        ("RecruitAFriend.XPBonus", "200"),
+        ("CreatureZoneLeash", "1"),
+        ("CoA.DungeonDifficulty.Mythic.BossSpellHealthScaling", "1"),
+        ("MythicPlus.MarkOfTriumph.GainRate", "1"),
+        ("WorldMcp.AgentConnectNotice", "\"小助手已上线，有什么需求都可以和她沟通\""),
+        ("WorldMcp.AgentConnectNoticeCooldownSec", "60"),
+        ("AiPlayerbot.CoaHealerHeavyAttackPct", "15"),
+        ("AiPlayerbot.RandomBotArenaPairing", "1"),
+        ("AiPlayerbot.RandomBotArenaPct", "4"),
+        ("AiPlayerbot.RandomBotArenaMaxPctOfLevel60", "15"),
+        ("AiPlayerbot.CoaCombat.FightCues.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.KillFirst.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.BossPools.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.KillOrder.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.Greench.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.BlackrockCaverns.Enable", "1"),
+        ("AiPlayerbot.CoaCombat.BuruEggs.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.Basalthane.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.WorldBossShrines.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.WorldBosses.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.Atalzul.Enable", "1"),
+        ("AiPlayerbot.CoaCombat.CounterHold.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.PvpReaction.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.QuietWay.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.Manastorm.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.ZulGurub.HakkarSons.Enable", "0"),
+        ("CoA.SpecLoot.SpellPowerChance", "90"),
+        ("CoA.SpecLoot.TankStatChance", "75"),
+        ("CoA.SpecLoot.HealerStatChance", "75"),
+        ("CoA.SpecLoot.FitnessBand", "0.6"),
+        ("CoA.SpecLoot.Enable", "1"),
+        ("CoA.WinterVeilGreench.ShowLockout", "1"),
+        ("AiPlayerbot.CoaCombat.SelfAreaSpells.Enable", "0"),
+        ("AiPlayerbot.CoaCombat.AreaSpellsHoldIdle.Enable", "1"),
+    };
+
+    private static int EnsureMissingDefaults(string text, ref string outText, List<string> changes, string label)
+    {
+        outText = text;
+        var add = new List<string>();
+        foreach (var (k, v) in MissingDefaults)
+        {
+            var re = new Regex(@"^[ \t]*" + Regex.Escape(k) + @"[ \t]*=", RegexOptions.Multiline);
+            if (!re.IsMatch(outText)) add.Add(k + " = " + v);
+        }
+        if (add.Count == 0) return 0;
+        var eol = outText.Contains("\r\n") ? "\r\n" : "\n";
+        outText = outText.TrimEnd('\r', '\n') + eol + eol
+            + "# [launcher] 显式补齐模块默认参数，消除 Config: Missing property 告警（值为 C++ 原默认值）" + eol
+            + string.Join(eol, add) + eol;
+        changes.Add($"{label}: 补齐 {add.Count} 个缺失默认配置键（消除 Missing property）");
+        return add.Count;
     }
 }

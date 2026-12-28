@@ -34,6 +34,8 @@
                  Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" ToolTip="只看包含这段文字的日志行"/>
         <!--By leewheel 20261225 对齐 WPF-UI：按钮不写死高度，由样式（Padding 12,5,12,6）自然撑高，不再裁字-->
         <Button Content="打开日志目录" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding OpenLogFolderCommand}"/>
+        <CheckBox Content="自动滚动到底部" Style="{StaticResource Switch}" IsChecked="{Binding AutoScrollLogs, Mode=TwoWay}" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="勾选后新日志自动停在最后一行；手动往上翻看历史时会暂停自动跟随"/>
+        <Button Content="回到最新" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Click="JumpToLatest_Click" ToolTip="立即跳到最新日志并恢复自动滚动"/>
         <Button Content="清空视图" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding ClearCommand}"/>
       </StackPanel>
     </Grid>
@@ -73,7 +75,7 @@
               <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding Reply, Mode=OneWay}" MaxHeight="120"/>
             </DockPanel>
           </Border>
-          <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding Log, Mode=OneWay}"/>
+          <TextBox x:Name="ServerLogBox" Style="{StaticResource LogPaneWrap}" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True"/>
         </DockPanel>
         <DockPanel Visibility="{Binding IsSql, Converter={StaticResource BoolVis}}">
           <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">

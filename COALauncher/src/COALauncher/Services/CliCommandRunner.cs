@@ -505,7 +505,7 @@ public static class CliCommandRunner
         var logsInfo = new JsonArray();
         var errorLogLines = new List<string>();
         var otherErrorHits = new List<string>();
-        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"(?i)(\[error\]|severity[=:\s]+error|\bfatal\b|\bcritical failure\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc)", System.Text.RegularExpressions.RegexOptions.Compiled);
+        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"([\[]error[\]]|severity[=:\s]+error|\bfatal\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc|Manastorm datastore failed|Config://s*Missing property|Missing property [A-Za-z0-9_.]+ in config file)", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         long errorsLogBytes = -1;
         foreach (var f in Directory.GetFiles(logDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
@@ -869,6 +869,22 @@ public static class CliCommandRunner
             }
         }
         finally { try { Directory.Delete(root, true); } catch { } }
+
+        // 1b) ConfigPathGuard 自动补齐缺失默认键（不覆盖已有自定义值）
+        var guardDir = Path.Combine(Path.GetTempPath(), "coa-guard-test-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var confDir = Path.Combine(guardDir, "configs");
+            Directory.CreateDirectory(confDir);
+            var wsPath = Path.Combine(confDir, "worldserver.conf");
+            File.WriteAllText(wsPath, "LogsDir = \"Logs\"\nAiPlayerbot.RandomBotArenaPct = 9\n", new System.Text.UTF8Encoding(false));
+            ConfigPathGuard.NormalizeMain(guardDir);
+            var after = File.ReadAllText(wsPath);
+            var hasNotice = System.Text.RegularExpressions.Regex.IsMatch(after, @"(?m)^WorldMcp\.AgentConnectNotice\s*=\s*""小助手已上线");
+            var keptCustom = System.Text.RegularExpressions.Regex.IsMatch(after, @"(?m)^AiPlayerbot\.RandomBotArenaPct\s*=\s*9\b");
+            Check("guard_fills_missing_keeps_custom", hasNotice && keptCustom, "hasNotice=" + hasNotice + " keptCustom=" + keptCustom);
+        }
+        finally { try { Directory.Delete(guardDir, true); } catch { } }
 
         // 2) BuildQueue：大包不被 baseline 假补记 / 同日增量历史 / UTC 跨日吃掉，且永远排第一
         var baseRel = new ReleaseInfo
