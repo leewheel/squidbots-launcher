@@ -1,5 +1,6 @@
 //By leewheel 20261224 启动器自身在线更新（原版 launcher-selfupdate.cjs 口径）：
 //  1) 查询：GitHub 官方 raw 清单 launcher-release.json + 官方 API releases 双通道直连（带 no-cache），取版本更高者；
+//     By leewheel 20261228 官方两条都不通时启用第三通道：jsDelivr 数据 API 解析最新 Release 标签 → 固定标签路径取清单（再退回 @main）；
 //  2) 比对：版本号 1.0.yyyyMMddHHmm 按 long 分段比较（第三段超 20 亿，绝不能用 int 或 System.Version 溢出）；
 //  3) 下载：By leewheel 20261227 官方 github.com 直链在此网络下 443 不通，改为并发探测官方直链 + 实测镜像，
 //     按首字节延迟选最快源、同源自开 4 段 Range 并发下载到 <exe目录>\Update\launcher\，失败自动切下一源；
@@ -34,6 +35,7 @@ public sealed class LauncherUpdateInfo
     public string Sha256 { get; set; } = "";
     public string Notes { get; set; } = "";
     public string Error { get; set; } = "";
+    public string Source { get; set; } = "";
     public bool IsNewer { get; set; }
     public bool FoundRelease => !string.IsNullOrEmpty(AssetUrl) && Error.Length == 0;
 
@@ -59,6 +61,13 @@ public sealed class LauncherUpdateService
             ? $"https://raw.githubusercontent.com/{Repo}/{Branch}/launcher-release.json"
             : manifestUrl.Trim();
 
+        //By leewheel 20261228 第三通道：jsDelivr 镜像清单兜底（官方 raw 与 api.github.com 都不通时仍能检查更新）
+        ManifestFallbackUrls = new[]
+        {
+            $"https://cdn.jsdelivr.net/gh/{Repo}@{Branch}/launcher-release.json",
+            $"https://cdn.jsdelivr.net/gh/{Repo}@{Branch}/squidbots-launcher/launcher-release.json",
+        };
+
         // 直连：禁用系统代理与一切反代，原版 Electron 默认 netFetch 也是直连
         var handler = new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
@@ -69,6 +78,7 @@ public sealed class LauncherUpdateService
     public string Repo { get; }
     public string Branch { get; }
     public string ManifestUrl { get; }
+    public IReadOnlyList<string> ManifestFallbackUrls { get; }
 
     // 本机启动器版本：优先取 InformationalVersion（形如 1.0.202612241800，精确到分钟，与原版发版一致）
     public static string CurrentVersion()
@@ -126,8 +136,8 @@ public sealed class LauncherUpdateService
         // 通道 1：官方 raw 清单（带时间戳参数绕开 CDN 几分钟缓存）
         try
         {
-            var manifestInfo = await FromManifestAsync(token);
-            if (manifestInfo != null) candidates.Add(manifestInfo);
+            var manifestInfo = await FromManifestAsync(ManifestUrl, token).ConfigureAwait(false);
+            if (manifestInfo != null) { manifestInfo.Source = "raw 清单"; candidates.Add(manifestInfo); }
             else errors.Add("清单无有效版本");
         }
         catch (Exception ex) { errors.Add("清单：" + ex.Message); }
@@ -135,15 +145,40 @@ public sealed class LauncherUpdateService
         // 通道 2：官方 GitHub API（只直连 api.github.com，绝不套任何反代前缀）
         try
         {
-            var apiInfo = await FromGithubApiAsync(token);
-            if (apiInfo != null) candidates.Add(apiInfo);
+            var apiInfo = await FromGithubApiAsync(token).ConfigureAwait(false);
+            if (apiInfo != null) { apiInfo.Source = "GitHub API"; candidates.Add(apiInfo); }
             else errors.Add("API 无有效发布");
         }
         catch (Exception ex) { errors.Add("API：" + ex.Message); }
 
+        // 通道 3（By leewheel 20261228）：jsDelivr 镜像清单兜底。
+        //  只在官方两条通道全部失败时才请求；先查 jsDelivr 数据 API 解析最新 Release 标签，
+        //  再用标签固定路径取清单（避免 @main 分支缓存滞后 12 小时拿到旧版本），最后才退回 @main。
+        //  镜像只传清单正文，下载 URL 仍由清单内 tag 拼 github.com 官方地址并经 SHA256 + PE 校验，安全边界不变。
         if (candidates.Count == 0)
         {
-            info.Error = "检查启动器更新失败：无法直连 GitHub 官方渠道（" + string.Join("；", errors) + "）。请检查网络能否直连 github.com。";
+            var tried = 0;
+            foreach (var fallbackUrl in await ResolveJsDelivrManifestUrlsAsync(token).ConfigureAwait(false))
+            {
+                tried++;
+                try
+                {
+                    var mirrorInfo = await FromManifestAsync(fallbackUrl, token).ConfigureAwait(false);
+                    if (mirrorInfo != null)
+                    {
+                        mirrorInfo.Source = "jsDelivr 镜像清单";
+                        candidates.Add(mirrorInfo);
+                        break;
+                    }
+                    errors.Add($"jsDelivr#{tried} 无有效版本");
+                }
+                catch (Exception ex) { errors.Add($"jsDelivr#{tried}：" + ex.Message); }
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            info.Error = "检查启动器更新失败：官方 raw 清单、GitHub API 与 jsDelivr 兜底通道均不可用（" + string.Join("；", errors) + "）。请检查网络能否直连 github.com / cdn.jsdelivr.net。";
             return info;
         }
 
@@ -151,21 +186,81 @@ public sealed class LauncherUpdateService
         var best = candidates[0];
         best.CurrentVersion = info.CurrentVersion;
         best.IsNewer = CompareDotVersion(best.Version, best.CurrentVersion) > 0;
-        _log.Info($"启动器自更新检查：本机 {best.CurrentVersion}，线上最新 {best.Version}（{best.AssetName}，{best.Bytes} B），是否更新：{best.IsNewer}（官方直连）");
+        _log.Info($"启动器自更新检查：本机 {best.CurrentVersion}，线上最新 {best.Version}（{best.AssetName}，{best.Bytes} B），是否更新：{best.IsNewer}（来源：{best.Source}）");
         return best;
     }
 
-    private async Task<LauncherUpdateInfo> FromManifestAsync(CancellationToken token)
+    //By leewheel 20261228 jsDelivr 兜底地址解析：先用数据 API 找最新 Release 标签（标签不可变、立即可取），
+    //  取不到再把 @main 两份路径当最后兜底（可能滞后，但聊胜于无）。
+    private async Task<List<string>> ResolveJsDelivrManifestUrlsAsync(CancellationToken token)
+    {
+        var urls = new List<string>();
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            var api = $"https://data.jsdelivr.com/v1/packages/gh/{Repo}?_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, api);
+            req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
+            using var res = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            if (res.IsSuccessStatusCode)
+            {
+                var text = await res.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                var tag = PickLatestJsDelivrTag(text);
+                if (tag.Length > 0)
+                {
+                    var escaped = Uri.EscapeDataString(tag);
+                    urls.Add($"https://cdn.jsdelivr.net/gh/{Repo}@{escaped}/launcher-release.json");
+                    urls.Add($"https://cdn.jsdelivr.net/gh/{Repo}@{escaped}/squidbots-launcher/launcher-release.json");
+                }
+            }
+        }
+        catch { }
+
+        foreach (var url in ManifestFallbackUrls)
+            if (!urls.Contains(url, StringComparer.OrdinalIgnoreCase)) urls.Add(url);
+        return urls;
+    }
+
+    internal static string PickLatestJsDelivrTag(string json)
+    {
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject o || o["versions"] is not JsonArray versions) return "";
+            string bestTag = "", bestVersion = "";
+            foreach (var node in versions)
+            {
+                var tag = node?["version"]?.GetValue<string>() ?? "";
+                var version = CleanVersion(tag);
+                if (version.Length == 0) continue;
+                if (bestVersion.Length == 0 || CompareDotVersion(version, bestVersion) > 0)
+                {
+                    bestVersion = version;
+                    bestTag = tag;
+                }
+            }
+            return bestTag;
+        }
+        catch { return ""; }
+    }
+
+    private async Task<LauncherUpdateInfo> FromManifestAsync(string manifestUrl, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         cts.CancelAfter(TimeSpan.FromSeconds(15));
-        var url = ManifestUrl + "?_=" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var url = manifestUrl + (manifestUrl.Contains('?') ? "&" : "?") + "_=" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         req.Headers.TryAddWithoutValidation("Pragma", "no-cache");
-        using var res = await _http.SendAsync(req, cts.Token);
+        using var res = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"HTTP {(int)res.StatusCode}");
-        var text = await res.Content.ReadAsStringAsync(cts.Token);
+        var text = await res.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        return ParseManifestJson(text, Repo);
+    }
+
+    //By leewheel 20261228 抽出纯解析函数，供官方清单/镜像清单共用并可在自检里无网络验证
+    internal static LauncherUpdateInfo ParseManifestJson(string text, string repo)
+    {
         if (JsonNode.Parse(text) is not JsonObject o) return null;
 
         var version = CleanVersion(o["version"]?.GetValue<string>() ?? o["title"]?.GetValue<string>() ?? "");
@@ -178,7 +273,7 @@ public sealed class LauncherUpdateService
         // 清单没直接给 url 时按官方 Release tag/title 规则拼官方下载地址，绝不拼镜像前缀
         var downloadUrl = o["url"]?.GetValue<string>() ?? "";
         if (string.IsNullOrWhiteSpace(downloadUrl) && tag.Length > 0)
-            downloadUrl = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/{Uri.EscapeDataString(asset)}";
+            downloadUrl = $"https://github.com/{repo}/releases/download/{Uri.EscapeDataString(tag)}/{Uri.EscapeDataString(asset)}";
 
         return new LauncherUpdateInfo
         {

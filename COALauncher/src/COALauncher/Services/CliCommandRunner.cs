@@ -1054,6 +1054,23 @@ public static class CliCommandRunner
         }
         finally { try { Directory.Delete(migRoot, true); } catch { } }
 
+        // 场景 K：自更新第三通道 jsDelivr 镜像清单解析（与 raw/API 共用同一解析器；无网络可验）。
+        var manifestOk = LauncherUpdateService.ParseManifestJson(
+            "{\"version\":\"1.0.202612282300\",\"title\":\"COA-LAUNCHER-1.0.202612282300\",\"asset\":\"CoA-Launcher-1.0.202612282300.exe\",\"size\":70123456,\"sha256\":\"ABCDEF\",\"notes\":\"n\"}",
+            "leewheel/squidbots-launcher");
+        Check("launcher_manifest_parse_official_and_mirror",
+            manifestOk != null && manifestOk.Version == "1.0.202612282300"
+            && manifestOk.AssetName == "CoA-Launcher-1.0.202612282300.exe"
+            && manifestOk.Bytes == 70123456 && manifestOk.Sha256 == "abcdef"
+            && manifestOk.AssetUrl == "https://github.com/leewheel/squidbots-launcher/releases/download/COA-LAUNCHER-1.0.202612282300/CoA-Launcher-1.0.202612282300.exe"
+            && manifestOk.FoundRelease,
+            "version=" + manifestOk?.Version + " asset=" + manifestOk?.AssetName + " url=" + manifestOk?.AssetUrl);
+        var manifestBad = LauncherUpdateService.ParseManifestJson("{\"version\":\"1.0.202612282300\",\"asset\":\"readme.txt\"}", "leewheel/squidbots-launcher");
+        Check("launcher_manifest_parse_rejects_non_exe", manifestBad == null, manifestBad == null ? "null" : "unexpected=" + manifestBad.AssetName);
+        var pickedTag = LauncherUpdateService.PickLatestJsDelivrTag(
+            "{\"versions\":[{\"version\":\"COA-LAUNCHER-1.0.202612282107\"},{\"version\":\"COA-LAUNCHER-1.0.202612282301\"},{\"version\":\"COA-LAUNCHER-1.0.202612282052\"}]}");
+        Check("launcher_jsdelivr_pick_latest_tag", pickedTag == "COA-LAUNCHER-1.0.202612282301", "tag=" + pickedTag);
+
         var okAll = results.All(r => r["ok"].GetValue<bool>());
         return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };
     }
