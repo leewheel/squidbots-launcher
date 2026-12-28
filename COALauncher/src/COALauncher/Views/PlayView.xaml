@@ -161,20 +161,20 @@
                     Background="{DynamicResource BtnBg}" BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1" CornerRadius="8">
               <Grid>
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="1.22*"/>
+                  <ColumnDefinition Width="1.42*"/>
+                  <ColumnDefinition Width="0.95*"/>
+                  <ColumnDefinition Width="0.95*"/>
                   <ColumnDefinition Width="1*"/>
-                  <ColumnDefinition Width="1*"/>
-                  <ColumnDefinition Width="1.04*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 第一格：未开服=一键开服，运行中=停止服务器 -->
+                <!-- 第一格：未开服=一键启动服务器，运行中=停止服务器 -->
                 <Grid Grid.Column="0">
-                  <Button Style="{StaticResource SegCtaBtn}" Command="{Binding StartServerCommand}" ToolTip="一键启动 MySQL、登录服和世界服（含跟随国度）"
-                          AutomationProperties.Name="一键开服" AutomationProperties.AutomationId="PlayStartBtn"
+                  <Button Style="{StaticResource SegCtaBtn}" Command="{Binding StartServerCommand}" ToolTip="一键按顺序启动 MySQL 数据库、登录服务器和主服世界服务器"
+                          AutomationProperties.Name="一键启动服务器" AutomationProperties.AutomationId="PlayStartBtn"
                           Visibility="{Binding IsServerStopped, Converter={StaticResource BoolVis}}">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource CtaInk}" VerticalAlignment="Center"/>
-                      <TextBlock Text="一键开服" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource CtaInk}" TextWrapping="NoWrap"/>
+                      <TextBlock Text="一键启动服务器" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource CtaInk}" TextWrapping="NoWrap"/>
                     </StackPanel>
                   </Button>
                   <Button Style="{StaticResource SegStopBtn}" Command="{Binding StopServerCommand}" ToolTip="停止全部服务器（世界服会先存档）"

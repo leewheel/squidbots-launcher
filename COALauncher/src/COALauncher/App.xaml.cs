@@ -17,6 +17,24 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        //By leewheel 20261228 命令行 API：COALauncher.exe --cli <command> ...
+        // 无界面、不占单实例锁、不建后台定时器，结果以 JSON 输出到 stdout 及 --out 指定文件
+        if (e.Args != null && e.Args.Any(a => string.Equals(a, "--cli", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-cli", StringComparison.OrdinalIgnoreCase)))
+        {
+            int code;
+            // 必须放到线程池线程执行：UI 线程带 DispatcherSynchronizationContext，直接 GetResult 会与内部未 ConfigureAwait(false) 的 await 互相死锁
+            try { code = System.Threading.Tasks.Task.Run(() => Services.CliCommandRunner.RunAsync(e.Args)).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                TryLog("CLI 未捕获异常：" + ex);
+                Services.CliCommandRunner.WriteLastError(ex, e.Args);
+                code = 1;
+            }
+            Shutdown(code);
+            return;
+        }
+        //End By leewheel
+
         //By leewheel 20261224 单实例按「启动器 exe 所在目录」区分（与原版 Electron 按 userData 目录锁一致）：
         //同一目录重复打开唤起已有窗口；把启动器拷到另一个未更新目录时互不拦截，各自只认自己 exe 同级的模拟器。
         var exeFull = System.IO.Path.GetFullPath(Environment.ProcessPath ?? AppDomain.CurrentDomain.FriendlyName);

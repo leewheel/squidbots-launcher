@@ -562,6 +562,8 @@ SELECT {id},'{safeName}',address,localAddress,localSubnetMask,{worldPort},icon,f
             await File.WriteAllTextAsync(path, text, new UTF8Encoding(false));
         }
         //End By leewheel
+        //By leewheel 20261228 兜底路径守卫：LogsDir/DataDir/CoaBots.TalentBuildsPath 一律相对路径，绝不写死绝对目录
+        ConfigPathGuard.NormalizeRealm(Root, key);
     }
 
     //By leewheel 20261224 唯一一份 layer3 强制字典（界面锁定显示与 WriteConfigsAsync 写盘共用，杜绝两边漂移）

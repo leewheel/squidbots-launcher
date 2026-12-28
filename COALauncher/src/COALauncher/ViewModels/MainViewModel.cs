@@ -20,7 +20,7 @@ public sealed class MainViewModel : ObservableObject
     private string _notifiedLauncherVersion = "";
     private string _dismissedLauncherVersion = "";
     private int _tick;
-    private bool _polling;
+    //By leewheel 20261228 _polling 已改为下方 _pollStartedAtUtc 时间戳看门狗
     private DateTime _lastPollErrorLogAt = DateTime.MinValue;
 
     public MainViewModel(AppServices app, Ui ui)
@@ -34,9 +34,9 @@ public sealed class MainViewModel : ObservableObject
         // 资源页后台打开大型 MPQ、首页同步读网络设置等，导致启动与首次切页同时争抢磁盘/网络/线程池。
         //End By leewheel
 
-        // 服务卡片：启停的忙碌提示统一走服务端页（它有 RunAsync）
+        //By leewheel 20261228 服务卡片各自独立启停锁，完成后回调 RefreshAsync(false) 立即刷新全部卡片状态与底部状态栏
         foreach (var service in app.Config.Services)
-            Services.Add(new ServiceItemViewModel(app, ui, ServerPage, service));
+            Services.Add(new ServiceItemViewModel(app, ui, ServerPage, service, w => RefreshAsync(w)));
 
         _poll.Tick += async (_, _) => await PollAsync();
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ToastVisible = false; };
@@ -321,7 +321,7 @@ public sealed class MainViewModel : ObservableObject
     {
         Services.Clear();
         foreach (var service in App.Config.Services)
-            Services.Add(new ServiceItemViewModel(App, Ui, ServerPage, service));
+            Services.Add(new ServiceItemViewModel(App, Ui, ServerPage, service, w => RefreshAsync(w)));
     }
 
     // ---------------------------------------------------------------- 生命周期
@@ -346,7 +346,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 //By leewheel 20261226 自动开服同样放线程池执行，Progress 在 UI 线程构造仍可正常回抛 Toast
                 var startProgress = new Progress<string>(m => ShowToast(m, "info"));
-                await Task.Run(() => App.Server.StartAllAsync(startProgress));
+                await Task.Run(() => App.Server.StartAllAsync(startProgress, includeMainWorld: true));
                 await RefreshAsync(true);
             }
             catch (Exception ex)
@@ -366,10 +366,22 @@ public sealed class MainViewModel : ObservableObject
         else if (_poll.IsEnabled) _poll.Stop();
     }
 
+    private readonly object _pollLock = new();
+    private DateTime _pollStartedAtUtc = DateTime.MinValue;
+
     private async Task PollAsync()
     {
-        if (_polling) return;
-        _polling = true;
+        //By leewheel 20261228 轮询看门狗：原 bool _polling 一旦 RefreshAsync 内部某一步（如国度/数据库查询）卡住不返回就永久为 true，
+        // 界面状态永远定格在那一刻（实弹：登录服已停止却永久显示「停止中」）。改为时间戳占用，超 25 秒未完成自动放行下一轮并记日志。
+        bool isWatchdogTakeover = false;
+        lock (_pollLock)
+        {
+            var elapsed = (DateTime.UtcNow - _pollStartedAtUtc).TotalSeconds;
+            if (elapsed < 25) return;
+            if (_pollStartedAtUtc != DateTime.MinValue && elapsed >= 25) isWatchdogTakeover = true;
+            _pollStartedAtUtc = DateTime.UtcNow;
+        }
+        if (isWatchdogTakeover) App.Log.Warn("状态轮询超过 25 秒未完成，看门狗已放行新一轮状态刷新（上一轮任务放弃等待）。");
         try
         {
             await RefreshAsync(_tick++ % 2 == 0);
@@ -386,7 +398,7 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
-            _polling = false;
+            lock (_pollLock) _pollStartedAtUtc = DateTime.MinValue;
         }
     }
 

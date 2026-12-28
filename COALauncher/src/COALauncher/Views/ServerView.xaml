@@ -26,7 +26,8 @@
                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding App.Paths.ServerDir}"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="启动全部" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Command="{Binding StartAllCommand}"/>
+        <Button Content="一键启动服务器" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Command="{Binding StartAllCommand}"
+                ToolTip="一键按顺序启动 MySQL 数据库 → 登录服务器 → 主服世界服务器（含主服世界服，不受跟随启动开关跳过影响）"/>
         <Button Content="停止全部" Style="{StaticResource Btn}" Margin="0,0,8,0" Command="{Binding StopAllCommand}"/>
         <Button Content="刷新" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding RefreshCommand}"/>
         <Button Content="清理残留" Style="{StaticResource BtnGhost}" Command="{Binding KillAllCommand}"/>
@@ -72,7 +73,7 @@
                     <TextBlock Text="{Binding Name}" Style="{StaticResource H2}" Margin="10,0,0,0"/>
                   </StackPanel>
                   <TextBlock Grid.Row="1" Style="{StaticResource Small}" Margin="0,10,0,0">
-                    <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StateHint, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
+                    <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StateHint, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StatusNote, Mode=OneWay}" Foreground="{DynamicResource Accent}"/>
                   </TextBlock>
 
                   <!--By leewheel 20261214 卡片中间直接显示这个服务的实时日志（原来这里是整片空白）；

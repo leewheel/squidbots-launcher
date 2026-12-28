@@ -597,6 +597,136 @@
     </Setter>
   </Style>
 
+  <!--By leewheel 20261228 顶栏「问题提交」专属霓虹动态按钮（替代原 BUG 按钮）：
+       微圆角方框（非椭圆），四重低占用 GPU 动画叠加：
+       ① 外框边框流光（紫→青→粉→金循环平移渐变，首尾同色无缝 Repeat）；
+       ② 内部极光底色缓慢流动（同色系低透明度叠在深色玻璃底上，文字始终高对比清晰）；
+       ③ 外层紫色霓虹辉光呼吸（BlurRadius 10↔20 / Opacity 0.4↔0.85）；
+       ④ 左侧矢量对话图标轻微浮动呼吸；悬停时按钮弹性放大至 1.06 且极光加深。-->
+  <Style x:Key="IssueSubmitBtn" TargetType="Button">
+    <Setter Property="Width" Value="118"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="Margin" Value="0,0,8,0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Foreground" Value="#FFF8FAFC"/>
+    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid x:Name="BtnRoot" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+              <ScaleTransform x:Name="ScaleTr" ScaleX="1" ScaleY="1"/>
+            </Grid.RenderTransform>
+
+            <!-- 外层流动霓虹边框 + 呼吸辉光 -->
+            <Border x:Name="GlowFrame" CornerRadius="7" Padding="1.3">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
+                  <GradientStop Color="#22D3EE" Offset="0"/>
+                  <GradientStop Color="#818CF8" Offset="0.25"/>
+                  <GradientStop Color="#E879F9" Offset="0.5"/>
+                  <GradientStop Color="#FBBF24" Offset="0.75"/>
+                  <GradientStop Color="#22D3EE" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <Border.Effect>
+                <DropShadowEffect x:Name="GlowFx" Color="#A855F7" BlurRadius="12" Opacity="0.55" ShadowDepth="0" RenderingBias="Performance"/>
+              </Border.Effect>
+
+              <!-- 内层深色玻璃底 + 极光流动层 -->
+              <Border CornerRadius="5.7" Background="#FF11192D">
+                <Grid>
+                  <Border x:Name="AuroraLayer" CornerRadius="5.7" Opacity="0.22">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
+                        <GradientStop Color="#06B6D4" Offset="0"/>
+                        <GradientStop Color="#8B5CF6" Offset="0.25"/>
+                        <GradientStop Color="#EC4899" Offset="0.5"/>
+                        <GradientStop Color="#F59E0B" Offset="0.75"/>
+                        <GradientStop Color="#06B6D4" Offset="1"/>
+                      </LinearGradientBrush>
+                    </Border.Background>
+                  </Border>
+
+                  <!-- 文字 + 动态小图标 -->
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,0">
+                    <Grid Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                      <Grid.RenderTransform>
+                        <ScaleTransform x:Name="IconScale" ScaleX="1" ScaleY="1"/>
+                      </Grid.RenderTransform>
+                      <Path Data="M3,2.5 H13 A1.8,1.8 0 0 1 14.8,4.3 V10 A1.8,1.8 0 0 1 13,11.8 H6.2 L2.8,14.5 V11.8 H3 A1.8,1.8 0 0 1 1.2,10 V4.3 A1.8,1.8 0 0 1 3,2.5 Z"
+                            Stroke="#67E8F9" StrokeThickness="1.4" Fill="Transparent" Stretch="Uniform" Width="13" Height="13"/>
+                      <Path Data="M8,5 V8.2" Stroke="#FDE68A" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      <Path Data="M7.5,9.8 L8.3,9.8" Stroke="#FDE68A" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Grid>
+                    <TextBlock Text="问题提交" FontSize="12" FontWeight="SemiBold" Foreground="#FFF8FAFC" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </Border>
+          </Grid>
+
+          <ControlTemplate.Triggers>
+            <EventTrigger RoutedEvent="Loaded">
+              <BeginStoryboard>
+                <Storyboard RepeatBehavior="Forever">
+                  <!-- 外框边框流光：5.2 秒一个无缝周期 -->
+                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
+                                   Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.RelativeTransform).(TranslateTransform.X)"
+                                   From="0" To="-1" Duration="0:0:5.2" RepeatBehavior="Forever"/>
+                  <!-- 内部极光流动：7.5 秒慢速流动更有层次 -->
+                  <DoubleAnimation Storyboard.TargetName="AuroraLayer"
+                                   Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.RelativeTransform).(TranslateTransform.X)"
+                                   From="0" To="-1" Duration="0:0:7.5" RepeatBehavior="Forever"/>
+                  <!-- 霓虹呼吸辉光 -->
+                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
+                                   Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.BlurRadius)"
+                                   From="10" To="20" AutoReverse="True" Duration="0:0:1.4" RepeatBehavior="Forever">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                  </DoubleAnimation>
+                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
+                                   Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.Opacity)"
+                                   From="0.42" To="0.85" AutoReverse="True" Duration="0:0:1.4" RepeatBehavior="Forever">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                  </DoubleAnimation>
+                </Storyboard>
+              </BeginStoryboard>
+            </EventTrigger>
+
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1.06" Duration="0:0:0.2" FillBehavior="HoldEnd">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1.06" Duration="0:0:0.2" FillBehavior="HoldEnd">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.48" Duration="0:0:0.25" FillBehavior="HoldEnd"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.22" Duration="0:0:0.25" FillBehavior="Stop"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!--End By leewheel-->
+
   <!--By leewheel 20261214 首页右侧快捷卡（核心/机器人/检查/你的游戏/仪表盘/谁可以加入）：整块可点，右侧带箭头-->
   <Style x:Key="QuickCard" TargetType="Button">
     <Setter Property="Cursor" Value="Hand"/>

@@ -1,0 +1,817 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+
+namespace COALauncher.Services;
+
+//By leewheel 20261228 命令行 API：COALauncher.exe --cli <command> [选项] [--out <json文件>]
+// 供运维与自动化（门禁测试等）直接调用启动器内部服务：查状态、启停指定服务/国度、读写配置、同步相对路径配置、发控制台/RA 命令。
+// 无头运行：不建主窗口、不占单实例互斥锁、不起后台跟随/省电定时器。
+public static class CliCommandRunner
+{
+    [DllImport("kernel32.dll")] private static extern bool AttachConsole(int dwProcessId);
+    private const int AttachParentProcess = -1;
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private sealed class CliArgs
+    {
+        public string Command = "help";
+        public readonly Dictionary<string, string> Opts = new(StringComparer.OrdinalIgnoreCase);
+        public readonly List<string> Positional = new();
+
+        public string Get(string key, string def = "") => Opts.TryGetValue(key, out var v) ? v : def;
+        public bool Flag(string key) => Opts.TryGetValue(key, out var v) && (v == "" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1" || v.Equals("yes", StringComparison.OrdinalIgnoreCase));
+        public int Int(string key, int def) => int.TryParse(Get(key, ""), out var n) ? n : def;
+    }
+
+    public static void WriteLastError(Exception ex, string[] args)
+    {
+        try
+        {
+            var parsed = Parse(args);
+            var obj = new JsonObject { ["ok"] = false, ["error"] = ex.ToString(), ["command"] = parsed.Command };
+            Emit(parsed.Get("out", ""), obj);
+        }
+        catch { }
+    }
+
+    public static async Task<int> RunAsync(string[] rawArgs)
+    {
+        AttachConsole(AttachParentProcess);
+        var a = Parse(rawArgs);
+        var sw = Stopwatch.StartNew();
+        JsonObject result;
+        try
+        {
+            var services = AppServices.Create(headlessCli: true);
+            result = await DispatchAsync(services, a).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            result = new JsonObject { ["ok"] = false, ["command"] = a.Command, ["error"] = ex.Message, ["detail"] = ex.ToString() };
+        }
+        result["elapsedMs"] = sw.ElapsedMilliseconds;
+        Emit(a.Get("out", ""), result);
+        return result["ok"]?.GetValue<bool>() == true ? 0 : 1;
+    }
+
+    private static CliArgs Parse(string[] raw)
+    {
+        var res = new CliArgs();
+        var list = new List<string>();
+        foreach (var r in raw ?? Array.Empty<string>())
+            if (!r.Equals("--cli", StringComparison.OrdinalIgnoreCase) && !r.Equals("-cli", StringComparison.OrdinalIgnoreCase))
+                list.Add(r);
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            var tok = list[i];
+            if (tok.StartsWith("--", StringComparison.Ordinal))
+            {
+                var key = tok[2..];
+                var eq = key.IndexOf('=');
+                if (eq >= 0)
+                {
+                    res.Opts[key[..eq]] = key[(eq + 1)..];
+                }
+                else if (i + 1 < list.Count && (!list[i + 1].StartsWith("--", StringComparison.Ordinal) || IsNumeric(list[i + 1])))
+                {
+                    res.Opts[key] = list[++i];
+                }
+                else res.Opts[key] = "";
+            }
+            else if (res.Command == "help" && res.Positional.Count == 0)
+            {
+                res.Command = tok.ToLowerInvariant();
+                res.Positional.Add(tok);
+            }
+            else res.Positional.Add(tok);
+        }
+        return res;
+    }
+
+    private static bool IsNumeric(string s) => double.TryParse(s, out _);
+
+    private static void Emit(string outPath, JsonObject obj)
+    {
+        var json = obj.ToJsonString(JsonOpts);
+        try
+        {
+            var defaultOut = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "configs", "cli-last-result.json");
+            var target = string.IsNullOrWhiteSpace(outPath) ? defaultOut : outPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target)) ?? ".");
+            File.WriteAllText(target, json, new UTF8Encoding(false));
+        }
+        catch { }
+        try { Console.Out.WriteLine(json); Console.Out.Flush(); } catch { }
+    }
+
+    private static async Task<JsonObject> DispatchAsync(AppServices app, CliArgs a)
+    {
+        switch (a.Command)
+        {
+            case "help": return Help();
+            case "status": return await StatusAsync(app).ConfigureAwait(false);
+            case "start": return await StartStopAsync(app, a, start: true).ConfigureAwait(false);
+            case "stop": return await StartStopAsync(app, a, start: false).ConfigureAwait(false);
+            case "restart": return await RestartAsync(app, a).ConfigureAwait(false);
+            case "get": return await GetConfAsync(app, a).ConfigureAwait(false);
+            case "set": return await SetConfAsync(app, a).ConfigureAwait(false);
+            case "config-sync": return await ConfigSyncAsync(app, a).ConfigureAwait(false);
+            case "exec": return await ExecAsync(app, a).ConfigureAwait(false);
+            case "gate": return await GateAsync(app, a).ConfigureAwait(false);
+            default:
+                return new JsonObject { ["ok"] = false, ["command"] = a.Command, ["error"] = $"未知命令 {a.Command}，用 --cli help 查看支持命令。" };
+        }
+    }
+
+    private static JsonObject Help()
+    {
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["usage"] = "COALauncher.exe --cli <command> [options] [--out result.json]",
+            ["commands"] = new JsonArray
+            {
+                "status  --out s.json                                        查主服/数据库/登录服/各状态（含各 conf 的 LogsDir/DataDir）",
+                "start   --target <mysql|auth|main|all|国度key[,...]> [--timeout 1200]  启动指定服务或国度（自动确保 mysql/auth 先就绪）",
+                "stop    --target <mysql|auth|main|all|国度key[,...]> [--timeout 360]   优雅停止指定服务或国度",
+                "restart --target <main|国度key>                              先停后起",
+                "get     --target <main|国度key> [--file worldserver.conf] [--key X]     读取配置值",
+                "set     --target <main|国度key> --file F --key K --value V [--kind raw|quoted] [--persist true]  修改配置项（自动备份，国度同步 settings.json）",
+                "set     --target <main|国度key> --json '{\"worldserver.conf\":{\"K\":\"V\"}}'   批量改配置（可选 --kinds '{\"K\":\"quoted\"}'）",
+                "config-sync --target <all|main|国度key[,...]> [--full]     默认就地纠偏 LogsDir/DataDir/TalentBuildsPath 为相对路径；--full 重建国度 conf",
+                "exec    --target <main|国度key> --command \"server info\"      通过控制台或 RA 在世界服执行命令",
+                "gate    --target <main|国度key> [--duration 600] [--settle 15]  完整门禁：归档旧 log -> 启动至就绪 -> 稳态跑 duration 秒 -> 优雅停机 -> 全量核查 Errors.log 与各 log 错误特征和崩溃文件"
+            },
+            ["targetAliases"] = new JsonObject { ["main/world/coa"] = "主服世界服（8085）", ["realm:<key> 或 <key>"] = "Royaumes 下的国度，如 living / reborn / dawnrise / wildcard", ["all"] = "start/stop 时含主服服务与全部国度；config-sync 时含主服与全部国度" },
+        };
+    }
+
+    private static async Task<bool> IsPortOpenAsync(int port)
+    {
+        if (port <= 0) return false;
+        try
+        {
+            using var c = new TcpClient();
+            var t = c.ConnectAsync("127.0.0.1", port);
+            if (await Task.WhenAny(t, Task.Delay(600)).ConfigureAwait(false) != t) return false;
+            await t.ConfigureAwait(false);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static async Task<JsonObject> StatusAsync(AppServices app)
+    {
+        var root = app.Paths.ServerDir;
+        var services = new JsonArray();
+        try
+        {
+            var list = await app.Server.StatusAsync().ConfigureAwait(false);
+            foreach (var s in list)
+            {
+                services.Add(new JsonObject
+                {
+                    ["id"] = s.Id, ["name"] = s.Name, ["port"] = s.Port, ["state"] = s.State, ["pid"] = s.Pid,
+                    ["memoryMB"] = Math.Round(s.MemoryBytes / 1048576.0), ["other"] = s.Other,
+                });
+            }
+        }
+        catch (Exception ex) { services.Add(new JsonObject { ["error"] = ex.Message }); }
+
+        var realms = new JsonArray();
+        foreach (var r in await app.Realms.ListAsync().ConfigureAwait(false))
+        {
+            var conf = Path.Combine(root, "Royaumes", r.Key, "configs", "worldserver.conf");
+            string logsDir = "", dataDir = "";
+            if (File.Exists(conf))
+            {
+                var txt = File.ReadAllText(conf);
+                logsDir = ServerConfigService.ReadValue(txt, "LogsDir", "quoted");
+                dataDir = ServerConfigService.ReadValue(txt, "DataDir", "quoted");
+            }
+            realms.Add(new JsonObject
+            {
+                ["key"] = r.Key, ["id"] = r.Id, ["name"] = r.Name, ["worldPort"] = r.WorldPort, ["raPort"] = r.RaPort,
+                ["autostart"] = r.Autostart, ["disabled"] = r.Disabled, ["state"] = r.State, ["pid"] = r.Pid,
+                ["memoryMB"] = Math.Round(r.MemoryBytes / 1048576.0),
+                ["logsDir"] = logsDir, ["dataDir"] = dataDir,
+                ["logsDirRelative"] = !Path.IsPathRooted(logsDir), ["dataDirRelative"] = !Path.IsPathRooted(dataDir),
+            });
+        }
+
+        var mainConf = Path.Combine(root, "configs", "worldserver.conf");
+        var mainText = File.Exists(mainConf) ? File.ReadAllText(mainConf) : "";
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["command"] = "status",
+            ["serverRoot"] = root,
+            ["mysqlPortListening"] = await IsPortOpenAsync(app.Repack.MysqlPort > 0 ? app.Repack.MysqlPort : 3396).ConfigureAwait(false),
+            ["authPortListening"] = await IsPortOpenAsync(app.Repack.AuthPort > 0 ? app.Repack.AuthPort : 3724).ConfigureAwait(false),
+            ["mainLogsDir"] = ServerConfigService.ReadValue(mainText, "LogsDir", "quoted"),
+            ["mainDataDir"] = ServerConfigService.ReadValue(mainText, "DataDir", "quoted"),
+            ["services"] = services,
+            ["realms"] = realms,
+        };
+    }
+
+    private static List<string> SplitTargets(CliArgs a, string def = "")
+    {
+        var raw = a.Get("target", a.Get("targets", def));
+        return raw.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    }
+
+    private static string NormalizeTargetKind(string t)
+    {
+        var x = t.Trim();
+        if (x.StartsWith("realm:", StringComparison.OrdinalIgnoreCase)) return x[6..];
+        if (x.Equals("main", StringComparison.OrdinalIgnoreCase) || x.Equals("world", StringComparison.OrdinalIgnoreCase) || x.Equals("coa", StringComparison.OrdinalIgnoreCase)) return "world";
+        if (x.Equals("login", StringComparison.OrdinalIgnoreCase)) return "auth";
+        return x;
+    }
+
+    private static async Task EnsureServiceRunningAsync(AppServices app, string serviceId, int port, int timeoutSec, JsonObject logBag)
+    {
+        if (await IsPortOpenAsync(port).ConfigureAwait(false)) { logBag[serviceId] = "already-running"; return; }
+        var res = await app.Server.StartAsync(serviceId).ConfigureAwait(false);
+        if (!res.Ok) throw new InvalidOperationException($"启动 {serviceId} 失败：{res.Output}");
+        logBag[serviceId] = new JsonObject { ["ok"] = res.Ok, ["output"] = res.Output };
+    }
+
+    private static async Task<JsonObject> StartStopAsync(AppServices app, CliArgs a, bool start)
+    {
+        var targets = SplitTargets(a);
+        if (targets.Count == 0) throw new InvalidOperationException("请用 --target 指定目标（mysql/auth/main/all/国度key）。");
+        var timeoutSec = a.Int("timeout", start ? 1200 : 360);
+        var results = new JsonArray();
+
+        // 展开 all：停止时先停全部国度再停主服三件套；启动时按 mysql -> auth -> world(可选) -> 国度 顺序
+        var expanded = new List<string>();
+        foreach (var t in targets)
+        {
+            if (t.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                if (start) { if (!expanded.Contains("mysql")) expanded.Add("mysql"); if (!expanded.Contains("auth")) expanded.Add("auth"); if (!expanded.Contains("world")) expanded.Add("world"); }
+                else { foreach (var r in await app.Realms.ListAsync().ConfigureAwait(false)) if (!expanded.Contains(r.Key)) expanded.Insert(0, r.Key); expanded.Add("world"); expanded.Add("auth"); expanded.Add("mysql"); }
+                foreach (var r in await app.Realms.ListAsync().ConfigureAwait(false))
+                    if (!expanded.Contains(r.Key)) { if (start) expanded.Add(r.Key); else expanded.Insert(0, r.Key); }
+            }
+            else expanded.Add(t);
+        }
+
+        foreach (var rawTarget in expanded)
+        {
+            var target = NormalizeTargetKind(rawTarget);
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                if (target is "mysql" or "auth" or "world")
+                {
+                    if (start)
+                    {
+                        var port = target == "mysql" ? (app.Repack.MysqlPort > 0 ? app.Repack.MysqlPort : 3396) : target == "auth" ? (app.Repack.AuthPort > 0 ? app.Repack.AuthPort : 3724) : (app.Repack.WorldPort > 0 ? app.Repack.WorldPort : 8085);
+                        var depLog = new JsonObject();
+                        if (target != "mysql") await EnsureServiceRunningAsync(app, "mysql", app.Repack.MysqlPort > 0 ? app.Repack.MysqlPort : 3396, timeoutSec, depLog).ConfigureAwait(false);
+                        if (target == "world") await EnsureServiceRunningAsync(app, "auth", app.Repack.AuthPort > 0 ? app.Repack.AuthPort : 3724, timeoutSec, depLog).ConfigureAwait(false);
+                        var res = await WithTimeout(app.Server.StartAsync(target), TimeSpan.FromSeconds(timeoutSec)).ConfigureAwait(false);
+                        results.Add(new JsonObject { ["target"] = rawTarget, ["ok"] = res.Ok, ["output"] = res.Output, ["deps"] = depLog, ["elapsedSec"] = Math.Round(sw.Elapsed.TotalSeconds, 1) });
+                    }
+                    else
+                    {
+                        var res = await WithTimeout(app.Server.StopAsync(target), TimeSpan.FromSeconds(timeoutSec)).ConfigureAwait(false);
+                        results.Add(new JsonObject { ["target"] = rawTarget, ["ok"] = res.Ok, ["output"] = res.Output, ["elapsedSec"] = Math.Round(sw.Elapsed.TotalSeconds, 1) });
+                    }
+                }
+                else
+                {
+                    var realm = app.Realms.ReadRealm(target) ?? throw new InvalidOperationException($"找不到国度 {target}");
+                    if (start)
+                    {
+                        var depLog = new JsonObject();
+                        await EnsureServiceRunningAsync(app, "mysql", app.Repack.MysqlPort > 0 ? app.Repack.MysqlPort : 3396, timeoutSec, depLog).ConfigureAwait(false);
+                        await EnsureServiceRunningAsync(app, "auth", app.Repack.AuthPort > 0 ? app.Repack.AuthPort : 3724, timeoutSec, depLog).ConfigureAwait(false);
+                        var info = await WithTimeout(app.Realms.StartAsync(target, new Progress<string>(_ => { })), TimeSpan.FromSeconds(timeoutSec)).ConfigureAwait(false);
+                        results.Add(new JsonObject { ["target"] = target, ["name"] = info.Name, ["ok"] = true, ["state"] = info.State, ["pid"] = info.Pid, ["worldPort"] = info.WorldPort, ["deps"] = depLog, ["elapsedSec"] = Math.Round(sw.Elapsed.TotalSeconds, 1) });
+                    }
+                    else
+                    {
+                        await WithTimeout(app.Realms.StopAsync(target), TimeSpan.FromSeconds(timeoutSec)).ConfigureAwait(false);
+                        results.Add(new JsonObject { ["target"] = target, ["ok"] = true, ["state"] = "stopped", ["elapsedSec"] = Math.Round(sw.Elapsed.TotalSeconds, 1) });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                results.Add(new JsonObject { ["target"] = rawTarget, ["ok"] = false, ["error"] = ex.Message, ["elapsedSec"] = Math.Round(sw.Elapsed.TotalSeconds, 1) });
+            }
+        }
+
+        var okAll = results.All(r => r["ok"]?.GetValue<bool>() == true);
+
+        // --hold <秒>：让本次 CLI 进程保持存活指定时长（世界服 stdin 管道保持打开，防 EOF 自杀；stdout 持续泵读防管道写满卡死）。
+        // 配合 --stop-after 可在 hold 结束后自动优雅停止本次目标。
+        var holdSec = a.Int("hold", 0);
+        if (start && holdSec > 0)
+        {
+            var swHold = Stopwatch.StartNew();
+            while (swHold.Elapsed.TotalSeconds < holdSec)
+            {
+                // 若启动的世界服中途退出，提前结束 hold 并返回非 0
+                foreach (var r in results)
+                {
+                    var t = r["target"]?.GetValue<string>() ?? "";
+                    if (t is "mysql" or "auth" or "world" || r["worldPort"] == null) continue;
+                    if (r["pid"] != null && r["pid"]!.GetValue<int>() > 0 && !IsPidAlive(r["pid"]!.GetValue<int>()))
+                    {
+                        return new JsonObject { ["ok"] = false, ["command"] = "start", ["error"] = $"hold 期间目标 {t} 进程退出（pid {r["pid"]}）", ["holdElapsedSec"] = Math.Round(swHold.Elapsed.TotalSeconds, 1), ["results"] = results };
+                    }
+                }
+                await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            if (a.Flag("stop-after"))
+            {
+                var stopArgs = new CliArgs { Command = "stop" };
+                foreach (var kv in a.Opts) stopArgs.Opts[kv.Key] = kv.Value;
+                var sr = await StartStopAsync(app, stopArgs, start: false).ConfigureAwait(false);
+                return new JsonObject { ["ok"] = sr["ok"]?.GetValue<bool>() == true && okAll, ["command"] = "start", ["holdCompletedSec"] = Math.Round(swHold.Elapsed.TotalSeconds, 1), ["results"] = results, ["stopResults"] = sr["results"]?.DeepClone() };
+            }
+        }
+
+        return new JsonObject { ["ok"] = okAll, ["command"] = start ? "start" : "stop", ["results"] = results };
+    }
+
+    private static bool IsPidAlive(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
+        catch { return false; }
+    }
+
+    //By leewheel 20261228 单目标门禁：就绪后稳态运行 duration 秒 -> RA 优雅停机 -> 全量扫描本次产生的所有 .log
+    private static async Task<JsonObject> GateAsync(AppServices app, CliArgs a)
+    {
+        var targetRaw = a.Get("target", "living");
+        var target = NormalizeTargetKind(targetRaw);
+        var durationSec = a.Int("duration", 600);
+        var settleSec = a.Int("settle", 15);
+        var startupTimeoutSec = a.Int("startup-timeout", 1200);
+        var root = app.Paths.ServerDir;
+
+        string realmKey = target is "world" or "main" or "coa" ? "" : (target.StartsWith("realm:", StringComparison.OrdinalIgnoreCase) ? target[6..] : target);
+        string logDir, cwdDir;
+        int worldPort, pid = 0;
+        string logsDirConf;
+
+        if (realmKey.Length > 0)
+        {
+            var realm = app.Realms.ReadRealm(realmKey) ?? throw new InvalidOperationException($"找不到国度 {realmKey}");
+            cwdDir = Path.Combine(root, "Royaumes", realmKey);
+            var wsConf = Path.Combine(cwdDir, "configs", "worldserver.conf");
+            logsDirConf = ServerConfigService.ReadValue(File.Exists(wsConf) ? await File.ReadAllTextAsync(wsConf) : "", "LogsDir", "quoted");
+            logDir = Path.IsPathRooted(logsDirConf) ? logsDirConf : Path.GetFullPath(Path.Combine(cwdDir, logsDirConf));
+            worldPort = realm.WorldPort;
+        }
+        else
+        {
+            cwdDir = root;
+            var wsConf = Path.Combine(root, "configs", "worldserver.conf");
+            logsDirConf = ServerConfigService.ReadValue(File.Exists(wsConf) ? await File.ReadAllTextAsync(wsConf) : "", "LogsDir", "quoted");
+            logDir = Path.IsPathRooted(logsDirConf) ? logsDirConf : Path.GetFullPath(Path.Combine(cwdDir, logsDirConf));
+            worldPort = app.Repack.WorldPort > 0 ? app.Repack.WorldPort : 8085;
+        }
+
+        // 确保 MySQL 与登录服在跑（若由本进程拉起，gate 结束前也一并停掉它们，防止管道 EOF/满缓冲）
+        var startedDeps = new List<string>();
+        var depPorts = new (string id, int port)[] { ("mysql", app.Repack.MysqlPort > 0 ? app.Repack.MysqlPort : 3396), ("auth", app.Repack.AuthPort > 0 ? app.Repack.AuthPort : 3724) };
+        foreach (var (id, port) in depPorts)
+        {
+            if (!await IsPortOpenAsync(port).ConfigureAwait(false))
+            {
+                var r = await app.Server.StartAsync(id).ConfigureAwait(false);
+                if (!r.Ok) throw new InvalidOperationException($"门禁前置启动 {id} 失败：{r.Output}");
+                startedDeps.Add(id);
+            }
+        }
+
+        Directory.CreateDirectory(logDir);
+        // 归档本目录旧的 .log / .log.N，确保本次跑完后 Logs 里每一个 .log 文件都是本次全新产生的
+        var archiveDir = Path.Combine(logDir, "_pre_gate_" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+        foreach (var f in Directory.GetFiles(logDir))
+        {
+            var fn = Path.GetFileName(f);
+            if (fn.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fn.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
+            if (fn.Contains(".log", StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(archiveDir);
+                File.Move(f, Path.Combine(archiveDir, fn));
+            }
+        }
+
+        var crashesDir = Path.Combine(root, "Crashes");
+        var crashBefore = Directory.Exists(crashesDir) ? Directory.GetFiles(crashesDir, "*", SearchOption.AllDirectories).ToHashSet() : new HashSet<string>();
+
+        var gateStart = DateTime.Now;
+        string startErr = "";
+        try
+        {
+            if (realmKey.Length > 0)
+            {
+                app.Log.Info($"[gate] 开始启动目标 {targetRaw}，时长 {durationSec}s…");
+                var info = await WithTimeout(app.Realms.StartAsync(realmKey, new Progress<string>(m => app.Log.Info("[gate] " + m))), TimeSpan.FromSeconds(startupTimeoutSec)).ConfigureAwait(false);
+                pid = info.Pid > 0 ? info.Pid : await PortOwnerPidSafe(worldPort);
+            }
+            else
+            {
+                var r = await WithTimeout(app.Server.StartAsync("world"), TimeSpan.FromSeconds(startupTimeoutSec)).ConfigureAwait(false);
+                if (!r.Ok) startErr = r.Output;
+                pid = await PortOwnerPidSafe(worldPort);
+            }
+        }
+        catch (Exception ex) { startErr = ex.Message; }
+
+        var readyAt = DateTime.Now;
+        var holdSecondsActual = 0.0;
+        var minWorkingSetMb = double.MaxValue;
+        var maxWorkingSetMb = 0.0;
+        var exitedEarly = false;
+
+        if (startErr.Length == 0 && pid > 0)
+        {
+            if (settleSec > 0) await Task.Delay(TimeSpan.FromSeconds(settleSec)).ConfigureAwait(false);
+            var holdStart = DateTime.Now;
+            while (true)
+            {
+                if (!IsPidAlive(pid)) { exitedEarly = true; break; }
+                try
+                {
+                    using var p = Process.GetProcessById(pid);
+                    var mb = p.WorkingSet64 / 1048576.0;
+                    minWorkingSetMb = Math.Min(minWorkingSetMb, mb);
+                    maxWorkingSetMb = Math.Max(maxWorkingSetMb, mb);
+                }
+                catch { exitedEarly = true; break; }
+                var elapsed = (DateTime.Now - holdStart).TotalSeconds;
+                if (elapsed >= durationSec) { holdSecondsActual = elapsed; break; }
+                await Task.Delay(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            holdSecondsActual = Math.Round(holdSecondsActual > 0 ? holdSecondsActual : (DateTime.Now - holdStart).TotalSeconds, 1);
+        }
+
+        // 优雅停机
+        app.Log.Info($"[gate] 目标 {targetRaw} 稳态阶段结束（actual={holdSecondsActual}s, exitedEarly={exitedEarly}, startErr={startErr}），开始优雅停机…");
+        var stopOk = false;
+        string stopError = "";
+        try
+        {
+            if (realmKey.Length > 0) await WithTimeout(app.Realms.StopAsync(realmKey), TimeSpan.FromSeconds(360)).ConfigureAwait(false);
+            else await WithTimeout(app.Server.StopAsync("world"), TimeSpan.FromSeconds(360)).ConfigureAwait(false);
+            stopOk = true;
+        }
+        catch (Exception ex) { stopError = ex.Message; }
+
+        // StopAsync 只按端口关闭判定完成，进程可能还在关库收尾；必须等 PID 真正退出再读日志
+        var forcedKill = false;
+        var waitExitSw = Stopwatch.StartNew();
+        while (pid > 0 && IsPidAlive(pid) && waitExitSw.Elapsed.TotalSeconds < 120)
+            await Task.Delay(1000).ConfigureAwait(false);
+        if (pid > 0 && IsPidAlive(pid))
+        {
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); forcedKill = true; } catch { }
+            await Task.Delay(2000).ConfigureAwait(false);
+        }
+
+        foreach (var id in startedDeps)
+        {
+            try { await app.Server.StopAsync(id).ConfigureAwait(false); } catch { }
+        }
+
+        // 日志扫描
+        var logsInfo = new JsonArray();
+        var errorLogLines = new List<string>();
+        var otherErrorHits = new List<string>();
+        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"(?i)(\[error\]|severity[=:\s]+error|\bfatal\b|\bcritical\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc|Manastorm datastore)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        long errorsLogBytes = -1;
+        foreach (var f in Directory.GetFiles(logDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        {
+            var fi = new FileInfo(f);
+            if (!fi.Name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !fi.Name.Contains(".log.", StringComparison.OrdinalIgnoreCase)) continue;
+            if (fi.Name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fi.Name.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
+            string[] lines;
+            try { lines = ReadLinesShared(fi.FullName); } catch (Exception ex) { logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["readError"] = ex.Message }); continue; }
+            int errInFile = 0;
+            foreach (var ln in lines)
+            {
+                if (string.IsNullOrWhiteSpace(ln)) continue;
+                if (fi.Name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase))
+                {
+                    errInFile++;
+                    if (errorLogLines.Count < 500) errorLogLines.Add(ln.Length > 400 ? ln[..400] : ln);
+                }
+                else if (strictErrorRx.IsMatch(ln))
+                {
+                    errInFile++;
+                    if (otherErrorHits.Count < 500) otherErrorHits.Add($"{fi.Name}: {(ln.Length > 400 ? ln[..400] : ln)}");
+                }
+            }
+            if (fi.Name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase)) errorsLogBytes = fi.Length;
+            logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["size"] = fi.Length, ["lines"] = lines.Length, ["errorHits"] = errInFile });
+        }
+
+        var crashNew = Directory.Exists(crashesDir)
+            ? Directory.GetFiles(crashesDir, "*", SearchOption.AllDirectories).Where(x => !crashBefore.Contains(x)).ToList()
+            : new List<string>();
+
+        var totalErr = errorLogLines.Count + otherErrorHits.Count; // 若超过 500 截断则用下面的真实计数修正
+        // 重新精确计数（不截断）
+        var preciseErrorsLogCount = 0;
+        var preciseOtherErrCount = 0;
+        foreach (var f in Directory.GetFiles(logDir))
+        {
+            var name = Path.GetFileName(f);
+            if (!name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || name.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var ln in ReadLinesShared(f))
+            {
+                if (string.IsNullOrWhiteSpace(ln)) continue;
+                if (name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase)) preciseErrorsLogCount++;
+                else if (strictErrorRx.IsMatch(ln)) preciseOtherErrCount++;
+            }
+        }
+        totalErr = preciseErrorsLogCount + preciseOtherErrCount;
+        var pass = startErr.Length == 0 && !exitedEarly && stopOk && !forcedKill && holdSecondsActual >= durationSec - 1.0 && totalErr == 0 && crashNew.Count == 0;
+
+        return new JsonObject
+        {
+            ["ok"] = pass,
+            ["pass"] = pass,
+            ["command"] = "gate",
+            ["target"] = targetRaw,
+            ["realmKey"] = realmKey,
+            ["worldPort"] = worldPort,
+            ["pid"] = pid,
+            ["logDir"] = logDir,
+            ["logsDirConf"] = logsDirConf,
+            ["logsDirRelative"] = !Path.IsPathRooted(logsDirConf),
+            ["gateStart"] = gateStart.ToString("yyyy-MM-dd HH:mm:ss"),
+            ["readyAt"] = readyAt.ToString("yyyy-MM-dd HH:mm:ss"),
+            ["requiredDurationSec"] = durationSec,
+            ["holdDurationSec"] = holdSecondsActual,
+            ["exitedEarly"] = exitedEarly,
+            ["gracefulStopOk"] = stopOk,
+            ["forcedKill"] = forcedKill,
+            ["stopError"] = stopError,
+            ["startError"] = startErr,
+            ["errorsLogLines"] = preciseErrorsLogCount,
+            ["errorsLogBytes"] = errorsLogBytes,
+            ["otherLogErrorHits"] = preciseOtherErrCount,
+            ["newCrashFiles"] = new JsonArray(crashNew.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+            ["minWorkingSetMB"] = minWorkingSetMb == double.MaxValue ? 0 : Math.Round(minWorkingSetMb),
+            ["maxWorkingSetMB"] = Math.Round(maxWorkingSetMb),
+            ["logFiles"] = logsInfo,
+            ["errorsLogSample"] = new JsonArray(errorLogLines.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+            ["otherLogErrorSample"] = new JsonArray(otherErrorHits.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+        };
+    }
+
+    private static async Task<int> PortOwnerPidSafe(int port)
+    {
+        try { return await PortUtil.OwnerPidAsync(port, true).ConfigureAwait(false); } catch { return 0; }
+    }
+
+    private static string[] ReadLinesShared(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var sr = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var list = new List<string>();
+        string line;
+        while ((line = sr.ReadLine()) != null) list.Add(line);
+        return list.ToArray();
+    }
+
+    private static async Task<T> WithTimeout<T>(Task<T> task, TimeSpan timeout)
+    {
+        var winner = await Task.WhenAny(task, Task.Delay(timeout)).ConfigureAwait(false);
+        if (winner != task) throw new TimeoutException($"操作超过 {timeout.TotalSeconds:0} 秒未完成。");
+        return await task.ConfigureAwait(false);
+    }
+
+    private static async Task WithTimeout(Task task, TimeSpan timeout)
+    {
+        var winner = await Task.WhenAny(task, Task.Delay(timeout)).ConfigureAwait(false);
+        if (winner != task) throw new TimeoutException($"操作超过 {timeout.TotalSeconds:0} 秒未完成。");
+        await task.ConfigureAwait(false);
+    }
+
+    private static async Task<JsonObject> RestartAsync(AppServices app, CliArgs a)
+    {
+        var stopArgs = new CliArgs { Command = "stop" };
+        foreach (var kv in a.Opts) stopArgs.Opts[kv.Key] = kv.Value;
+        var stopRes = await StartStopAsync(app, stopArgs, start: false).ConfigureAwait(false);
+        if (stopRes["ok"]?.GetValue<bool>() != true) return stopRes;
+        var startRes = await StartStopAsync(app, a, start: true).ConfigureAwait(false);
+        startRes["command"] = "restart";
+        startRes["stopResults"] = stopRes["results"]?.DeepClone();
+        return startRes;
+    }
+
+    private static (string ConfDir, string RealmDir, string Target) ResolveScope(AppServices app, string target)
+    {
+        target = string.IsNullOrWhiteSpace(target) ? "main" : target.Trim();
+        if (target.Equals("main", StringComparison.OrdinalIgnoreCase) || target.Equals("world", StringComparison.OrdinalIgnoreCase) || target.Equals("coa", StringComparison.OrdinalIgnoreCase))
+            return (Path.Combine(app.Paths.ServerDir, "configs"), app.Paths.ServerDir, "main");
+
+        var key = target.StartsWith("realm:", StringComparison.OrdinalIgnoreCase) ? target[6..] : target;
+        var realmDir = Path.Combine(app.Paths.ServerDir, "Royaumes", key);
+        if (!Directory.Exists(realmDir)) throw new InvalidOperationException($"找不到国度目录 {realmDir}");
+        return (Path.Combine(realmDir, "configs"), realmDir, key);
+    }
+
+    private static string ResolveConfFile(string confDir, string file)
+    {
+        file = (string.IsNullOrWhiteSpace(file) ? "worldserver.conf" : file.Trim()).Replace('/', Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(file) || file.Contains("..")) throw new InvalidOperationException("配置文件名必须位于该服务配置目录内。");
+        if (file.Contains(Path.DirectorySeparatorChar)) return Path.Combine(confDir, file);
+        if (file.Equals("worldserver.conf", StringComparison.OrdinalIgnoreCase) || file.Equals("authserver.conf", StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(confDir, file);
+        var mod = Path.Combine(confDir, "modules", file);
+        return File.Exists(mod) ? mod : Path.Combine(confDir, file);
+    }
+
+    private static async Task<JsonObject> GetConfAsync(AppServices app, CliArgs a)
+    {
+        var (confDir, _, target) = ResolveScope(app, a.Get("target", "main"));
+        var file = ResolveConfFile(confDir, a.Get("file", "worldserver.conf"));
+        if (!File.Exists(file)) throw new InvalidOperationException($"找不到配置文件 {file}");
+        var text = await File.ReadAllTextAsync(file, Encoding.UTF8).ConfigureAwait(false);
+        var key = a.Get("key", "");
+        if (!string.IsNullOrEmpty(key))
+            return new JsonObject { ["ok"] = true, ["target"] = target, ["file"] = Path.GetFileName(file), ["key"] = key, ["value"] = ServerConfigService.ReadValue(text, key, a.Get("kind", "quoted") == "raw" ? "text" : "quoted") };
+
+        var map = new JsonObject();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"^([ \t]*)([A-Za-z][A-Za-z0-9_.\-]*)[ \t]*=[ \t]*([^\r\n]*)$", System.Text.RegularExpressions.RegexOptions.Multiline))
+            map[m.Groups[2].Value] = m.Groups[3].Value.Trim();
+        return new JsonObject { ["ok"] = true, ["target"] = target, ["file"] = Path.GetFileName(file), ["values"] = map };
+    }
+
+    private static async Task<JsonObject> SetConfAsync(AppServices app, CliArgs a)
+    {
+        var (confDir, realmDir, target) = ResolveScope(app, a.Get("target", "main"));
+        var kindDefault = a.Get("kind", "raw"); // raw=原样写入（自带引号需自己带）；quoted/string=自动加引号
+        var writes = new List<(string File, string Key, string Val, string Kind)>();
+
+        var jsonBatch = a.Get("json", "");
+        if (!string.IsNullOrWhiteSpace(jsonBatch))
+        {
+            var node = JsonNode.Parse(jsonBatch);
+            if (node is JsonObject fileMap)
+            {
+                var kindsNode = string.IsNullOrWhiteSpace(a.Get("kinds", "")) ? null : JsonNode.Parse(a.Get("kinds"));
+                foreach (var f in fileMap)
+                {
+                    if (f.Value is not JsonObject kvMap) continue;
+                    foreach (var kv in kvMap)
+                    {
+                        var k = kindDefault;
+                        if (kindsNode?[f.Key] is JsonObject kf && kf[kv.Key] != null) k = kf[kv.Key]!.GetValue<string>();
+                        else if (k == "auto")
+                        {
+                            var rawV = kv.Value?.GetValue<string>() ?? kv.Value?.ToJsonString() ?? "";
+                            k = (rawV.Length >= 2 && rawV.StartsWith("\"") && rawV.EndsWith("\"")) ? "quoted" : "raw";
+                        }
+                        writes.Add((f.Key, kv.Key, UnwrapJsonValue(kv.Value), k));
+                    }
+                }
+            }
+            else if (node is JsonArray arr)
+            {
+                foreach (var item in arr)
+                    if (item is JsonObject o)
+                        writes.Add((o["file"]?.GetValue<string>() ?? "worldserver.conf", o["key"]!.GetValue<string>(), o["value"]?.ToString() ?? "", o["kind"]?.GetValue<string>() ?? kindDefault));
+            }
+        }
+        else
+        {
+            var key = a.Get("key", "");
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("请指定 --key 和 --value，或 --json 批量。");
+            writes.Add((a.Get("file", "worldserver.conf"), key, a.Get("value", ""), kindDefault));
+        }
+
+        var persist = !a.Flag("no-persist") && !string.Equals(a.Get("persist", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        var ownPath = Path.Combine(realmDir, "settings.json");
+        JsonObject own = null;
+        if (target != "main" && persist && File.Exists(ownPath))
+            own = JsonNode.Parse(await File.ReadAllTextAsync(ownPath).ConfigureAwait(false)) as JsonObject ?? new JsonObject();
+
+        var touchedFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var results = new JsonArray();
+
+        foreach (var (file, key, rawVal, kind) in writes)
+        {
+            var full = ResolveConfFile(confDir, file);
+            if (!File.Exists(full)) throw new InvalidOperationException($"找不到配置文件 {full}");
+            if (key == "LogsDir" || key == "DataDir")
+            {
+                var unq = rawVal.Trim('"');
+                if (Path.IsPathRooted(unq)) throw new InvalidOperationException($"{key} 禁止设置为绝对路径（{rawVal}），请用相对路径（LogsDir 推荐 \"Logs\"）。");
+            }
+
+            if (!touchedFiles.ContainsKey(full))
+            {
+                var bak = full + ".bak-cli-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                File.Copy(full, bak);
+                touchedFiles[full] = bak;
+            }
+
+            var kindForWrite = kind.Equals("string", StringComparison.OrdinalIgnoreCase) ? "quoted" : kind;
+            var text = await File.ReadAllTextAsync(full, Encoding.UTF8).ConfigureAwait(false);
+            var stored = kindForWrite == "quoted" ? rawVal.Trim('"') : rawVal;
+            text = ServerConfigService.WriteValue(text, key, stored, kindForWrite == "quoted" ? "quoted" : "");
+            var tmp = full + ".coa-cli-tmp";
+            await File.WriteAllTextAsync(tmp, text, new UTF8Encoding(false)).ConfigureAwait(false);
+            File.Move(tmp, full, true);
+
+            // 同步 settings.json（存最终写进 conf 的完整字面量，和 WriteConfigsAsync 的 own 处理一致）
+            if (own != null)
+            {
+                var relName = Path.GetFileName(full);
+                var bagNode = own[relName] as JsonObject;
+                if (bagNode == null) { bagNode = new JsonObject(); own[relName] = bagNode; }
+                bagNode[key] = kindForWrite == "quoted" ? $"\"{stored}\"" : rawVal;
+            }
+            results.Add(new JsonObject { ["file"] = relNameFor(full, confDir), ["key"] = key, ["written"] = kindForWrite == "quoted" ? $"\"{stored}\"" : rawVal });
+        }
+
+        if (own != null)
+            File.WriteAllText(ownPath, own.ToJsonString(JsonOpts), new UTF8Encoding(false));
+
+        return new JsonObject { ["ok"] = true, ["command"] = "set", ["target"] = target, ["count"] = results.Count, ["results"] = results, ["settingsJsonUpdated"] = own != null };
+    }
+
+    private static string relNameFor(string full, string confDir) => Path.GetRelativePath(confDir, full).Replace('\\', '/');
+
+    private static string UnwrapJsonValue(JsonNode node)
+    {
+        if (node == null) return "";
+        if (node is JsonValue jv && jv.TryGetValue<string>(out var s)) return s;
+        return node.ToJsonString();
+    }
+
+    private static async Task<JsonObject> ConfigSyncAsync(AppServices app, CliArgs a)
+    {
+        var targetRaw = a.Get("target", "all");
+        var full = a.Flag("full");
+        var changes = new JsonArray();
+
+        var parts = targetRaw.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var doMain = parts.Length == 0 || parts.Any(p => p.Equals("all", StringComparison.OrdinalIgnoreCase) || p.Equals("main", StringComparison.OrdinalIgnoreCase) || p.Equals("world", StringComparison.OrdinalIgnoreCase));
+        var doAllRealms = parts.Length == 0 || parts.Any(p => p.Equals("all", StringComparison.OrdinalIgnoreCase));
+        if (doMain)
+            foreach (var c in ConfigPathGuard.NormalizeMain(app.Paths.ServerDir)) changes.Add(c);
+
+        if (doAllRealms)
+        {
+            foreach (var r in await app.Realms.ListAsync().ConfigureAwait(false))
+            {
+                if (full) await app.Realms.WriteConfigsAsync(r.Key).ConfigureAwait(false);
+                foreach (var c in ConfigPathGuard.NormalizeRealm(app.Paths.ServerDir, r.Key)) changes.Add(c);
+            }
+        }
+        else
+        {
+            foreach (var t in parts)
+            {
+                var key = NormalizeTargetKind(t);
+                if (key is "world" or "main" or "all") continue;
+                if (full) await app.Realms.WriteConfigsAsync(key).ConfigureAwait(false);
+                foreach (var c in ConfigPathGuard.NormalizeRealm(app.Paths.ServerDir, key)) changes.Add(c);
+            }
+        }
+        return new JsonObject { ["ok"] = true, ["command"] = "config-sync", ["changes"] = changes };
+    }
+
+    private static async Task<JsonObject> ExecAsync(AppServices app, CliArgs a)
+    {
+        var target = a.Get("target", "main");
+        var cmd = a.Get("command", "");
+        if (string.IsNullOrWhiteSpace(cmd)) throw new InvalidOperationException("exec 需要 --command。");
+        var realmKey = target.Equals("main", StringComparison.OrdinalIgnoreCase) || target.Equals("world", StringComparison.OrdinalIgnoreCase) ? "" : (target.StartsWith("realm:", StringComparison.OrdinalIgnoreCase) ? target[6..] : target);
+        var output = await WithTimeout(app.Server.SendConsoleAsync(cmd, realmKey), TimeSpan.FromSeconds(a.Int("timeout", 30))).ConfigureAwait(false);
+        return new JsonObject { ["ok"] = true, ["command"] = "exec", ["target"] = target, ["executed"] = cmd, ["output"] = output };
+    }
+}

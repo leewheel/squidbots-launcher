@@ -168,7 +168,7 @@ public sealed class ServerControl : IDisposable
     }
     //End By leewheel
 
-    public async Task StartAllAsync(IProgress<string> progress = null)
+    public async Task StartAllAsync(IProgress<string> progress = null, bool includeMainWorld = false)
     {
         await _startAllLock.WaitAsync().ConfigureAwait(false);
         try
@@ -176,15 +176,21 @@ public sealed class ServerControl : IDisposable
             //By leewheel 20261226 对齐原版 startEverything 的 skipCoa：主服关了「跟随启动」（Royaumes\coa.json autostart=false）
             // 且至少有一个国度勾了跟随启动时，一键开服只起 MySQL → 登录服 → 勾选的国度，绝不再起主服 worldserver。
             // 老大 20261226 实弹：只选了鲜活国度（living，唯一 autostart=true），旧代码无视 coa.json 硬起主服 + 跟随国度 = 两个 worldserver。
+            //By leewheel 20261228 老大要求「开服改成一键启动服务器」：玩家显式点「一键启动服务器」时 includeMainWorld=true，
+            // 必须真正把主服世界服也拉起来（MySQL → 登录服 → 主服世界服），不再因主服「跟随启动」开关被关而只起登录服不起世界服。
             bool skipCoa = false;
-            try
+            if (!includeMainWorld)
             {
-                if (SkipMainWorldAtStartAsync != null)
+                try
                 {
-                    skipCoa = await SkipMainWorldAtStartAsync().ConfigureAwait(false);
+                    if (SkipMainWorldAtStartAsync != null)
+                    {
+                        skipCoa = await SkipMainWorldAtStartAsync().ConfigureAwait(false);
+                    }
                 }
+                catch (Exception ex) { Log.Warn("读取主服跟随启动设置失败，按默认启动主服：" + ex.Message); }
             }
-            catch (Exception ex) { Log.Warn("读取主服跟随启动设置失败，按默认启动主服：" + ex.Message); }
+            //End By leewheel
             Log.Info("一键开服开始：严格按 MySQL 完全启动 → authserver → " + (skipCoa ? "勾选了「跟随启动」的国度（主服已关闭跟随启动，跳过主服 worldserver）" : "worldserver") + " 顺序执行。");
             progress?.Report("正在做开服前准备（省电唤醒 / 国度卡片配置）…");
             await RunPrepareStartHookAsync().ConfigureAwait(false);
@@ -250,14 +256,18 @@ public sealed class ServerControl : IDisposable
         }
         _ = Task.Run(async () =>
         {
-            try { tcs.SetResult(await StartCoreAsync(id, runPrepare).ConfigureAwait(false)); }
-            catch (Exception ex) { tcs.SetException(ex); }
-            finally
-            {
-                lock (_gate)
-                    if (_startJobs.TryGetValue(id, out var cur) && ReferenceEquals(cur, tcs.Task))
-                        _startJobs.Remove(id);
-            }
+            //By leewheel 20261228 先从 _startJobs 摘除再 SetResult：原来先 SetResult 后 Remove，在 RunContinuationsAsynchronously 下
+            // 调用方的 await 续体可能抢在 finally 之前执行，导致停完马上点启动又复用到已完成的旧任务、没有重新拉起进程。
+            ServerResult result = null;
+            Exception error = null;
+            try { result = await StartCoreAsync(id, runPrepare).ConfigureAwait(false); }
+            catch (Exception ex) { error = ex; }
+            lock (_gate)
+                if (_startJobs.TryGetValue(id, out var cur) && ReferenceEquals(cur, tcs.Task))
+                    _startJobs.Remove(id);
+            if (error != null) tcs.TrySetException(error);
+            else tcs.TrySetResult(result);
+            //End By leewheel
         });
         return tcs.Task;
     }
@@ -864,9 +874,49 @@ public sealed class ServerControl : IDisposable
     }
     //End By leewheel
 
-    public async Task<ServerResult> StopAsync(string id)
+    //By leewheel 20261228 同服务停止任务防重入：玩家连点「停止」复用同一个进行中的停止任务，不会叠起多个 Stop 互相打架或重复跑 mysqladmin
+    private readonly Dictionary<string, Task<ServerResult>> _stopJobs = new();
+
+    public Task<ServerResult> StopAsync(string id)
+    {
+        TaskCompletionSource<ServerResult> tcs;
+        TaskCompletionSource<ServerResult> reuse = null;
+        lock (_gate)
+        {
+            if (_stopJobs.TryGetValue(id, out var existing) && !existing.IsCompleted)
+            {
+                reuse = new TaskCompletionSource<ServerResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                reuse.SetResult(null);
+                _ = existing;
+                // 直接返回正在执行的那个 Task（缓存到局部变量）
+                return existing;
+            }
+            tcs = new TaskCompletionSource<ServerResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _stopJobs[id] = tcs.Task;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            ServerResult result = null;
+            Exception error = null;
+            try { result = await StopCoreAsync(id).ConfigureAwait(false); }
+            catch (Exception ex) { error = ex; }
+            lock (_gate)
+                if (_stopJobs.TryGetValue(id, out var cur) && ReferenceEquals(cur, tcs.Task))
+                    _stopJobs.Remove(id);
+            if (error != null) tcs.TrySetException(error);
+            else tcs.TrySetResult(result);
+        });
+        return tcs.Task;
+    }
+
+    private async Task<ServerResult> StopCoreAsync(string id)
     {
         var service = Config.Services.FirstOrDefault(s => s.Id == id) ?? throw new InvalidOperationException("未知服务：" + id);
+        //By leewheel 20261228 MySQL 走专用快速停止通道：适配外部 1.MySQL.bat 启动、mysqld 父子双进程结构，正常几秒停干净
+        if (id.Equals("mysql", StringComparison.OrdinalIgnoreCase))
+            return await StopMysqlCoreAsync(service).ConfigureAwait(false);
+        //End By leewheel
         var wasRunning = await PortUtil.IsOpenAsync(service.Port);
         lock (_gate)
         {
@@ -885,66 +935,95 @@ public sealed class ServerControl : IDisposable
             Child child;
             lock (_gate) _children.TryGetValue(id, out child);
 
-            if (child != null && service.Console && !string.IsNullOrWhiteSpace(service.StopCommand))
+            //By leewheel 20261228 收集本包目录内该服务的全部同名进程 PID（覆盖 child 为 null 的外部启动实例、ConPty 宿主与实际进程分离等场景）
+            var packPids = await CollectPackServicePidsAsync(service, id).ConfigureAwait(false);
+            if (child != null && child.Pid > 0 && !packPids.Contains(child.Pid)) packPids.Add(child.Pid);
+            if (child != null && child.Process != null)
             {
-                //By leewheel 20261214 世界服优雅停机：写 server shutdown 让它自己存档，再等 300 秒
                 try
                 {
                     if (!child.Process.HasExited)
                     {
-                        await child.Process.StandardInput.WriteLineAsync(service.StopCommand);
-                        await child.Process.StandardInput.FlushAsync();
+                        if (!packPids.Contains(child.Pid)) packPids.Add(child.Pid);
+                    }
+                }
+                catch { }
+            }
+            //End By leewheel
+
+            var sentConsoleStop = false;
+            if (child != null && service.Console && !string.IsNullOrWhiteSpace(service.StopCommand))
+            {
+                //By leewheel 20261214 世界服优雅停机：写 server shutdown 让它自己存档，再等最多 300 秒
+                try
+                {
+                    if (!child.Process.HasExited)
+                    {
+                        await child.Process.StandardInput.WriteLineAsync(service.StopCommand).ConfigureAwait(false);
+                        await child.Process.StandardInput.FlushAsync().ConfigureAwait(false);
+                        sentConsoleStop = true;
                     }
                 }
                 catch (Exception ex) { Log.Warn($"向 {service.Name} 发送停机命令失败：{ex.Message}"); }
             }
-            else if (!string.IsNullOrEmpty(service.StopExe) && wasRunning)
+
+            //By leewheel 20261228 auth 无存档需求：先给 3 秒自行退出窗口，随后立刻强杀本包 authserver 全部进程（旧逻辑用无 /F 的 taskkill 温和关闭 ConPty 控制台程序，auth 根本不理会）
+            if (!service.Console)
             {
-                var stopExe = Resolve(service.StopExe);
-                if (File.Exists(stopExe))
+                await WaitServiceStoppedAsync(service.Port, packPids, TimeSpan.FromSeconds(wasRunning ? 3 : 2)).ConfigureAwait(false);
+                var forcePids = packPids.Where(IsServicePidOwnedByPack).ToList();
+                if (forcePids.Count > 0)
                 {
-                    try
-                    {
-                        var psi = new ProcessStartInfo(stopExe) { WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                        foreach (var a in service.StopArgs) psi.ArgumentList.Add(a);
-                        using var p = Process.Start(psi);
-                        if (p != null)
-                        {
-                            var guard = Task.Delay(60000);
-                            await Task.WhenAny(p.WaitForExitAsync(), guard);
-                            if (!p.HasExited) { try { p.Kill(true); } catch { } }
-                        }
-                    }
-                    catch (Exception ex) { Log.Warn($"{service.Name} 的 {service.StopExe} 执行失败：{ex.Message}（继续用兜底方式停）"); }
+                    Log.Info($"正在强制结束 {service.Name} 残留进程（PID：{string.Join(",", forcePids)}）…");
+                    await Task.WhenAll(forcePids.Select(pid => ProcessTable.KillTreeAsync(pid, true))).ConfigureAwait(false);
+                    await WaitServiceStoppedAsync(service.Port, forcePids, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
                 }
-            }
-            else if (child != null)
-            {
-                await ProcessTable.KillTreeAsync(child.Pid, false);
             }
             else
             {
-                var owner = await OwnerAsync(service, true);
-                if (owner.pid > 0 && IsOurs(service, owner.pid, owner.file))
-                    await ProcessTable.KillTreeAsync(owner.pid, false);
+                //By leewheel 20261228 关键修复：只有成功把停机命令写进 stdin（sentConsoleStop=true）的世界服才配等满 5 分钟存档；
+                // 外部启动/重启启动器导致 child==null（无 stdin 可写）时，旧代码不发命令却在 while 里干等 5 分钟，玩家看到永远「停止中」。
+                // 现在无 stdin 可控时只给 20 秒自行响应窗口，随后立即强杀本包全部 worldserver 进程并确认退出。
+                var wait = sentConsoleStop ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(wasRunning ? 20 : 5);
+                var deadline = DateTime.UtcNow + wait;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var open = await PortUtil.IsOpenAsync(service.Port).ConfigureAwait(false);
+                    var alive = child != null && !child.Process.HasExited;
+                    if (!open && !alive) break;
+                    if (!open && child == null && (await CollectPackServicePidsAsync(service, id).ConfigureAwait(false)).Count == 0) break;
+                    await Task.Delay(1000).ConfigureAwait(false);
+                }
+                var remainingPids = packPids.Where(IsServicePidOwnedByPack).ToList();
+                if (await PortUtil.IsOpenAsync(service.Port).ConfigureAwait(false) || remainingPids.Count > 0 || (child != null && !child.Process.HasExited))
+                {
+                    var extraPids = await CollectPackServicePidsAsync(service, id).ConfigureAwait(false);
+                    var all = remainingPids.Union(extraPids).Where(IsServicePidOwnedByPack).ToList();
+                    if (all.Count > 0)
+                    {
+                        Log.Info($"正在强制结束 {service.Name} 进程（PID：{string.Join(",", all)}）…");
+                        await Task.WhenAll(all.Select(pid => ProcessTable.KillTreeAsync(pid, true))).ConfigureAwait(false);
+                    }
+                    await WaitServiceStoppedAsync(service.Port, all, TimeSpan.FromSeconds(12)).ConfigureAwait(false);
+                }
             }
 
-            var wait = service.Console ? TimeSpan.FromMinutes(5) : (!string.IsNullOrEmpty(service.StopExe) ? TimeSpan.FromSeconds(120) : TimeSpan.FromSeconds(15));
-            var deadline = DateTime.UtcNow + wait;
-            while (DateTime.UtcNow < deadline)
+            lock (_gate)
             {
-                var open = await PortUtil.IsOpenAsync(service.Port);
-                var alive = child != null && !child.Process.HasExited;
-                if (!open && !alive) break;
-                await Task.Delay(1000);
-            }
-
-            if (await PortUtil.IsOpenAsync(service.Port) || (child != null && !child.Process.HasExited))
-            {
-                var pid = child?.Pid ?? (await OwnerAsync(service, true)).pid;
-                if (pid > 0) await ProcessTable.KillTreeAsync(pid, true);
+                if (_children.TryGetValue(id, out var ch) && ch.Process != null && ch.Process.HasExited)
+                {
+                    _children.Remove(id);
+                    try { ch.Pty?.CloseConsole(); } catch { }
+                }
             }
             DeleteState(id);
+
+            var stillOpenAfter = await PortUtil.IsOpenAsync(service.Port, 500).ConfigureAwait(false);
+            if (stillOpenAfter)
+            {
+                var owner = await OwnerAsync(service, true).ConfigureAwait(false);
+                throw new InvalidOperationException($"{service.Name} 停止未完成：端口 {service.Port} 仍被进程占用（PID {owner.pid}，{(string.IsNullOrEmpty(owner.file) ? "路径读取受限" : owner.file)}）。可点卡片上的「结束占用」强制处理。");
+            }
             Log.Info($"{service.Name} 已停止");
             return new ServerResult();
         }
@@ -954,6 +1033,230 @@ public sealed class ServerControl : IDisposable
             await RaiseStatusAsync();
         }
     }
+
+    //By leewheel 20261228 MySQL 专用停止：
+    // ① 目标严格限定为「本整合包 Server 目录内的 mysqld.exe」（含父/子两个 mysqld 进程与外部 bat 拉起但属于本包的实例），绝不碰 3395 开发库或系统 MySQL 服务；
+    // ② 先 mysqladmin shutdown（最多 12 秒，同时监测端口与进程是否已退，停了就立刻往下走，绝不空等）；
+    // ③ 未停干净则对本包所有 mysqld PID 并行强杀进程树（taskkill /T /F 只向下杀子进程，父进程也要单独列入 PID 列表才不会漏杀），再等最多 10 秒确认退出；
+    // ④ 无论成败 finally 必清 _transient（不会卡在「停止中」）；停不掉时抛出带 PID 与程序路径的明确错误，不静默谎报「已停止」。
+    private async Task<ServerResult> StopMysqlCoreAsync(ServiceConfig service)
+    {
+        lock (_gate) _transient["mysql"] = "stopping";
+        try
+        {
+            var targetPids = await CollectLocalMysqlPidsAsync(service).ConfigureAwait(false);
+            var portOpenAtStart = await PortUtil.IsOpenAsync(service.Port, 500).ConfigureAwait(false);
+            Log.Info($"开始停止 MySQL 数据库（端口 {service.Port}，本包数据库进程 PID：{(targetPids.Count == 0 ? "无" : string.Join(",", targetPids))}）…");
+
+            if (portOpenAtStart || targetPids.Count > 0)
+            {
+                // 1) mysqladmin 优雅关闭（--defaults-file 必须放第一个参数；--host/--port 显式指定，防 ini 端口与当前不一致）
+                var stopExe = Resolve(service.StopExe);
+                var iniPath = Resolve("mysql/admin-client.ini");
+                if (File.Exists(stopExe) && File.Exists(iniPath))
+                {
+                    try
+                    {
+                        var psi = new ProcessStartInfo(stopExe)
+                        {
+                            WorkingDirectory = Root,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                        };
+                        psi.ArgumentList.Add($"--defaults-file={iniPath}");
+                        psi.ArgumentList.Add("--host=127.0.0.1");
+                        psi.ArgumentList.Add($"--port={service.Port}");
+                        psi.ArgumentList.Add("--protocol=TCP");
+                        psi.ArgumentList.Add("shutdown");
+
+                        using var p = Process.Start(psi);
+                        if (p != null)
+                        {
+                            var stderrTask = p.StandardError.ReadToEndAsync();
+                            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                            try { await p.WaitForExitAsync(cts.Token).ConfigureAwait(false); }
+                            catch (OperationCanceledException)
+                            {
+                                try { if (!p.HasExited) p.Kill(true); } catch { }
+                                Log.Warn("mysqladmin shutdown 超过 12 秒未返回，转入直接结束进程。");
+                            }
+                            if (p.HasExited && p.ExitCode != 0)
+                            {
+                                var err = await stderrTask.ConfigureAwait(false);
+                                Log.Warn($"mysqladmin shutdown 返回非零退出码 {p.ExitCode}：{err.Trim()}");
+                            }
+                        }
+                    }
+                    catch (Exception ex) { Log.Warn("执行 mysqladmin shutdown 异常（继续直接结束进程兜底）：" + ex.Message); }
+                }
+
+                // 2) 优雅停等待窗口：最多再等 10 秒，一旦端口关闭且目标进程全退就立刻结束（正常 1~2 秒完成）
+                await WaitMysqlStoppedAsync(service.Port, targetPids, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+                // 3) 还没停干净：对本包 mysqld 全部 PID 并行强杀（父、子进程都列入）
+                var remaining = (await CollectLocalMysqlPidsAsync(service).ConfigureAwait(false)).Union(targetPids).ToList();
+                remaining = remaining.Where(pid => IsProcessInPackMysql(pid)).ToList();
+                // 只有端口仍然开着（说明数据库服务根本没停）或还有本包 mysqld 在监听，才强杀并等确认；仅后台残留进程退出慢时不强杀折腾
+                if (await PortUtil.IsOpenAsync(service.Port, 400).ConfigureAwait(false))
+                {
+                    Log.Info("MySQL 优雅关闭未完成（端口仍监听），正在结束本整合包数据库进程树（PID：" + string.Join(",", remaining) + "）…");
+                    await Task.WhenAll(remaining.Select(pid => ProcessTable.KillTreeAsync(pid, true))).ConfigureAwait(false);
+                    await WaitMysqlStoppedAsync(service.Port, remaining, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                }
+                else if (remaining.Count > 0)
+                {
+                    // 端口已关但有残留 mysqld 迟迟不退：再给它 2 秒收尾，仍不退的干净利落地结束掉（纯后台收尾不阻塞太久）
+                    await WaitMysqlStoppedAsync(service.Port, remaining, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                    var stillAlive = remaining.Where(IsProcessInPackMysql).ToList();
+                    if (stillAlive.Count > 0)
+                    {
+                        Log.Info("清理已停止服务但仍未退出的本包数据库残留进程（PID：" + string.Join(",", stillAlive) + "）…");
+                        await Task.WhenAll(stillAlive.Select(pid => ProcessTable.KillTreeAsync(pid, true))).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            // 最终核验：端口是否还开着
+            var stillOpen = await PortUtil.IsOpenAsync(service.Port, 500).ConfigureAwait(false);
+            if (stillOpen)
+            {
+                var owner = await OwnerAsync(service, true).ConfigureAwait(false);
+                throw new InvalidOperationException($"MySQL 停止未完成：端口 {service.Port} 仍被进程占用（PID {owner.pid}，{(string.IsNullOrEmpty(owner.file) ? "路径读取受限" : owner.file)}）。若确认是残留进程，可点卡片上的「结束占用」。");
+            }
+
+            Log.Info("MySQL 数据库 已停止");
+            return new ServerResult { Ok = true };
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _transient.Remove("mysql");
+                if (_children.TryGetValue("mysql", out var ch) && ch.Process != null && ch.Process.HasExited)
+                    _children.Remove("mysql");
+            }
+            DeleteState("mysql");
+            await RaiseStatusAsync();
+        }
+    }
+
+    private async Task<List<int>> CollectLocalMysqlPidsAsync(ServiceConfig service)
+    {
+        var pids = new List<int>();
+        try
+        {
+            var rootPrefix = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
+            var rows = await ProcessTable.RowsAsync(true).ConfigureAwait(false);
+            foreach (var r in rows)
+            {
+                if (!r.Name.Equals("mysqld.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                var file = ProcessTable.PathOf(r.Pid, true);
+                if (!string.IsNullOrEmpty(file) && file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    pids.Add(r.Pid);
+            }
+        }
+        catch (Exception ex) { Log.Warn("收集本包 mysqld 进程列表异常：" + ex.Message); }
+        return pids.Distinct().ToList();
+    }
+
+    private bool IsProcessInPackMysql(int pid)
+    {
+        if (pid <= 0 || !ProcessTable.Alive(pid)) return false;
+        try
+        {
+            var file = ProcessTable.PathOf(pid, true);
+            var rootPrefix = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
+            return !string.IsNullOrEmpty(file) && file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
+                && file.EndsWith("mysqld.exe", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static async Task WaitMysqlStoppedAsync(int port, IEnumerable<int> trackedPids, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        var pids = trackedPids.Distinct().ToList();
+        DateTime? portClosedAt = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            var open = await PortUtil.IsOpenAsync(port, 400).ConfigureAwait(false);
+            if (!open)
+            {
+                // 端口已关即代表 MySQL 对外服务已停止。给追踪进程最多 2 秒自然退出收尾，绝不再因个别进程收尾慢而空等满 10 秒
+                if (!portClosedAt.HasValue) portClosedAt = DateTime.UtcNow;
+                var anyAlive = pids.Any(IsProcessAliveSafe);
+                if (!anyAlive || (DateTime.UtcNow - portClosedAt.Value).TotalSeconds >= 2.0) return;
+            }
+            else portClosedAt = null;
+            await Task.Delay(400).ConfigureAwait(false);
+        }
+    }
+
+    private static bool IsProcessAliveSafe(int pid)
+    {
+        try { return ProcessTable.Alive(pid); } catch { return false; }
+    }
+
+    //By leewheel 20261228 收集本包目录内该服务的所有进程 PID（worldserver.exe / authserver.exe），严格限定在 Root 目录内
+    private async Task<List<int>> CollectPackServicePidsAsync(ServiceConfig service, string id)
+    {
+        var names = new List<string>();
+        foreach (var rel in ServiceExes(service))
+        {
+            var fn = Path.GetFileName(rel);
+            if (!string.IsNullOrEmpty(fn)) names.Add(fn);
+        }
+        if (names.Count == 0) names.Add(id == "world" ? "worldserver.exe" : "authserver.exe");
+        var rootPrefix = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
+        var result = new List<int>();
+        try
+        {
+            var rows = await ProcessTable.RowsAsync(true).ConfigureAwait(false);
+            foreach (var r in rows)
+            {
+                if (!names.Any(n => n.Equals(r.Name, StringComparison.OrdinalIgnoreCase))) continue;
+                var file = ProcessTable.PathOf(r.Pid, true);
+                if (!string.IsNullOrEmpty(file) && file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    result.Add(r.Pid);
+            }
+        }
+        catch (Exception ex) { Log.Warn($"扫描本包 {service.Name} 进程异常：" + ex.Message); }
+        return result.Distinct().ToList();
+    }
+
+    private bool IsServicePidOwnedByPack(int pid)
+    {
+        if (pid <= 0 || !IsProcessAliveSafe(pid)) return false;
+        try
+        {
+            var file = ProcessTable.PathOf(pid, true);
+            var rootPrefix = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
+            return !string.IsNullOrEmpty(file) && file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
+                && (file.EndsWith("worldserver.exe", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith("authserver.exe", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith("mysqld.exe", StringComparison.OrdinalIgnoreCase));
+        }
+        catch { return false; }
+    }
+
+    private static async Task WaitServiceStoppedAsync(int port, List<int> pids, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            var open = await PortUtil.IsOpenAsync(port, 400).ConfigureAwait(false);
+            if (!open)
+            {
+                // 非 ConPty 外部启动时，端口关闭且追踪进程已退出才算停妥；若还有本包进程在退出清理，给宽限直到超时
+                var alive = pids.Where(pid => pid > 0).Any(IsProcessAliveSafe);
+                if (!alive) return;
+            }
+            await Task.Delay(600).ConfigureAwait(false);
+        }
+    }
+    //End By leewheel
 
     private void RotateLog(string file)
     {
@@ -999,14 +1302,25 @@ public sealed class ServerControl : IDisposable
     }
 
     // ---------------------------------------------------------------- 状态
-    public async Task<IReadOnlyList<ServiceStatus>> StatusAsync()
+    //By leewheel 20261228 关键修复：StatusAsync 整体放到后台线程池执行，绝不在 UI 线程同步跑 OpenProcess / TCP Connect。
+    // 旧实现 rows.FirstOrDefault(r => IsOurs(svc, r.Pid, ProcessTable.PathOf(r.Pid))) 先算参数 PathOf，等于每次状态扫描
+    // 都对全机 300+ 个进程（含火绒 HipsDaemon、系统保护进程）逐一 OpenProcess，被驱动钩子挂住时一次扫描卡 30~75 秒，
+    // 直接把 UI 线程和启停收尾拖死（界面永远停在「停止中」、卡片按停止没反应）。现改为先按候选进程名过滤（只剩几个 PID）再查路径。
+    public Task<IReadOnlyList<ServiceStatus>> StatusAsync() => Task.Run(StatusCoreAsync);
+
+    private async Task<IReadOnlyList<ServiceStatus>> StatusCoreAsync()
     {
-        var rows = await ProcessTable.RowsAsync();
-        var map = await PortUtil.ListeningMapAsync();
+        var rows = await ProcessTable.RowsAsync().ConfigureAwait(false);
+        var map = await PortUtil.ListeningMapAsync().ConfigureAwait(false);
+        var portTasks = new Dictionary<string, Task<bool>>();
+        foreach (var s in Config.Services) portTasks[s.Id] = PortUtil.IsOpenAsync(s.Port, 400);
+        var aliveTasks = new Dictionary<string, Task<bool>>();
+        foreach (var s in Config.Services) aliveTasks[s.Id] = ProcessAliveAsync(s.Id);
+
         var list = new List<ServiceStatus>();
         foreach (var svc in Config.Services)
         {
-            var open = await PortUtil.IsOpenAsync(svc.Port, 400);
+            var open = await portTasks[svc.Id].ConfigureAwait(false);
             string state;
             lock (_gate)
             {
@@ -1014,11 +1328,11 @@ public sealed class ServerControl : IDisposable
                 else if (_transient.TryGetValue(svc.Id, out t) && t == "starting" && !open) state = "starting";
                 else state = open ? "running" : "stopped";
             }
-            if (state == "stopped" && await ProcessAliveAsync(svc.Id)) state = "starting";
+            if (state == "stopped" && await aliveTasks[svc.Id].ConfigureAwait(false)) state = "starting";
             string other = "";
             if (state == "running")
             {
-                var owner = await OwnerAsync(svc, false, map);
+                var owner = await OwnerAsync(svc, false, map).ConfigureAwait(false);
                 if (owner.pid > 0 && !IsOurs(svc, owner.pid, owner.file))
                 {
                     state = "foreign";
@@ -1029,7 +1343,16 @@ public sealed class ServerControl : IDisposable
             long memory = 0;
             if (state is "running" or "starting")
             {
-                var own = rows.FirstOrDefault(r => IsOurs(svc, r.Pid, ProcessTable.PathOf(r.Pid)));
+                // 只对服务候选 exe 文件名匹配的进程查 PathOf（通常 1~4 个），不再对全机几百个无关进程 OpenProcess
+                var candidateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var ex in ServiceExes(svc)) candidateNames.Add(Path.GetFileName(ex));
+                if (candidateNames.Count == 0) candidateNames.Add(Path.GetFileName(svc.Exe));
+                var candidates = rows.Where(r => candidateNames.Contains(r.Name)).ToList();
+                ProcRow own = null;
+                foreach (var cand in candidates)
+                {
+                    if (IsOurs(svc, cand.Pid, ProcessTable.PathOf(cand.Pid))) { own = cand; break; }
+                }
                 if (own != null) { pid = own.Pid; memory = own.MemoryBytes > 0 ? own.MemoryBytes : ProcessTable.WorkingSetOf(own.Pid); }
             }
             bool managed;
@@ -1056,6 +1379,9 @@ public sealed class ServerControl : IDisposable
 
     public async Task RaiseStatusAsync()
     {
+        //By leewheel 20261228 无订阅者时不再白跑全量 StatusAsync（原每次启停步骤内部都同步扫一遍全机进程路径，白白多花好几秒）
+        if (StatusChanged == null) return;
+        //End By leewheel
         try { StatusChanged?.Invoke(await StatusAsync()); } catch { }
     }
 

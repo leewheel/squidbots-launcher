@@ -153,14 +153,14 @@ public sealed class ServerViewModel : PageViewModel
     }
 
     // ---------------------------------------------------------------- 启停
-    //By leewheel 20261224 提示文案与老大要求的真实启动顺序一致：MySQL 完全就绪 → 登录服 → 世界服
-    private Task StartAllAsync() => RunAsync("正在启动服务器（MySQL 完全就绪 → 登录服 → 世界服）…", async () =>
+    //By leewheel 20261228 老大要求「开服改成一键启动服务器」：明确包含主服世界服（includeMainWorld=true），不再只起登录服跳过世界服
+    private Task StartAllAsync() => RunAsync("正在一键启动服务器（MySQL 完全就绪 → 登录服 → 主服世界服）…", async () =>
     {
-        //By leewheel 20261226 一键开服整体放线程池执行，UI 线程不进入任何同步段
+        //By leewheel 20261226 一键启动服务器整体放线程池执行，UI 线程不进入任何同步段
         var progress = new Progress<string>(m => Ui.Toast(m, "info"));
-        await Task.Run(() => App.Server.StartAllAsync(progress));
-        await _main.RefreshAsync(true);
-        Ui.Toast("服务器已就绪", "ok");
+        await Task.Run(() => App.Server.StartAllAsync(progress, includeMainWorld: true));
+        await _main.RefreshAsync(false);
+        Ui.Toast("服务器已全部启动就绪（MySQL / 登录服 / 世界服）", "ok");
     });
 
     private Task StopAllAsync() => RunAsync("正在停止服务器（世界服先存档，可能需要一会儿）…", async () =>

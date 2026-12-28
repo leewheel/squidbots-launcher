@@ -483,7 +483,7 @@ public sealed class PlayViewModel : PageViewModel
         {
             Ui.Toast("服务器还没开，先帮你一键开服，服务器起来后自动进游戏…", "info");
             var startProgress = new Progress<string>(m => Ui.Toast(m, "info"));
-            await Task.Run(() => App.Server.StartAllAsync(startProgress));
+            await Task.Run(() => App.Server.StartAllAsync(startProgress, includeMainWorld: true));
             await _main.RefreshAsync(true);
             UpdateSummary();
             if (!IsServerRunning)
@@ -506,15 +506,15 @@ public sealed class PlayViewModel : PageViewModel
     });
 
     //By leewheel 20261225 忙碌提示文案与实际严格启动顺序保持一致（原为 MySQL、世界服、登录服 误导顺序）
-    private Task StartServerAsync() => RunAsync("正在启动服务器（MySQL 完全就绪 → 登录服 → 世界服）…", async () =>
+    private Task StartServerAsync() => RunAsync("正在一键启动服务器（MySQL 完全就绪 → 登录服 → 主服世界服）…", async () =>
     {
         //By leewheel 20261214 强制更新未完成时不许开服（避免拿旧核心跑新库）
         if (!await EnsureUpdateGateAsync()) return;
-        //By leewheel 20261226 一键开服整体放线程池执行，UI 线程只异步等待结果，杜绝主线程重入/上下文捕获
+        //By leewheel 20261228 一键启动服务器包含主服世界服（includeMainWorld=true），不再因跟随启动开关跳过主服 worldserver
         var progress = new Progress<string>(m => Ui.Toast(m, "info"));
-        await Task.Run(() => App.Server.StartAllAsync(progress));
+        await Task.Run(() => App.Server.StartAllAsync(progress, includeMainWorld: true));
         await _main.RefreshAsync(true);
-        Ui.Toast("服务器已就绪", "ok");
+        Ui.Toast("服务器已启动（MySQL / 登录服 / 主服世界服均已就绪）", "ok");
     });
 
     private Task StopServerAsync() => RunAsync("正在停止服务器（世界服会先存档）…", async () =>

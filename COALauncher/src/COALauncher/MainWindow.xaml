@@ -41,7 +41,9 @@
         </StackPanel>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="BUG" Style="{StaticResource NavPill}" Command="{Binding NavigateCommand}" CommandParameter="bug" ToolTip="提交遇到的问题"/>
+          <!--By leewheel 20261228 「BUG」按钮改为「问题提交」并使用霓虹极光流动 + 呼吸辉光动态效果-->
+          <Button Content="问题提交" Style="{StaticResource IssueSubmitBtn}" Command="{Binding NavigateCommand}" CommandParameter="bug"
+                  ToolTip="提交遇到的问题" AutomationProperties.Name="问题提交" AutomationProperties.AutomationId="IssueSubmitBtn"/>
           <Button Content="打赏" Style="{StaticResource NavPill}" Command="{Binding ShowTokenCommand}" ToolTip="给这个项目买点 Token：纯自愿"/>
           <Button x:Name="MinButton" Content="—" Style="{StaticResource BtnIcon}" Click="OnMinimize" ToolTip="最小化"/>
           <Button x:Name="MaxButton" Content="▢" Style="{StaticResource BtnIcon}" Click="OnMaximize" ToolTip="最大化 / 还原"/>

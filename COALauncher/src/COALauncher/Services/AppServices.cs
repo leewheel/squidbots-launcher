@@ -46,9 +46,11 @@ public sealed class AppServices
     //End By leewheel
     public string MpqError { get; private set; } = "";
 
-    public static AppServices Create()
+    private bool _headlessCli;
+    //By leewheel 20261228 headlessCli=true 时不建后台跟随/省电定时器，防止命令行跑完退出前或并行操作时自动拉起别的国度
+    public static AppServices Create(bool headlessCli = false)
     {
-        var services = new AppServices();
+        var services = new AppServices { _headlessCli = headlessCli };
         services.Paths = new AppPaths();
         services.SettingsStore = new SettingsStore(services.Paths.SettingsFile);
         services.ResolveFolders();
@@ -115,28 +117,42 @@ public sealed class AppServices
             StartupMaintenance.QuietPlayerLogger(Paths.ServerDir, msg => Log.Info(msg));
         };
         //End By leewheel
-        // 后台守护定时器全局只建一次（Reload 切换实例后回调通过 AppServices 当前实例解析，不重复挂表）
-        if (_followTimer == null)
+        //By leewheel 20261228 启动即执行路径守卫：把历史遗留的绝对 LogsDir/DataDir/TalentBuildsPath 纠成包内相对路径
+        try
         {
-            _followTimer = new System.Threading.Timer(_ =>
-            {
-                var app = Current;
-                if (app != null) _ = app.FollowWorldTickAsync();
-            }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(5));
+            var root = Paths.ServerDir;
+            foreach (var c in ConfigPathGuard.NormalizeMain(root)) Log.Info("路径纠偏：" + c);
+            var realmsDir = Path.Combine(root, "Royaumes");
+            if (Directory.Exists(realmsDir))
+                foreach (var dir in Directory.GetDirectories(realmsDir))
+                    foreach (var c in ConfigPathGuard.NormalizeRealm(root, Path.GetFileName(dir))) Log.Info("路径纠偏：" + c);
         }
-        if (_ecoTimer == null)
+        catch (Exception ex) { Log.Warn("路径守卫执行跳过：" + ex.Message); }
+        // 后台守护定时器全局只建一次（Reload 切换实例后回调通过 AppServices 当前实例解析，不重复挂表）
+        if (!_headlessCli)
         {
-            _ecoTimer = new System.Threading.Timer(_ =>
+            if (_followTimer == null)
             {
-                var app = Current;
-                if (app != null) _ = app.Eco.TickAsync();
-            }, null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60));
-            // 启动器一打开：延迟把上次断电/强杀留在未运行世界里的省电休眠值还原（与原版启动钩子一致）
-            _ = Task.Run(async () =>
+                _followTimer = new System.Threading.Timer(_ =>
+                {
+                    var app = Current;
+                    if (app != null) _ = app.FollowWorldTickAsync();
+                }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(5));
+            }
+            if (_ecoTimer == null)
             {
-                await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
-                try { await Current.Eco.WakeStoppedAsync().ConfigureAwait(false); } catch { }
-            });
+                _ecoTimer = new System.Threading.Timer(_ =>
+                {
+                    var app = Current;
+                    if (app != null) _ = app.Eco.TickAsync();
+                }, null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60));
+                // 启动器一打开：延迟把上次断电/强杀留在未运行世界里的省电休眠值还原（与原版启动钩子一致）
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+                    try { await Current.Eco.WakeStoppedAsync().ConfigureAwait(false); } catch { }
+                });
+            }
         }
         //End By leewheel
         Diagnostics.CrashArchiveAction = () => Task.FromResult($"已归档 {MaintenanceExtras.ArchiveCrashes()} 个崩溃文件（移到各 Crashes\\archive 目录）。");
