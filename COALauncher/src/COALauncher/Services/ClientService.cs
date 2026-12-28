@@ -224,6 +224,8 @@ public sealed class ClientService
         var rows = await ProcessTable.RowsAsync(true);
         if (rows.Any(r => names.Contains(r.Name, StringComparer.OrdinalIgnoreCase)))
             throw new InvalidOperationException("游戏已经在运行了。");
+        //By leewheel 20261228 中文 locale 下客户端要求 Data\zhCN 基础档存在；缺失时本地自动复制补齐（不含 patch-zhCN）
+        ZhCnLocaleHelper.EnsureZhCnArchives(ActualRoot(), _log);
         var psi = new ProcessStartInfo(exe)
         {
             WorkingDirectory = ActualRoot(),
