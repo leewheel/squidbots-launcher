@@ -248,9 +248,14 @@ public sealed class PlayViewModel : PageViewModel
     {
         if (DateTime.UtcNow - _gameCheckAt < TimeSpan.FromSeconds(4)) return _gameRunningCache;
         _gameCheckAt = DateTime.UtcNow;
-        var names = App.Config.ProcessNames != null && App.Config.ProcessNames.Count > 0
-            ? App.Config.ProcessNames
-            : new List<string> { "Ascension.exe", "Wow.exe" };
+        //By leewheel 20261228 运行状态识别同时覆盖 Ascension.exe 与 CoA64.exe，切位数后按钮状态准确
+        var names = (App.Config.ProcessNames != null && App.Config.ProcessNames.Count > 0
+                ? App.Config.ProcessNames
+                : new List<string> { "Ascension.exe", "Wow.exe" })
+            .Concat(new[] { "Ascension.exe", "CoA64.exe" })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        //End By leewheel
         foreach (var raw in names)
         {
             var baseName = System.IO.Path.GetFileNameWithoutExtension(raw);

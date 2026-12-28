@@ -263,8 +263,21 @@
           <!-- 更新说明 -->
           <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
             <StackPanel>
-              <TextBlock Text="{Binding NotesTitle}" Style="{StaticResource H2}"/>
-              <TextBlock Text="{Binding Notes}" Style="{StaticResource Body}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="21"/>
+              <Grid>
+                <TextBlock Text="{Binding NotesTitle}" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                <!--By leewheel 20261228 更新说明一键复制：玩家可直接点按钮复制整份更新文档，也可在下方文本框里拖选复制 -->
+                <Button Content="一键复制" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Padding="12,4" FontSize="12"
+                        IsEnabled="{Binding CanCopyNotes}" AutomationProperties.AutomationId="CopyNotesBtn"
+                        Command="{Binding CopyNotesCommand}"/>
+                <!--End By leewheel-->
+              </Grid>
+              <!--By leewheel 20261228 只读文本框支持鼠标拖选复制，外观与正文一致 -->
+              <TextBox Text="{Binding Notes, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
+                       FontFamily="{StaticResource UiFont}" FontSize="13" Foreground="{DynamicResource Text}"
+                       Background="Transparent" BorderThickness="0" Padding="0" Margin="0,8,0,0"
+                       TextWrapping="Wrap" SelectionBrush="{DynamicResource AccentDim}"
+                       CaretBrush="{DynamicResource Accent}"/>
+              <!--End By leewheel-->
             </StackPanel>
           </Border>
 

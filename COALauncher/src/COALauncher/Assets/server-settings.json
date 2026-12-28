@@ -4204,6 +4204,997 @@
         "ru": "Команда .wvibe вручную выставляет погоду в регионе. Оставьте её ГМ: если открыть всем, игроки смогут менять небо целой зоны.",
         "zh": "用 .wvibe 命令可以手动给某个地区推送天气。保持「仅管理员」：如果放开给所有玩家，谁都能把一整片区域的天色改掉。"
       }
+    },
+    {
+      "key": "CharactersPerAccount",
+      "file": "worldserver.conf",
+      "group": "realm",
+      "kind": "int",
+      "when": "restart",
+      "min": 1,
+      "max": 128,
+      "label": {
+        "en": "Characters per account (all realms)",
+        "fr": "Personnages par compte (tous les royaumes)",
+        "ru": "Персонажей на аккаунт (все миры)",
+        "zh": "每个账号的角色数（所有国度）",
+        "de": "Charaktere pro Konto (alle Realms)"
+      },
+      "help": {
+        "en": "The total for an account across all the realms of this server. It must be at least \"Characters per account on this realm\".",
+        "fr": "Le total d'un compte sur tous les royaumes de ce serveur. Il doit être au moins égal à « Personnages par compte sur ce royaume ».",
+        "ru": "Общее число для аккаунта во всех мирах этого сервера. Не меньше, чем «Персонажей на аккаунт в этом мире».",
+        "zh": "一个账号在本服务器所有国度的总数。不得低于“每个账号在此国度的角色数”。",
+        "de": "Die Gesamtzahl für ein Konto über alle Realms dieses Servers. Sie muss mindestens „Charaktere pro Konto auf diesem Realm“ entsprechen."
+      }
+    },
+    {
+      "key": "CoA.CharacterSelectionMaxActive",
+      "file": "coa.conf",
+      "group": "realm",
+      "kind": "int",
+      "when": "restart",
+      "min": 1,
+      "max": 128,
+      "label": {
+        "en": "Active characters per account",
+        "fr": "Personnages actifs par compte",
+        "ru": "Активных персонажей на аккаунт",
+        "zh": "每个账号的活跃角色数",
+        "de": "Aktive Charaktere pro Konto"
+      },
+      "help": {
+        "en": "How many characters of an account can be active at once on the CoA character screen (1 to 128). Characters beyond it are kept but hidden until re-activated. To show more than 10 characters, raise this and \"Characters per account on this realm\" together.",
+        "fr": "Combien de personnages d'un compte peuvent être actifs en même temps sur l'écran de personnages de CoA (1 à 128). Les autres sont gardés mais cachés jusqu'à leur réactivation. Pour afficher plus de 10 personnages, monte ce réglage et « Personnages par compte sur ce royaume » ensemble.",
+        "ru": "Сколько персонажей аккаунта могут быть активны одновременно на экране персонажей CoA (от 1 до 128). Остальные сохраняются, но скрыты до повторной активации. Чтобы показать больше 10 персонажей, поднимите это значение вместе с «Персонажей на аккаунт в этом мире».",
+        "zh": "在 CoA 角色界面上，一个账号可同时激活的角色数（1 到 128）。超出的角色会保留但隐藏，直到重新激活。要显示超过 10 个角色，请同时提高此项和“每个账号在此国度的角色数”。",
+        "de": "Wie viele Charaktere eines Kontos auf dem Charakterbildschirm von CoA gleichzeitig aktiv sein können (1 bis 128). Weitere Charaktere bleiben erhalten, sind aber bis zur Reaktivierung ausgeblendet. Um mehr als 10 Charaktere anzuzeigen, erhöhen Sie diesen Wert und „Charaktere pro Konto auf diesem Realm“ gemeinsam."
+      }
+    },
+    {
+      "key": "AiPlayerbot.PeriodicOnlineOfflineRatio",
+      "file": "playerbots.conf",
+      "group": "levels",
+      "kind": "float",
+      "when": "restart",
+      "min": 1,
+      "max": 5,
+      "default": "1.5",
+      "offWhen": {
+        "key": "AiPlayerbot.EnablePeriodicOnlineOffline",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Bots kept per bot online",
+        "fr": "Bots gardés par bot en ligne",
+        "ru": "Ботов на одного в сети",
+        "zh": "每个在线机器人保留的机器人数",
+        "de": "Bereitgehaltene Bots pro Bot online"
+      },
+      "help": {
+        "en": "With bots logging in and out in turns: 1,000 bots online keep 1.5 × 1,000 = 1,500 bots. 1.5 by default (2.0 before 3.3). Existing bots and accounts are never deleted.",
+        "fr": "Avec les bots qui se connectent à tour de rôle : 1 000 bots en ligne en gardent 1,5 × 1 000 = 1 500. 1,5 par défaut (2,0 avant la 3.3). Les bots et comptes existants ne sont jamais supprimés.",
+        "ru": "Когда боты заходят по очереди: 1000 ботов онлайн — всего 1,5 × 1000 = 1500 ботов. По умолчанию 1,5 (до 3.3 — 2,0). Существующие боты и аккаунты никогда не удаляются.",
+        "zh": "机器人轮流上下线时：1000 个在线机器人共保留 1.5 × 1000 = 1500 个。默认 1.5（3.3 之前为 2.0）。已有的机器人和账号不会被删除。",
+        "de": "Wenn sich Bots abwechselnd ein- und ausloggen: 1.000 Bots online halten 1,5 × 1.000 = 1.500 Bots bereit. Standard: 1,5 (2,0 vor 3.3). Vorhandene Bots und Konten werden nie gelöscht."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaPets.AutoBooks",
+      "file": "playerbots.conf",
+      "group": "alts",
+      "kind": "bool",
+      "when": "reload",
+      "default": "0",
+      "label": {
+        "en": "Alts use their books by themselves",
+        "fr": "Les alts utilisent leurs livres tout seuls",
+        "ru": "Альты сами используют свои книги",
+        "zh": "小号自动使用书籍",
+        "de": "Twinks verwenden ihre Bücher selbst"
+      },
+      "help": {
+        "en": "After a level up your alts learn their new spells from their class book, and when a profession reaches the top of its rank, the next rank from the Book of Artisans. Each alt can still say no with \"pet auto off\".",
+        "fr": "Après un gain de niveau, tes alts apprennent leurs nouveaux sorts dans leur livre de classe et, quand un métier atteint le haut de son rang, le rang suivant dans le Livre des artisans. Chaque alt peut encore refuser avec « pet auto off ».",
+        "ru": "После повышения уровня ваши альты изучают новые заклинания из книги класса, а когда профессия достигает потолка ранга — следующий ранг из Книги ремесленников. Каждый альт может отказаться командой «pet auto off».",
+        "zh": "升级后，你的小号会从职业书中学习新法术；专业技能达到当前等级上限时，会从工匠之书学习下一等级。每个小号仍可用“pet auto off”拒绝。",
+        "de": "Nach einem Stufenaufstieg lernen Ihre Twinks ihre neuen Zauber aus ihrem Klassenbuch und, wenn ein Beruf das Ende seines Rangs erreicht, den nächsten Rang aus dem Buch der Handwerker. Jeder Twink kann das mit „pet auto off“ ablehnen."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaSelfFound.StarterWeapon",
+      "file": "playerbots.conf",
+      "group": "selffound",
+      "kind": "bool",
+      "when": "reload",
+      "default": "1",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaSelfFound",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Starter weapon for weaponless bots (once)",
+        "fr": "Arme de départ pour les bots sans arme (une fois)",
+        "ru": "Стартовое оружие для ботов без оружия (один раз)",
+        "zh": "为没有武器的机器人提供初始武器（一次）",
+        "de": "Startwaffe für Bots ohne Waffe (einmalig)"
+      },
+      "help": {
+        "en": "On a self-found realm, a random bot left with no weapon at all gets its class starting weapon once in its life; nothing else is given.",
+        "fr": "Sur un royaume self-found, un bot aléatoire qui n'a plus aucune arme reçoit l'arme de départ de sa classe, une seule fois dans sa vie ; rien d'autre n'est donné.",
+        "ru": "В мире self-found случайный бот, у которого совсем не осталось оружия, один раз за жизнь получает стартовое оружие своего класса; больше ничего не выдаётся.",
+        "zh": "在自给自足国度上，完全没有武器的随机机器人一生中会获得一次其职业的初始武器；不会给予其他任何东西。",
+        "de": "Auf einem Self-Found-Realm erhält ein Zufallsbot ganz ohne Waffe einmal in seinem Leben die Startwaffe seiner Klasse; sonst wird nichts gegeben."
+      }
+    },
+    {
+      "key": "DungeonClear.PetsDefensiveBetweenFights",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "bool",
+      "when": "restart",
+      "default": "1",
+      "label": {
+        "en": "Pets wait between fights",
+        "fr": "Familiers en attente entre les combats",
+        "ru": "Питомцы ждут между боями",
+        "zh": "宠物在战斗间隙待命",
+        "de": "Begleiter warten zwischen den Kämpfen"
+      },
+      "help": {
+        "en": "During a Dungeon Clear run, the bots' pets and summons stay defensive out of combat and come back if they stray past 30 yards, so they do not pull a pack ahead of the group. They fight normally once the fight starts. On by default.",
+        "fr": "Pendant un run Dungeon Clear, les familiers et invocations des bots restent défensifs hors combat et reviennent s'ils s'éloignent à plus de 30 mètres : ils ne tirent plus de pack devant le groupe. En combat, ils se battent normalement. Activé par défaut.",
+        "ru": "Во время забега Dungeon Clear питомцы и призванные существа ботов вне боя остаются в защитном режиме и возвращаются, если отходят дальше 30 ярдов, поэтому они не агрят группы мобов впереди отряда. В бою они сражаются как обычно. Включено по умолчанию.",
+        "zh": "在 Dungeon Clear 副本中，机器人的宠物和召唤物在非战斗时保持防御姿态，离开超过 30 码会自动返回，因此不会在队伍前方拉怪。战斗开始后正常作战。默认开启。",
+        "de": "Während eines Dungeon-Clear-Durchlaufs bleiben Begleiter und Beschwörungen der Bots außerhalb des Kampfes defensiv und kommen zurück, wenn sie sich mehr als 30 Meter entfernen, damit sie keine Monster vor der Gruppe pullen. Im Kampf kämpfen sie normal. Standardmäßig an."
+      }
+    },
+    {
+      "key": "DungeonClear.DungeonQueueFill.Enable",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "choice",
+      "when": "restart",
+      "default": "0",
+      "choices": [
+        {
+          "value": "0",
+          "label": {
+            "en": "Automatic (only while fewer than N players are online)",
+            "fr": "Automatique (seulement tant que moins de N joueurs sont en ligne)",
+            "ru": "Автоматически (только пока в сети меньше N игроков)",
+            "zh": "自动（仅在在线玩家少于 N 人时）",
+            "de": "Automatisch (nur solange weniger als N Spieler online sind)"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "en": "Always on",
+            "fr": "Toujours actif",
+            "ru": "Всегда включено",
+            "zh": "始终开启",
+            "de": "Immer an"
+          }
+        }
+      ],
+      "label": {
+        "en": "Dungeon Finder bot fill",
+        "fr": "Bots pour compléter les groupes de la recherche de donjon",
+        "ru": "Боты в группах поиска подземелий",
+        "zh": "地下城查找器机器人补位",
+        "de": "Bots füllen Gruppen im Dungeonbrowser"
+      },
+      "help": {
+        "en": "New in 3.3. Bots fill the parties of the Dungeon Finder. Automatic: only while fewer real players than the number below are online (bots not counted). Automatic with 0 below turns the fill off.",
+        "fr": "Nouveau en 3.3. Des bots complètent les groupes de la recherche de donjon. Automatique : seulement tant que moins de vrais joueurs que le nombre ci-dessous sont en ligne (bots non comptés). Automatique avec 0 ci-dessous coupe le remplissage.",
+        "ru": "Новое в 3.3. Боты дополняют группы поиска подземелий. Автоматически: только пока в сети меньше настоящих игроков, чем число ниже (боты не считаются). Автоматически с 0 ниже — заполнение выключено.",
+        "zh": "3.3 新增。机器人为地下城查找器的队伍补位。自动：仅在在线真实玩家少于下方数值时（不计机器人）。自动且下方为 0 时关闭补位。",
+        "de": "Neu in 3.3. Bots füllen die Gruppen des Dungeonbrowsers. Automatisch: nur solange weniger echte Spieler als die Zahl unten online sind (Bots zählen nicht). Automatisch mit 0 unten schaltet das Auffüllen aus."
+      }
+    },
+    {
+      "key": "DungeonClear.DungeonQueueFill.MaxHumansOnline",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "restart",
+      "default": "5",
+      "min": 0,
+      "max": 1000,
+      "offWhen": {
+        "key": "DungeonClear.DungeonQueueFill.Enable",
+        "values": [
+          "1"
+        ]
+      },
+      "label": {
+        "en": "Fill parties with bots while fewer than this many players are online",
+        "fr": "Compléter les groupes avec des bots tant que moins de joueurs que ce nombre sont en ligne",
+        "ru": "Дополнять группы ботами, пока в сети меньше игроков, чем это число",
+        "zh": "在线玩家少于此数时用机器人补位",
+        "de": "Gruppen mit Bots füllen, solange weniger als so viele Spieler online sind"
+      },
+      "help": {
+        "en": "New in 3.3. Real players only, bots not counted. 0 = never automatic. 5 by default.",
+        "fr": "Nouveau en 3.3. Vrais joueurs seulement, bots non comptés. 0 = jamais en automatique. 5 par défaut.",
+        "ru": "Новое в 3.3. Только настоящие игроки, боты не считаются. 0 = никогда автоматически. По умолчанию 5.",
+        "zh": "3.3 新增。只计真实玩家，不计机器人。0 = 从不自动。默认 5。",
+        "de": "Neu in 3.3. Nur echte Spieler, Bots zählen nicht. 0 = nie automatisch. Standard: 5."
+      }
+    },
+    {
+      "key": "DungeonClear.DungeonQueueFill.WorldBots",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "choice",
+      "when": "restart",
+      "default": "0",
+      "needsDist": true,
+      "since": "3.6.1",
+      "choices": [
+        {
+          "value": "0",
+          "label": {
+            "en": "Bots made for the dungeon",
+            "fr": "Des bots créés pour le donjon",
+            "ru": "Боты, созданные для подземелья",
+            "zh": "为地下城生成的机器人",
+            "de": "Eigens für den Dungeon erstellte Bots"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "en": "Your guild first",
+            "fr": "Votre guilde d'abord",
+            "ru": "Сначала ваша гильдия",
+            "zh": "优先你的公会",
+            "de": "Zuerst Ihre Gilde"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "en": "Your guild, then any online bot of your faction",
+            "fr": "Votre guilde, puis tout bot en ligne de votre faction",
+            "ru": "Ваша гильдия, затем любой бот вашей фракции в сети",
+            "zh": "你的公会，然后是本阵营任意在线机器人",
+            "de": "Ihre Gilde, dann beliebige Bots Ihrer Fraktion online"
+          }
+        }
+      ],
+      "label": {
+        "en": "Who joins you in the Dungeon Finder",
+        "fr": "Qui vous rejoint dans la recherche de donjon",
+        "ru": "Кто присоединяется к вам в поиске подземелий",
+        "zh": "地下城查找器中谁加入你",
+        "de": "Wer Ihnen im Dungeonbrowser beitritt"
+      },
+      "help": {
+        "en": "Bots of your guild come as they are: own level, gear and talents. A role nobody free can take goes to a bot made for the dungeon.",
+        "fr": "Les bots de votre guilde viennent tels quels : leur niveau, leur équipement, leurs talents. Un rôle que personne de libre ne peut tenir va à un bot créé pour le donjon.",
+        "ru": "Боты вашей гильдии приходят как есть: со своим уровнем, экипировкой и талантами. Роль, которую некому занять, достаётся боту, созданному для подземелья.",
+        "zh": "公会机器人保持原样加入：自己的等级、装备和天赋。无人可担任的职责由为地下城生成的机器人担任。",
+        "de": "Bots Ihrer Gilde kommen, wie sie sind: mit eigener Stufe, Ausrüstung und Talenten. Eine Rolle, die niemand Freies übernehmen kann, geht an einen eigens für den Dungeon erstellten Bot."
+      }
+    },
+    {
+      "key": "DungeonClear.DungeonQueueFill.PreferGuild",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "quoted",
+      "when": "restart",
+      "default": "",
+      "needsDist": true,
+      "since": "3.6.1",
+      "offWhen": {
+        "key": "DungeonClear.DungeonQueueFill.WorldBots",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "A second guild to ask",
+        "fr": "Une deuxième guilde à appeler",
+        "ru": "Вторая гильдия, которую звать",
+        "zh": "第二优先公会",
+        "de": "Eine zweite Gilde, die gefragt wird"
+      },
+      "help": {
+        "en": "The exact name of a guild whose online bots are asked after yours. Empty: none.",
+        "fr": "Le nom exact d'une guilde dont les bots en ligne sont appelés après la vôtre. Vide : aucune.",
+        "ru": "Точное название гильдии, чьих ботов в сети зовут после вашей. Пусто: никакой.",
+        "zh": "在你的公会之后询问其在线机器人的公会全名。留空：无。",
+        "de": "Der genaue Name einer Gilde, deren Bots online im Anschluss an Ihre eigene Gilde gefragt werden. Leer: keine."
+      }
+    },
+    {
+      "key": "DungeonClear.DungeonQueueFill.WorldBotCooldown",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "restart",
+      "default": "600",
+      "min": 0,
+      "max": 86400,
+      "needsDist": true,
+      "since": "3.6.1",
+      "offWhen": {
+        "key": "DungeonClear.DungeonQueueFill.WorldBots",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Rest between two dungeons for the same bot (seconds)",
+        "fr": "Repos d'un même bot entre deux donjons (secondes)",
+        "ru": "Отдых одного бота между подземельями (секунды)",
+        "zh": "同一机器人两次地下城之间的休息（秒）",
+        "de": "Pause zwischen zwei Dungeons für denselben Bot (Sekunden)"
+      },
+      "help": {
+        "en": "So that a busy queue does not empty a guild. 600 is 10 minutes.",
+        "fr": "Pour qu'une file chargée ne vide pas une guilde. 600 = 10 minutes.",
+        "ru": "Чтобы загруженная очередь не опустошала гильдию. 600 — это 10 минут.",
+        "zh": "避免繁忙的队列抽空公会。600 即 10 分钟。",
+        "de": "Damit eine volle Warteschlange keine Gilde leert. 600 sind 10 Minuten."
+      }
+    },
+    {
+      "key": "DungeonClear.SkipRareBosses",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "bool",
+      "when": "reload",
+      "default": "0",
+      "needsDist": true,
+      "label": {
+        "en": "Skip rare bosses",
+        "fr": "Passer les boss rares",
+        "de": "Seltene Bosse auslassen",
+        "ru": "Пропускать редких боссов",
+        "zh": "跳过稀有首领"
+      },
+      "help": {
+        "en": "Leaves optional rare bosses out of the run. Read when a run starts. The tank names the ones it skips, and \".dc go <boss>\" still goes for one.",
+        "fr": "Laisse les boss rares facultatifs hors du run. Lu au début d'un run. Le tank nomme ceux qu'il passe, et « .dc go <boss> » permet toujours d'aller en chercher un.",
+        "de": "Lässt optionale seltene Bosse im Durchlauf aus. Wird beim Start eines Durchlaufs gelesen. Der Tank nennt die ausgelassenen, und mit „.dc go <Boss>“ geht es trotzdem zu einem davon.",
+        "ru": "Необязательные редкие боссы не входят в забег. Читается в начале забега. Танк называет пропущенных, а команда «.dc go <босс>» по-прежнему ведёт к любому из них.",
+        "zh": "副本流程中不打可选的稀有首领。在流程开始时读取。坦克会说出跳过了哪些首领，仍可用“.dc go <首领>”前往其中一个。"
+      }
+    },
+    {
+      "key": "DungeonClear.SummonGrilek",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "bool",
+      "when": "reload",
+      "default": "0",
+      "needsDist": true,
+      "label": {
+        "en": "Summon Gri'lek (Zul'Gurub)",
+        "fr": "Invoquer Gri'lek (Zul'Gurub)",
+        "de": "Gri'lek beschwören (Zul'Gurub)",
+        "ru": "Призывать Гри'лека (Зул'Гуруб)",
+        "zh": "召唤格里雷克（祖尔格拉布）"
+      },
+      "help": {
+        "en": "The tank lights the Brazier of Madness to call Gri'lek, an optional boss, and the raid kills him. No item needed.",
+        "fr": "Le tank allume le Brasero de la Folie pour appeler Gri'lek, un boss facultatif, et le raid le tue. Aucun objet nécessaire.",
+        "de": "Der Tank entzündet die Kohlenpfanne des Wahnsinns, um Gri'lek zu rufen, einen optionalen Boss, und der Schlachtzug tötet ihn. Kein Gegenstand nötig.",
+        "ru": "Танк зажигает Жаровню Безумия, чтобы призвать Гри'лека, необязательного босса, и рейд его убивает. Предметы не нужны.",
+        "zh": "坦克点燃疯狂之缘的火盆召唤可选首领格里雷克，由团队将其击杀。无需任何物品。"
+      }
+    },
+    {
+      "key": "DungeonClear.SummonZelemar",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "bool",
+      "when": "reload",
+      "default": "1",
+      "needsDist": true,
+      "label": {
+        "en": "Summon Zelemar (Ragefire Chasm)",
+        "fr": "Invoquer Zelemar (gouffre de Ragefeu)",
+        "de": "Zelemar beschwören (Flammenschlund)",
+        "ru": "Призывать Зелемара (Огненная пропасть)",
+        "zh": "召唤塞雷玛尔（怒焰裂谷）"
+      },
+      "help": {
+        "en": "The tank touches the Blood Filled Orb to call Zelemar the Wrathful, an optional boss, and the party kills him. No item needed.",
+        "fr": "Le tank touche l'Orbe empli de sang pour appeler Zelemar le Courroucé, un boss facultatif, et le groupe le tue. Aucun objet nécessaire.",
+        "de": "Der Tank berührt die blutgefüllte Kugel, um Zelemar den Hasserfüllten zu rufen, einen optionalen Boss, und die Gruppe tötet ihn. Kein Gegenstand nötig.",
+        "ru": "Танк касается наполненного кровью шара, чтобы призвать Зелемара Гневного, необязательного босса, и группа его убивает. Предметы не нужны.",
+        "zh": "坦克触碰灌血宝珠，召唤可选首领愤怒者塞雷玛尔，由小队将其击杀。无需任何物品。"
+      }
+    },
+    {
+      "key": "DungeonClear.RezzerReturn",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "bool",
+      "when": "reload",
+      "default": "0",
+      "needsDist": true,
+      "label": {
+        "en": "A dead resurrecter comes back",
+        "fr": "Un bot mort qui sait ressusciter revient",
+        "de": "Ein toter Wiederbeleber kommt zurück",
+        "ru": "Погибший бот-воскреситель возвращается",
+        "zh": "会复活的阵亡机器人自行返回"
+      },
+      "help": {
+        "en": "Five-man dungeons: when nobody alive can resurrect, one dead bot that can comes back to life at the entrance, rejoins the group and raises the others. Never a player's own character.",
+        "fr": "Donjons à cinq : quand plus personne en vie ne peut ressusciter, un bot mort qui le peut revient à la vie à l'entrée, rejoint le groupe et relève les autres. Jamais le personnage d'un joueur.",
+        "de": "Dungeons für fünf Spieler: Kann kein Lebender mehr wiederbeleben, kehrt ein toter Bot, der es kann, am Eingang ins Leben zurück, schließt zur Gruppe auf und belebt die anderen wieder. Nie der Charakter eines Spielers.",
+        "ru": "Подземелья на пятерых: если среди живых некому воскрешать, один из погибших ботов, умеющий это, оживает у входа, возвращается к группе и поднимает остальных. Персонажа игрока это никогда не касается.",
+        "zh": "五人地下城：当存活者中无人能复活时，一个会复活的阵亡机器人会在入口处复活，回到队伍并复活其他人。绝不会动用玩家自己的角色。"
+      }
+    },
+    {
+      "key": "DungeonClear.EventDoorWaitSeconds",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "30",
+      "min": 0,
+      "max": 300,
+      "needsDist": true,
+      "label": {
+        "en": "Time to open event doors yourself (seconds)",
+        "fr": "Délai pour ouvrir vous-même les portes d'événement (secondes)",
+        "de": "Zeit, um Ereignistüren selbst zu öffnen (Sekunden)",
+        "ru": "Время, чтобы самому открыть двери событий (секунды)",
+        "zh": "留给你自己打开事件门的时间（秒）"
+      },
+      "help": {
+        "en": "For two doors that only an event opens (Shadowfang Keep courtyard, Uldaman seal). The tank says it will open the way, waits this long, then does it. Say \"dc pause\" to do it yourself. 0: the tank never opens them for you and the run pauses.",
+        "fr": "Pour deux portes que seul un événement ouvre (cour du donjon d'Ombrecroc, sceau d'Uldaman). Le tank annonce qu'il va ouvrir la voie, attend ce délai, puis le fait. Dites « dc pause » pour le faire vous-même. 0 : le tank ne les ouvre jamais pour vous et le run se met en pause.",
+        "de": "Für zwei Türen, die nur ein Ereignis öffnet (Hof der Burg Schattenfang, Siegel in Uldaman). Der Tank kündigt an, den Weg zu öffnen, wartet so lange und tut es dann. Sagen Sie „dc pause“, um es selbst zu tun. 0: Der Tank öffnet sie nie für Sie, und der Durchlauf pausiert.",
+        "ru": "Для двух дверей, которые открывает только событие (двор Крепости Темного Клыка, печать Ульдамана). Танк сообщает, что откроет путь, ждёт указанное время и открывает. Скажите «dc pause», чтобы сделать это самому. 0: танк никогда не открывает их за вас, и забег встаёт на паузу.",
+        "zh": "针对两扇只能由事件打开的门（影牙城堡庭院、奥达曼封印）。坦克会先说明将打开通路，等待这段时间后再打开。想自己来就说“dc pause”。0：坦克绝不替你打开，流程会暂停。"
+      }
+    },
+    {
+      "key": "DungeonClear.UnreachableBossTimeout",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "60",
+      "min": 0,
+      "max": 3600,
+      "needsDist": true,
+      "label": {
+        "en": "Skip a boss that cannot be reached (seconds)",
+        "fr": "Passer un boss inaccessible (secondes)",
+        "de": "Unerreichbaren Boss auslassen (Sekunden)",
+        "ru": "Пропустить недоступного босса (секунды)",
+        "zh": "跳过无法到达的首领（秒）"
+      },
+      "help": {
+        "en": "Seconds the tank waits at a boss it cannot reach before it goes on to the next one. It warns the group at half time; \"dc pause\" keeps it there. Only with a player in the dungeon. 0: off.",
+        "fr": "Secondes que le tank attend devant un boss qu'il ne peut pas atteindre avant de passer au suivant. Il prévient le groupe à la moitié du délai ; « dc pause » le fait rester. Seulement avec un joueur dans le donjon. 0 : désactivé.",
+        "de": "So viele Sekunden wartet der Tank bei einem Boss, den er nicht erreichen kann, bevor er zum nächsten geht. Nach der Hälfte der Zeit warnt er die Gruppe; mit „dc pause“ bleibt er dort. Nur mit einem Spieler im Dungeon. 0: aus.",
+        "ru": "Сколько секунд танк ждёт у босса, до которого не может добраться, прежде чем идти к следующему. На половине срока он предупреждает группу; «dc pause» оставляет его на месте. Только если в подземелье есть игрок. 0: выключено.",
+        "zh": "坦克在无法到达的首领处等待多少秒后前往下一个。时间过半时会提醒队伍；说“dc pause”可让其留下。仅当地下城内有玩家时有效。0：关闭。"
+      }
+    },
+    {
+      "key": "DungeonClear.DpsManaWaitSec",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "0",
+      "min": 0,
+      "max": 120,
+      "needsDist": true,
+      "label": {
+        "en": "Wait for damage dealers' mana (seconds)",
+        "fr": "Attendre le mana des dps (secondes)",
+        "de": "Auf Mana der Schadensklassen warten (Sekunden)",
+        "ru": "Ждать ману бойцов (секунды)",
+        "zh": "等待输出恢复法力（秒）"
+      },
+      "help": {
+        "en": "Longest wait between two packs when only the damage dealers lack mana. The tank and the healer are always waited for, and everyone is before a boss. Not used with Smart rest. 0: wait for everyone.",
+        "fr": "Attente la plus longue entre deux packs quand seuls les dps manquent de mana. Le tank et le soigneur sont toujours attendus, et tout le monde l'est avant un boss. Sans effet avec le Repos intelligent. 0 : attendre tout le monde.",
+        "de": "Längste Wartezeit zwischen zwei Gegnergruppen, wenn nur den Schadensklassen Mana fehlt. Auf Tank und Heiler wird immer gewartet, vor einem Boss auf alle. Ohne Wirkung mit der intelligenten Rast. 0: auf alle warten.",
+        "ru": "Самое долгое ожидание между двумя группами врагов, когда маны не хватает только бойцам. Танка и лекаря ждут всегда, а перед боссом ждут всех. Не действует вместе с умным отдыхом. 0: ждать всех.",
+        "zh": "仅输出缺少法力时，两波怪之间最长的等待时间。始终会等待坦克和治疗，首领战前等待所有人。启用智能休息时不生效。0：等待所有人。"
+      }
+    },
+    {
+      "key": "DungeonClear.BossImpasseTries",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "5",
+      "min": 0,
+      "max": 100,
+      "needsDist": true,
+      "label": {
+        "en": "Failed boss fights before pausing",
+        "fr": "Combats de boss ratés avant la pause",
+        "de": "Gescheiterte Bosskämpfe bis zur Pause",
+        "ru": "Неудачных боёв с боссом до паузы",
+        "zh": "首领战失败多少次后暂停"
+      },
+      "help": {
+        "en": "Fights in a row that a boss leaves without losing any health before the run pauses and says why. 0: no limit.",
+        "fr": "Nombre de combats de suite qu'un boss quitte sans perdre de vie avant que le run se mette en pause et dise pourquoi. 0 : sans limite.",
+        "de": "So viele Kämpfe in Folge verlässt ein Boss ohne Lebensverlust, bevor der Durchlauf pausiert und den Grund nennt. 0: keine Grenze.",
+        "ru": "Сколько боёв подряд босс может покинуть, не потеряв здоровья, прежде чем забег встанет на паузу и назовёт причину. 0: без ограничения.",
+        "zh": "首领连续多少次未损失生命值便脱离战斗后，流程暂停并说明原因。0：不限。"
+      }
+    },
+    {
+      "key": "DungeonClear.BossImpasseSeconds",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "180",
+      "min": 0,
+      "max": 3600,
+      "needsDist": true,
+      "label": {
+        "en": "Wait at a boss that cannot be fought (seconds)",
+        "fr": "Attente devant un boss impossible à combattre (secondes)",
+        "de": "Warten bei einem nicht angreifbaren Boss (Sekunden)",
+        "ru": "Ожидание у босса, с которым нельзя сразиться (секунды)",
+        "zh": "在无法交战的首领处等待（秒）"
+      },
+      "help": {
+        "en": "How long the tank stands at a hidden or protected boss before the run pauses. Rest, loot and events do not count. 0: no limit.",
+        "fr": "Combien de temps le tank reste devant un boss caché ou protégé avant que le run se mette en pause. Le repos, le butin et les événements ne comptent pas. 0 : sans limite.",
+        "de": "Wie lange der Tank bei einem verborgenen oder geschützten Boss steht, bevor der Durchlauf pausiert. Rast, Beute und Ereignisse zählen nicht. 0: keine Grenze.",
+        "ru": "Сколько танк стоит у скрытого или защищённого босса, прежде чем забег встанет на паузу. Отдых, добыча и события не считаются. 0: без ограничения.",
+        "zh": "坦克在隐藏或受保护的首领处停留多久后流程暂停。休息、拾取和事件不计入。0：不限。"
+      }
+    },
+    {
+      "key": "DungeonClear.BossImpasseFightMinutes",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "10",
+      "min": 0,
+      "max": 120,
+      "needsDist": true,
+      "label": {
+        "en": "Boss fight without progress (minutes)",
+        "fr": "Combat de boss sans progrès (minutes)",
+        "de": "Bosskampf ohne Fortschritt (Minuten)",
+        "ru": "Бой с боссом без прогресса (минуты)",
+        "zh": "首领战无进展时长（分钟）"
+      },
+      "help": {
+        "en": "How long a boss fight may go on with no enemy dying or dropping below its lowest health so far. 0: no limit.",
+        "fr": "Combien de temps un combat de boss peut durer sans qu'un ennemi meure ou descende sous sa vie la plus basse atteinte. 0 : sans limite.",
+        "de": "Wie lange ein Bosskampf dauern darf, ohne dass ein Gegner stirbt oder unter seinen bisher niedrigsten Gesundheitswert fällt. 0: keine Grenze.",
+        "ru": "Сколько может длиться бой с боссом, если ни один враг не умирает и не опускается ниже своего наименьшего здоровья. 0: без ограничения.",
+        "zh": "首领战中，没有敌人死亡、也没有敌人的生命值降到新低时，最多可持续多久。0：不限。"
+      }
+    },
+    {
+      "key": "DungeonClear.BossImpasseGiveUpMinutes",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "10",
+      "min": 0,
+      "max": 120,
+      "needsDist": true,
+      "label": {
+        "en": "Turn off after waiting (minutes)",
+        "fr": "S'éteindre après l'attente (minutes)",
+        "de": "Nach dem Warten abschalten (Minuten)",
+        "ru": "Выключиться после ожидания (минуты)",
+        "zh": "等待多久后关闭（分钟）"
+      },
+      "help": {
+        "en": "How long a run paused by one of these limits waits for a player before Dungeon Clear turns itself off. \"dc on\" takes it up again. 0: waits for ever.",
+        "fr": "Combien de temps un run mis en pause par une de ces limites attend un joueur avant que Dungeon Clear s'éteigne. « dc on » le reprend. 0 : attend sans fin.",
+        "de": "Wie lange ein durch eine dieser Grenzen pausierter Durchlauf auf einen Spieler wartet, bevor sich Dungeon Clear abschaltet. „dc on“ setzt ihn fort. 0: wartet unbegrenzt.",
+        "ru": "Сколько забег, остановленный одним из этих ограничений, ждёт игрока, прежде чем Dungeon Clear выключится. «dc on» продолжает его. 0: ждёт бесконечно.",
+        "zh": "流程因上述限制暂停后，等待玩家多久 Dungeon Clear 才自行关闭。说“dc on”可继续。0：一直等待。"
+      }
+    },
+    {
+      "key": "DungeonClear.BossImpasseGraceSeconds",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "int",
+      "when": "reload",
+      "default": "120",
+      "min": 0,
+      "max": 3600,
+      "needsDist": true,
+      "label": {
+        "en": "Keep the run after a disconnect (seconds)",
+        "fr": "Garder le run après une déconnexion (secondes)",
+        "de": "Durchlauf nach Verbindungsabbruch behalten (Sekunden)",
+        "ru": "Хранить забег после обрыва связи (секунды)",
+        "zh": "掉线后保留流程（秒）"
+      },
+      "help": {
+        "en": "How long such a paused run is kept once its last player loses the connection.",
+        "fr": "Combien de temps un run ainsi mis en pause est gardé après la déconnexion de son dernier joueur.",
+        "de": "Wie lange ein so pausierter Durchlauf erhalten bleibt, nachdem sein letzter Spieler die Verbindung verloren hat.",
+        "ru": "Сколько хранится такой приостановленный забег после того, как последний игрок потерял связь.",
+        "zh": "最后一名玩家掉线后，这样暂停的流程会保留多久。"
+      }
+    },
+    {
+      "key": "DungeonClear.PullPatrolForecastSec",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "float",
+      "when": "reload",
+      "default": "0",
+      "min": 0,
+      "max": 30,
+      "needsDist": true,
+      "label": {
+        "en": "Let patrols pass (seconds)",
+        "fr": "Laisser passer les patrouilles (secondes)",
+        "de": "Patrouillen vorbeilassen (Sekunden)",
+        "ru": "Пропускать патрули (секунды)",
+        "zh": "让巡逻怪先过（秒）"
+      },
+      "help": {
+        "en": "Advanced. Before charging a pack, the tank looks this many seconds ahead for a patrol that would walk into the fight, and waits for it. Dynamic pulls only. 0: off.",
+        "fr": "Avancé. Avant de charger un pack, le tank regarde ce nombre de secondes à l'avance si une patrouille arriverait dans le combat, et la laisse passer. Pulls dynamiques seulement. 0 : désactivé.",
+        "de": "Fortgeschritten. Bevor der Tank eine Gruppe angreift, prüft er so viele Sekunden im Voraus, ob eine Patrouille in den Kampf laufen würde, und wartet sie ab. Nur bei dynamischen Pulls. 0: aus.",
+        "ru": "Для опытных. Перед атакой группы танк проверяет на столько секунд вперёд, не войдёт ли в бой патруль, и пережидает его. Только для динамических пулов. 0: выключено.",
+        "zh": "高级。坦克冲向一波怪之前，会预判这么多秒内是否有巡逻怪走进战斗，并等其通过。仅限动态拉怪。0：关闭。"
+      }
+    },
+    {
+      "key": "DungeonClear.PullCrowdHoldRatio",
+      "file": "mod_dungeon_clear.conf",
+      "group": "dungeonclear",
+      "kind": "float",
+      "when": "reload",
+      "default": "0",
+      "min": 0,
+      "max": 20,
+      "needsDist": true,
+      "label": {
+        "en": "Hold crowded rooms at the camp",
+        "fr": "Tenir au camp les salles bondées",
+        "de": "Volle Räume: am Lager kämpfen",
+        "ru": "Залы, полные врагов: бой у лагеря",
+        "zh": "怪物密集的房间在营地作战"
+      },
+      "help": {
+        "en": "Advanced. The party fights at the camp when a room holds at least this many times the Leeroy limit (most mobs charged at once). 0: off. Heroic and Mythic have their own value in the file.",
+        "fr": "Avancé. Le groupe se bat au camp quand une salle contient au moins ce nombre de fois la limite Leeroy (maximum de monstres chargés à la fois). 0 : désactivé. L'héroïque et le mythique ont leur propre valeur dans le fichier.",
+        "de": "Fortgeschritten. Die Gruppe kämpft am Lager, wenn ein Raum mindestens so viele Male die Leeroy-Grenze (Höchstzahl gleichzeitig angestürmter Monster) enthält. 0: aus. Heroisch und Mythisch haben einen eigenen Wert in der Datei.",
+        "ru": "Для опытных. Группа сражается у лагеря, если врагов в зале во столько раз больше предела Leeroy (максимум мобов за раз). 0: выключено. Для героического и эпохального режимов в файле есть своё значение.",
+        "zh": "高级。当房间内的怪物数量至少达到 Leeroy 上限（一次最多冲的怪物数）的这么多倍时，队伍在营地作战。0：关闭。英雄和史诗难度在文件中另有数值。"
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaLfgRoleMinGear",
+      "file": "playerbots.conf",
+      "group": "behaviour",
+      "kind": "int",
+      "when": "restart",
+      "default": "3",
+      "min": 0,
+      "max": 10,
+      "needsDist": true,
+      "since": "3.6.1",
+      "label": {
+        "en": "Gear a bot needs to queue as tank or healer (pieces)",
+        "fr": "Équipement requis pour qu'un bot s'inscrive en tank ou soigneur (pièces)",
+        "ru": "Экипировка бота для роли танка или лекаря (предметов)",
+        "zh": "机器人以坦克或治疗身份排队所需装备（件）",
+        "de": "Nötige Ausrüstung für die Anmeldung als Tank oder Heiler (Teile)"
+      },
+      "help": {
+        "en": "With fewer pieces, a bot that queues on its own comes as a damage dealer. 0: no check.",
+        "fr": "Avec moins de pièces, un bot qui s'inscrit seul vient en dégâts. 0 : pas de vérification.",
+        "ru": "Если предметов меньше, бот, вставший в очередь сам, идёт бойцом. 0: без проверки.",
+        "zh": "装备更少时，自行排队的机器人将担任输出。0：不检查。",
+        "de": "Mit weniger Teilen kommt ein Bot, der sich selbst anmeldet, als Schadensverursacher. 0: keine Prüfung."
+      }
+    },
+    {
+      "key": "DungeonClear.BgQueueFill.Enable",
+      "file": "mod_dungeon_clear.conf",
+      "group": "pvp",
+      "kind": "bool",
+      "when": "restart",
+      "default": "0",
+      "label": {
+        "en": "Fill a player's battleground queue with extra bots",
+        "fr": "Remplir la file d'un champ de bataille avec des bots en plus",
+        "ru": "Заполнять очередь игрока на поле боя дополнительными ботами",
+        "zh": "用额外机器人补满玩家的战场队列",
+        "de": "Schlachtfeld-Warteschlange eines Spielers mit zusätzlichen Bots füllen"
+      },
+      "help": {
+        "en": "For CoA Bots 3.5.2 or newer. When a player queues, the server logs in extra bots for both sides, then logs them out after the match. Off by default: the world's bots already join players' queues. If you turn it on, turn off \"Bots join battlegrounds\" (AiPlayerbot.RandomBotJoinBG) and AiPlayerbot.RandomBotAutoJoinBG, or matches are filled twice; bots then no longer play battlegrounds and arenas on their own.",
+        "fr": "Pour CoA Bots 3.5.2 ou plus récent. Quand un joueur s'inscrit, le serveur connecte des bots en plus pour les deux camps, puis les déconnecte après la partie. Coupé par défaut : les bots du monde rejoignent déjà les files des joueurs. Si vous l'activez, coupez « Les bots rejoignent les champs de bataille » (AiPlayerbot.RandomBotJoinBG) et AiPlayerbot.RandomBotAutoJoinBG, sinon les parties sont remplies deux fois ; les bots ne jouent alors plus d'eux-mêmes en champ de bataille ni en arène.",
+        "ru": "Для CoA Bots 3.5.2 и новее. Когда игрок встаёт в очередь, сервер подключает дополнительных ботов для обеих сторон, а после матча отключает их. По умолчанию выключено: боты мира и так вступают в очереди игроков. Если включаете, выключите «Боты вступают на поля боя» (AiPlayerbot.RandomBotJoinBG) и AiPlayerbot.RandomBotAutoJoinBG, иначе матчи заполняются дважды; тогда боты больше не играют на полях боя и аренах сами.",
+        "zh": "适用于 CoA Bots 3.5.2 或更新版本。玩家排队时，服务器会为双方登录额外的机器人，比赛结束后再让它们下线。默认关闭：世界中的机器人本来就会加入玩家的队列。如果开启，请关闭“机器人参加战场”（AiPlayerbot.RandomBotJoinBG）和 AiPlayerbot.RandomBotAutoJoinBG，否则比赛会被重复补位；之后机器人不再自行参加战场和竞技场。",
+        "de": "Für CoA Bots 3.5.2 oder neuer. Meldet sich ein Spieler an, loggt der Server zusätzliche Bots für beide Fraktionen ein und nach der Partie wieder aus. Standardmäßig aus: Die Bots der Welt treten den Warteschlangen der Spieler bereits bei. Wenn Sie es einschalten, schalten Sie „Bots treten Schlachtfeldern bei“ (AiPlayerbot.RandomBotJoinBG) und AiPlayerbot.RandomBotAutoJoinBG aus, sonst werden Partien doppelt gefüllt; Bots spielen dann nicht mehr von selbst auf Schlachtfeldern und in Arenen."
+      }
+    },
+    {
+      "key": "AiPlayerbot.MinEnchantingBotLevel",
+      "file": "playerbots.conf",
+      "group": "alts",
+      "kind": "int",
+      "when": "restart",
+      "min": 1,
+      "max": 80,
+      "default": "20",
+      "label": {
+        "en": "Bots enchant their gear from level",
+        "fr": "Les bots enchantent leur équipement dès le niveau",
+        "ru": "Боты зачаровывают снаряжение с уровня",
+        "zh": "机器人附魔装备的最低等级",
+        "de": "Bots verzaubern ihre Ausrüstung ab Stufe"
+      },
+      "help": {
+        "en": "From this level a bot gets the enchantments and gems of its level when its gear is looked after. Default 20 (60 before 3.3). Above the bots' highest level: no enchantment, no gem.",
+        "fr": "À partir de ce niveau, un bot reçoit les enchantements et les gemmes de son niveau quand son équipement est entretenu. Par défaut 20 (60 avant la 3.3). Au-dessus du niveau maximum des bots : ni enchantement ni gemme.",
+        "ru": "С этого уровня бот получает чары и камни своего уровня при обслуживании снаряжения. По умолчанию 20 (до 3.3 — 60). Выше максимального уровня ботов: ни чар, ни камней.",
+        "zh": "从此等级起，机器人在维护装备时会获得其等级的附魔和宝石。默认 20（3.3 之前为 60）。高于机器人最高等级：不附魔也不镶宝石。",
+        "de": "Ab dieser Stufe erhält ein Bot die Verzauberungen und Edelsteine seiner Stufe, wenn seine Ausrüstung gepflegt wird. Standard: 20 (60 vor 3.3). Über der Höchststufe der Bots: keine Verzauberung, kein Edelstein."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaTankNormalDungeonOnly",
+      "file": "playerbots.conf",
+      "group": "coa",
+      "kind": "ids",
+      "when": "restart",
+      "label": {
+        "en": "Tank specializations kept to normal dungeons",
+        "fr": "Spécialisations tank réservées aux donjons normaux",
+        "ru": "Танковые специализации только для обычных подземелий",
+        "zh": "仅限普通地下城的坦克专精",
+        "de": "Tank-Spezialisierungen nur für normale Dungeons"
+      },
+      "help": {
+        "en": "Specialization numbers separated by commas. Bots tank with them in normal dungeons only: never in a heroic or mythic dungeon or a raid, where another tank specialization of the class is taken. 99 (Bloodmage Eternal) by default: it holds normal dungeons but takes too much damage beyond. Empty: every tank goes everywhere.",
+        "fr": "Numéros de spécialisation séparés par des virgules. Les bots ne tankent avec elles qu'en donjon normal : jamais en héroïque, en mythique ni en raid, où une autre spécialisation tank de la classe est prise. 99 (Bloodmage Eternal) par défaut : il tient les donjons normaux mais encaisse trop au-delà. Vide : chaque tank va partout.",
+        "ru": "Номера специализаций через запятую. Боты танкуют ими только в обычных подземельях: никогда в героических, эпохальных и рейдах, где берётся другая танковая специализация класса. По умолчанию 99 (Bloodmage Eternal): держит обычные подземелья, но дальше получает слишком много урона. Пусто: любой танк идёт куда угодно.",
+        "zh": "专精编号，用逗号分隔。机器人只在普通地下城用这些专精担任坦克：英雄、史诗地下城和团队副本中不会，改用该职业的其他坦克专精。默认 99（Bloodmage Eternal）：能守住普通地下城，但更难的内容中承伤过多。留空：所有坦克都可去任何地方。",
+        "de": "Nummern der Spezialisierungen, durch Kommas getrennt. Bots tanken damit nur in normalen Dungeons: nie in einem heroischen oder mythischen Dungeon oder einem Schlachtzug, dort wird eine andere Tank-Spezialisierung der Klasse genommen. Standard: 99 (Bloodmage Eternal), das normale Dungeons schafft, darüber hinaus aber zu viel Schaden erleidet. Leer: Jeder Tank geht überallhin."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaWorld.ItemOrigin.Enable",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "bool",
+      "when": "restart",
+      "default": "1",
+      "label": {
+        "en": "Record where each worn piece came from",
+        "fr": "Noter d'où vient chaque pièce portée",
+        "ru": "Записывать происхождение каждой надетой вещи",
+        "zh": "记录每件穿戴装备的来源",
+        "de": "Herkunft jedes getragenen Teils aufzeichnen"
+      },
+      "help": {
+        "en": "New in 3.3. For the armory of the dashboard: loot, quest, vendor, auction, auto-gear or simulated dungeon, for each piece a bot wears. On by default.",
+        "fr": "Nouveau en 3.3. Pour l'armurerie du dashboard : butin, quête, marchand, hôtel des ventes, équipement automatique ou donjon simulé, pour chaque pièce portée par un bot. Activé par défaut.",
+        "ru": "Новое в 3.3. Для оружейной панели: добыча, задание, торговец, аукцион, автоэкипировка или симулируемое подземелье — для каждой вещи, которую носит бот. По умолчанию включено.",
+        "zh": "3.3 新增。用于仪表盘的军械库：记录机器人每件装备来自掉落、任务、商人、拍卖行、自动配装还是模拟副本。默认开启。",
+        "de": "Neu in 3.3. Für das Arsenal des Dashboards: Beute, Quest, Händler, Auktion, Auto-Gear oder simulierter Dungeon, für jedes Teil, das ein Bot trägt. Standardmäßig an."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaWorld.ItemOrigin.MinQuality",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "int",
+      "when": "restart",
+      "min": 0,
+      "max": 5,
+      "default": "2",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaWorld.ItemOrigin.Enable",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Lowest quality recorded",
+        "fr": "Qualité minimale notée",
+        "ru": "Минимальное записываемое качество",
+        "zh": "记录的最低品质",
+        "de": "Niedrigste aufgezeichnete Qualität"
+      },
+      "help": {
+        "en": "New in 3.3. 2 = green and better (the default); 3 = blue and better.",
+        "fr": "Nouveau en 3.3. 2 = vert et mieux (le défaut) ; 3 = bleu et mieux.",
+        "ru": "Новое в 3.3. 2 = зелёные и лучше (по умолчанию); 3 = синие и лучше.",
+        "zh": "3.3 新增。2 = 绿色及以上（默认）；3 = 蓝色及以上。",
+        "de": "Neu in 3.3. 2 = grün und besser (Standard); 3 = blau und besser."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaWorld.ItemOrigin.PurgeDays",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "int",
+      "when": "restart",
+      "min": 0,
+      "max": 3650,
+      "default": "90",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaWorld.ItemOrigin.Enable",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Days an item origin is kept",
+        "fr": "Jours de conservation de l'origine des objets",
+        "ru": "Сколько дней хранить происхождение вещей",
+        "zh": "物品来源保留天数",
+        "de": "Tage, die eine Gegenstandsherkunft aufbewahrt wird"
+      },
+      "help": {
+        "en": "New in 3.3. 90 by default; 0 = kept for ever.",
+        "fr": "Nouveau en 3.3. 90 par défaut ; 0 = gardé pour toujours.",
+        "ru": "Новое в 3.3. По умолчанию 90; 0 = хранить всегда.",
+        "zh": "3.3 新增。默认 90；0 = 永久保留。",
+        "de": "Neu in 3.3. Standard: 90; 0 = für immer aufbewahrt."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaWorld.ItemEvent.Enable",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "bool",
+      "when": "restart",
+      "default": "1",
+      "label": {
+        "en": "Gear history",
+        "fr": "Historique de l'équipement",
+        "ru": "История снаряжения",
+        "zh": "装备历史",
+        "de": "Ausrüstungsverlauf"
+      },
+      "help": {
+        "en": "New in 3.3.1. Keeps the last gear events of each character (piece worn, enchantment put on) for the dashboard's character sheet. On by default.",
+        "fr": "Nouveau en 3.3.1. Garde les derniers événements d'équipement de chaque personnage (pièce portée, enchantement posé) pour la fiche de personnage du dashboard. Activé par défaut.",
+        "ru": "Новое в 3.3.1. Хранит последние события снаряжения каждого персонажа (надетая вещь, наложенное зачарование) для листа персонажа на панели. По умолчанию включено.",
+        "zh": "3.3.1 新增。保存每个角色最近的装备事件（穿上的装备、附上的附魔），用于仪表盘的角色页。默认开启。",
+        "de": "Neu in 3.3.1. Bewahrt die letzten Ausrüstungsereignisse jedes Charakters (angelegtes Teil, aufgetragene Verzauberung) für den Charakterbogen des Dashboards auf. Standardmäßig an."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaWorld.ItemEvent.Keep",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "int",
+      "when": "restart",
+      "min": 10,
+      "max": 200,
+      "default": "20",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaWorld.ItemEvent.Enable",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Gear history length",
+        "fr": "Longueur de l'historique de l'équipement",
+        "ru": "Длина истории снаряжения",
+        "zh": "装备历史长度",
+        "de": "Länge des Ausrüstungsverlaufs"
+      },
+      "help": {
+        "en": "New in 3.3.1. Gear events kept per character (the dashboard shows the last 10); older ones are deleted every hour. 20 by default.",
+        "fr": "Nouveau en 3.3.1. Événements d'équipement gardés par personnage (le dashboard montre les 10 derniers) ; les plus anciens sont supprimés toutes les heures. 20 par défaut.",
+        "ru": "Новое в 3.3.1. Сколько событий снаряжения хранить на персонажа (панель показывает последние 10); более старые удаляются каждый час. По умолчанию 20.",
+        "zh": "3.3.1 新增。每个角色保留的装备事件数（仪表盘显示最近 10 条）；更早的每小时删除一次。默认 20。",
+        "de": "Neu in 3.3.1. Pro Charakter aufbewahrte Ausrüstungsereignisse (das Dashboard zeigt die letzten 10); ältere werden stündlich gelöscht. Standard: 20."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaEconomy.Events.Enable",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "bool",
+      "when": "restart",
+      "default": "1",
+      "label": {
+        "en": "Write formulas learned and enchantment orders for the dashboard",
+        "fr": "Écrire les formules apprises et les commandes d'enchantement pour le dashboard",
+        "ru": "Записывать выученные формулы и заказы зачарований для панели",
+        "zh": "为仪表盘记录学会的配方和附魔订单",
+        "de": "Gelernte Formeln und Verzauberungsaufträge für das Dashboard schreiben"
+      },
+      "help": {
+        "en": "New in 3.3.1. The server writes in the characters database the formulas a character learned beyond the trainers (from its bags, drawn, bought) and the enchantment orders an enchanter bot served, once a minute, off the world thread. On by default.",
+        "fr": "Nouveau en 3.3.1. Le serveur écrit dans la base des personnages les formules qu'un personnage a apprises hors des maîtres (depuis ses sacs, tirées, achetées) et les commandes d'enchantement servies par un bot enchanteur, une fois par minute, hors du fil du monde. Activé par défaut.",
+        "ru": "Новое в 3.3.1. Сервер записывает в базу персонажей формулы, выученные персонажем не у наставников (из сумок, выпавшие, купленные), и заказы зачарований, выполненные ботом-зачарователем, раз в минуту, вне потока мира. По умолчанию включено.",
+        "zh": "3.3.1 新增。服务器每分钟在角色数据库中记录角色在训练师之外学会的配方（来自背包、抽取、购买）以及附魔师机器人完成的附魔订单，不占用世界线程。默认开启。",
+        "de": "Neu in 3.3.1. Der Server schreibt einmal pro Minute, außerhalb des Welt-Threads, in die Charakterdatenbank, welche Formeln ein Charakter über die Lehrer hinaus gelernt hat (aus seinen Taschen, ausgelost, gekauft) und welche Verzauberungsaufträge ein Verzauberer-Bot erledigt hat. Standardmäßig an."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaEconomy.Events.PurgeDays",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "int",
+      "when": "reload",
+      "min": 0,
+      "max": 3650,
+      "default": "30",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaEconomy.Events.Enable",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Days an enchantment order row is kept",
+        "fr": "Jours de conservation d'une commande d'enchantement",
+        "ru": "Сколько дней хранить запись о заказе зачарования",
+        "zh": "附魔订单记录保留天数",
+        "de": "Tage, die ein Verzauberungsauftrag aufbewahrt wird"
+      },
+      "help": {
+        "en": "New in 3.3.1. 30 by default; 0 = kept for ever. The enchanters' totals are never purged by age.",
+        "fr": "Nouveau en 3.3.1. 30 par défaut ; 0 = gardé pour toujours. Les totaux des enchanteurs ne sont jamais purgés selon leur âge.",
+        "ru": "Новое в 3.3.1. По умолчанию 30; 0 = хранить всегда. Итоги зачарователей никогда не удаляются по возрасту.",
+        "zh": "3.3.1 新增。默认 30；0 = 永久保留。附魔师的汇总数据从不按时间清除。",
+        "de": "Neu in 3.3.1. Standard: 30; 0 = für immer aufbewahrt. Die Gesamtzahlen der Verzauberer werden nie nach Alter gelöscht."
+      }
+    },
+    {
+      "key": "AiPlayerbot.CoaEconomy.Events.FormulasPerCharacter",
+      "file": "playerbots.conf",
+      "group": "dashboard",
+      "kind": "int",
+      "when": "reload",
+      "min": 1,
+      "max": 10000,
+      "default": "300",
+      "offWhen": {
+        "key": "AiPlayerbot.CoaEconomy.Events.Enable",
+        "values": [
+          "0"
+        ]
+      },
+      "label": {
+        "en": "Formula rows kept per character",
+        "fr": "Formules gardées par personnage",
+        "ru": "Сколько записей о формулах хранить на персонажа",
+        "zh": "每个角色保留的配方记录数",
+        "de": "Pro Charakter aufbewahrte Formeln"
+      },
+      "help": {
+        "en": "New in 3.3.1. Each character keeps its last ones. 300 by default.",
+        "fr": "Nouveau en 3.3.1. Chaque personnage garde les dernières. 300 par défaut.",
+        "ru": "Новое в 3.3.1. Каждый персонаж хранит последние. По умолчанию 300.",
+        "zh": "3.3.1 新增。每个角色保留最近的记录。默认 300。",
+        "de": "Neu in 3.3.1. Jeder Charakter behält seine letzten. Standard: 300."
+      }
     }
   ],
   "overrides": [
@@ -4400,6 +5391,244 @@
         "fr": "Utilisé seulement quand les missions sont activées.",
         "ru": "Действует только при включённых заданиях.",
         "zh": "仅在采集任务开启时使用。"
+      }
+    },
+    {
+      "if": {
+        "CoA.CollectionsForBots": {
+          "min": 2
+        },
+        "AiPlayerbot.RandomBotTransmog": "1"
+      },
+      "warn": [
+        "CoA.CollectionsForBots",
+        "AiPlayerbot.RandomBotTransmog"
+      ],
+      "text": {
+        "en": "Every bot uses the collections, so the random bots will not be transmogrified: the two exclude each other.",
+        "fr": "Tous les bots utilisent les collections : les bots aléatoires ne seront pas transmogrifiés, les deux s'excluent.",
+        "ru": "Все боты используют коллекции, поэтому случайные боты не получат трансмог: одно исключает другое.",
+        "zh": "所有机器人都使用收藏，因此随机机器人不会被幻化：两者互相排斥。",
+        "de": "Alle Bots nutzen die Sammlungen, daher erhalten die Zufallsbots kein Transmog: Beides schließt sich aus."
+      },
+      "fix": {
+        "key": "CoA.CollectionsForBots",
+        "value": "1",
+        "label": {
+          "en": "Collections for my characters only (1)",
+          "fr": "Collections pour mes personnages seulement (1)",
+          "ru": "Коллекции только для моих персонажей (1)",
+          "zh": "仅为我的角色启用收藏（1）",
+          "de": "Sammlungen nur für meine Charaktere (1)"
+        }
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.LevelBrackets.Enabled": "1"
+      },
+      "warn": [
+        "AiPlayerbot.RandomBotMinLevelChance",
+        "AiPlayerbot.RandomBotMaxLevelChance",
+        "AiPlayerbot.DisableRandomLevels",
+        "AiPlayerbot.RandombotStartingLevel"
+      ],
+      "text": {
+        "en": "Level brackets are on: every 5 minutes they move bots between level ranges, so starting levels do not last.",
+        "fr": "Les tranches de niveau sont activées : toutes les 5 minutes elles déplacent des bots, les niveaux de départ ne durent pas.",
+        "ru": "Диапазоны уровней включены: каждые 5 минут боты перемещаются, начальные уровни не сохраняются.",
+        "zh": "等级区间已开启：它每 5 分钟在各等级区间之间调动机器人，因此初始等级不会持续。",
+        "de": "Stufenbereiche sind an: Alle 5 Minuten verschieben sie Bots zwischen den Bereichen, Startstufen halten also nicht."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.DisableRandomLevels": "0"
+      },
+      "warn": [
+        "AiPlayerbot.RandombotStartingLevel"
+      ],
+      "text": {
+        "en": "Only used while \"Same starting level for every bot\" is on.",
+        "fr": "Utilisé seulement quand « Même niveau de départ » est activé.",
+        "ru": "Действует, только если включён одинаковый начальный уровень.",
+        "zh": "仅在“所有机器人使用相同初始等级”开启时使用。",
+        "de": "Gilt nur, solange „Gleiche Startstufe für alle Bots“ an ist."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.DisableRandomLevels": "1"
+      },
+      "warn": [
+        "AiPlayerbot.RandomBotMinLevelChance",
+        "AiPlayerbot.RandomBotMaxLevelChance"
+      ],
+      "text": {
+        "en": "Ignored while \"Same starting level for every bot\" is on.",
+        "fr": "Ignoré tant que « Même niveau de départ » est activé.",
+        "ru": "Не действует при одинаковом начальном уровне.",
+        "zh": "在“所有机器人使用相同初始等级”开启时被忽略。",
+        "de": "Wird ignoriert, solange „Gleiche Startstufe für alle Bots“ an ist."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.LevelBrackets.Enabled": "0"
+      },
+      "warn": [
+        "AiPlayerbot.LevelBrackets.Dynamic.UseDynamicDistribution"
+      ],
+      "text": {
+        "en": "Only used while level brackets are on.",
+        "fr": "Utilisé seulement quand les tranches de niveau sont activées.",
+        "ru": "Действует только с диапазонами уровней.",
+        "zh": "仅在等级区间开启时使用。",
+        "de": "Gilt nur, solange die Stufenbereiche an sind."
+      }
+    },
+    {
+      "if": {
+        "Dynamic.XP.Preset": "0",
+        "Dynamic.XP.Rate": "0"
+      },
+      "warn": [
+        "Dynamic.XP.Preset"
+      ],
+      "text": {
+        "en": "Rate 0 means the per-level curve, which is switched off below: this gives normal XP.",
+        "fr": "Le taux 0 utilise la courbe par niveau, désactivée plus bas : l'XP reste normale.",
+        "ru": "Множитель 0 — это кривая, которая выключена ниже: опыт будет обычным.",
+        "zh": "倍率 0 表示按等级曲线，但该曲线已在下方关闭：结果为正常经验。",
+        "de": "Rate 0 bedeutet die Kurve pro Stufe, die unten ausgeschaltet ist: Das ergibt normale EP."
+      }
+    },
+    {
+      "if": {
+        "BotMinds.Enable": "0"
+      },
+      "warn": [
+        "BotMinds.Model",
+        "BotMinds.ReplyChance.Say",
+        "BotMinds.Ambient.Chance"
+      ],
+      "text": {
+        "en": "LLM chat is off, so this has no effect.",
+        "fr": "La discussion IA est désactivée : sans effet.",
+        "ru": "Чат ИИ выключен — не действует.",
+        "zh": "LLM 聊天已关闭，此项无效。",
+        "de": "Der LLM-Chat ist aus, daher hat das keine Wirkung."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.SyncLevelWithPlayers": "1"
+      },
+      "warn": [
+        "AiPlayerbot.LevelBrackets.Enabled"
+      ],
+      "text": {
+        "en": "\"New bots not above the players\" only sets the level of a bot when it is created: level brackets still move bots between ranges every 5 minutes.",
+        "fr": "« Nouveaux bots pas au-dessus des joueurs » ne fixe le niveau qu'à la création d'un bot : les tranches de niveau déplacent toujours des bots toutes les 5 minutes.",
+        "ru": "«Новые боты не выше игроков» задаёт уровень только при создании бота: диапазоны уровней всё равно перемещают ботов каждые 5 минут.",
+        "zh": "“新机器人不高于玩家等级”只在创建机器人时设定其等级：等级区间仍会每 5 分钟在各区间之间调动机器人。",
+        "de": "„Neue Bots nicht über den Spielern“ legt die Stufe eines Bots nur beim Erstellen fest: Die Stufenbereiche verschieben weiterhin alle 5 Minuten Bots."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.EnablePeriodicOnlineOffline": "0"
+      },
+      "warn": [
+        "AiPlayerbot.OnlineSelection.FollowPlayerLevels",
+        "AiPlayerbot.OnlineSelection.LevelWindow"
+      ],
+      "text": {
+        "en": "No effect while \"Bots log in and out in turns\" is off: the same bots stay online, there is nobody to pick. The \"Bots around my level\" recipe turns both on.",
+        "fr": "Sans effet tant que « Les bots se connectent à tour de rôle » est désactivé : les mêmes bots restent en ligne, il n'y a personne à choisir. La recette « Bots autour de mon niveau » active les deux.",
+        "ru": "Не действует, пока «Боты заходят в игру по очереди» выключено: онлайн всегда одни и те же боты. Рецепт «Боты около моего уровня» включает оба.",
+        "zh": "“机器人轮流上下线”关闭时无效：在线的始终是同一批机器人，没有可挑选的对象。“机器人接近我的等级”方案会同时开启两者。",
+        "de": "Ohne Wirkung, solange „Bots loggen sich abwechselnd ein und aus“ aus ist: Dieselben Bots bleiben online, es gibt niemanden zur Auswahl. Die fertige Einstellung „Bots in meiner Stufennähe“ schaltet beides ein."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.OnlineSelection.FollowPlayerLevels": "0"
+      },
+      "warn": [
+        "AiPlayerbot.OnlineSelection.LevelWindow"
+      ],
+      "text": {
+        "en": "Only used while \"Bots online around my level\" is on.",
+        "fr": "Utilisé seulement quand « Bots en ligne autour de mon niveau » est activé.",
+        "ru": "Действует только с «Боты онлайн около моего уровня».",
+        "zh": "仅在“在线机器人接近我的等级”开启时使用。",
+        "de": "Gilt nur, solange „Bots online in meiner Stufennähe“ an ist."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.CoaRulesetForBots": "0"
+      },
+      "warn": [
+        "AiPlayerbot.CoaRulesetHighRiskPct",
+        "AiPlayerbot.CoaRulesetWarModePct"
+      ],
+      "text": {
+        "en": "Only used while \"Bots in High Risk or War Mode\" is on.",
+        "fr": "Utilisé seulement quand « Bots en High Risk ou War Mode » est activé.",
+        "ru": "Действует только с «Боты в High Risk или War Mode».",
+        "zh": "仅在“机器人处于 High Risk 或 War Mode”开启时使用。",
+        "de": "Gilt nur, solange „Bots in High Risk oder Kriegsmodus“ an ist."
+      }
+    },
+    {
+      "if": {
+        "HighRisk.Losses": "0"
+      },
+      "warn": [
+        "HighRisk.GearChance",
+        "HighRisk.ResourceChance",
+        "HighRisk.GoldChance"
+      ],
+      "text": {
+        "en": "Only used while the High Risk losses are on.",
+        "fr": "Utilisé seulement quand les pertes High Risk sont activées.",
+        "ru": "Действует только при включённых потерях High Risk.",
+        "zh": "仅在 High Risk 掉落开启时使用。",
+        "de": "Gilt nur, solange die High-Risk-Verluste an sind."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.RandomBotJoinBG": "0"
+      },
+      "warn": [
+        "AiPlayerbot.RandomBotAutoJoinBG"
+      ],
+      "text": {
+        "en": "Only used while bots join battlegrounds.",
+        "fr": "Utilisé seulement quand les bots rejoignent les champs de bataille.",
+        "ru": "Действует только когда боты участвуют в полях боя.",
+        "zh": "仅在机器人参加战场时使用。",
+        "de": "Gilt nur, solange Bots Schlachtfeldern beitreten."
+      }
+    },
+    {
+      "if": {
+        "AiPlayerbot.Missions.Enable": "0"
+      },
+      "warn": [
+        "AiPlayerbot.Missions.MaxPerPlayer",
+        "AiPlayerbot.Missions.MaxMinutes",
+        "AiPlayerbot.Missions.TeleportToSpot"
+      ],
+      "text": {
+        "en": "Only used while the missions are on.",
+        "fr": "Utilisé seulement quand les missions sont activées.",
+        "ru": "Действует только при включённых заданиях.",
+        "zh": "仅在采集任务开启时使用。",
+        "de": "Gilt nur, solange die Missionen an sind."
       }
     }
   ],

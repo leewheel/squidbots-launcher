@@ -75,7 +75,9 @@ public sealed class AppServices
         Server.StartMarkedRealmsAsync = progress => Realms.StartMarkedAsync(progress);
         //End By leewheel
         Backup = new BackupService(Paths, Repack, Log);
-        Client = new ClientService(Paths, Config, Repack, Log);
+        //By leewheel 20261228 客户端启动exe随设置页 32/64 位选择变化，注入设置仓库
+        Client = new ClientService(Paths, Config, Repack, Log, SettingsStore);
+        //End By leewheel
         ServerConfig = new ServerConfigService(Paths, Realms, Log);
         Diagnostics = new DiagnosticsService(Paths, Config, Repack, Server, Client, Log);
         Update = new UpdateService(Paths, Config, Settings, Log, s => SettingsStore.Save(s), Server);

@@ -40,6 +40,9 @@ public sealed class UpdateViewModel : PageViewModel
         OpenReleasePageCommand = new RelayCommand(() => OpenUrl(DisplayRelease is { HtmlUrl.Length: > 0 } r ? r.HtmlUrl : "https://github.com/leewheel/azerothcore-wotlk-coa/releases"));
         OpenHistoryCommand = new RelayCommand(() => Ui.OpenFolder(App.Update.StateDir));
         OpenDownloadFolderCommand = new RelayCommand(() => Ui.OpenFolder(App.Update.DownloadCacheRoot));
+        //By leewheel 20261228 更新说明一键复制，方便玩家把更新文档发给别人或留存
+        CopyNotesCommand = new RelayCommand(CopyNotes, () => CanCopyNotes);
+        //End By leewheel
 
         //By leewheel 20261224 启动器自更新：检查（launcher:check）与执行换手（launcher:install）
         CheckLauncherCommand = new AsyncCommand(() => AutoCheckLauncherAsync(true), () => !LauncherBusy && !IsBusy, ex => Ui.Error("检测启动器更新失败", ex.Message));
@@ -254,6 +257,9 @@ public sealed class UpdateViewModel : PageViewModel
     public ICommand OpenReleasePageCommand { get; }
     public ICommand OpenHistoryCommand { get; }
     public ICommand OpenDownloadFolderCommand { get; }
+    //By leewheel 20261228 更新说明一键复制命令
+    public ICommand CopyNotesCommand { get; }
+    //End By leewheel
 
     // ---------------------------------------------------------------- 版本信息
     private string _currentVersion = "未标注";
@@ -278,14 +284,14 @@ public sealed class UpdateViewModel : PageViewModel
         : (string.IsNullOrWhiteSpace(BotsText) ? CoreText : $"{CoreText}  ·  {BotsText}");
 
     private ReleaseInfo _latest;
-    public ReleaseInfo Latest { get => _latest; private set { if (Set(ref _latest, value)) { Raise(nameof(LatestVersion)); Raise(nameof(LatestDate)); Raise(nameof(LatestDateText)); Raise(nameof(Notes)); } } }
+    public ReleaseInfo Latest { get => _latest; private set { if (Set(ref _latest, value)) { Raise(nameof(LatestVersion)); Raise(nameof(LatestDate)); Raise(nameof(LatestDateText)); Raise(nameof(Notes)); Raise(nameof(CanCopyNotes)); } } }
 
     // 选中某个发布版本时下方「更新说明」显示该版本的说明（原版点列表任意版本可看它的说明），未选中显示最新版
     private ReleaseInfo _selectedRelease;
     public ReleaseInfo SelectedRelease
     {
         get => _selectedRelease;
-        set { if (Set(ref _selectedRelease, value)) { Raise(nameof(DisplayRelease)); Raise(nameof(NotesTitle)); Raise(nameof(Notes)); } }
+        set { if (Set(ref _selectedRelease, value)) { Raise(nameof(DisplayRelease)); Raise(nameof(NotesTitle)); Raise(nameof(Notes)); Raise(nameof(CanCopyNotes)); } }
     }
     public ReleaseInfo DisplayRelease => SelectedRelease ?? Latest;
     public string NotesTitle => DisplayRelease == null ? "更新说明" : $"更新说明 · {DisplayRelease.Version}";
@@ -294,6 +300,23 @@ public sealed class UpdateViewModel : PageViewModel
     public string LatestDate => Latest?.DateText ?? "";
     public string LatestDateText => string.IsNullOrWhiteSpace(LatestDate) ? "" : $"({LatestDate})";
     public string Notes => string.IsNullOrWhiteSpace(DisplayRelease?.Notes) ? "（这个版本没有写更新说明）" : ReleaseUpdate.PlainNotes(DisplayRelease.Notes);
+    //By leewheel 20261228 只有当前展示的版本真有更新说明时才允许一键复制，避免复制占位提示
+    public bool CanCopyNotes => !string.IsNullOrWhiteSpace(DisplayRelease?.Notes);
+
+    private void CopyNotes()
+    {
+        if (!CanCopyNotes) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(Notes);
+            Ui.Toast("更新说明已复制到剪贴板，可以直接粘贴。", "ok");
+        }
+        catch (Exception ex)
+        {
+            Ui.Toast("复制到剪贴板失败：" + ex.Message, "warn");
+        }
+    }
+    //End By leewheel
 
     private string _statusText = "正在检查更新…";
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }

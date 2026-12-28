@@ -1,16 +1,18 @@
 //By leewheel 20261227 启动器自更新多通道测速下载（移植自原版 Electron launcher-selfupdate.cjs 的成熟做法）：
 //  1) 候选 = GitHub 官方直链 + 实测可用镜像前缀；无 SHA256 时禁用镜像，只走官方；
-//  2) 并发探测（上限 8、先到先收）按首字节延迟排序，选最快的那个源；
-//  3) 只在「同一个最快源」上开 4 段 Range 并发（多源分片会被最慢的源拖垮，旧版实弹慢 20 倍）；
-//  4) 失败自动切下一个源，全程由调用方做体积 + PE 头 + SHA256 强校验，镜像只做传输加速。
+//  2) 并发探测（先到先收）按吞吐优先排序，镜像先取最低 TCP 延迟 IP；
+//  3) 只在「同一个最快源」上开 2 段 Range 并发（多源分片会被最慢的源拖垮，旧版实弹慢 20 倍）；
+//  4) 传输中变慢自动重测最快 IP 切主线路并断点续传，全程由调用方做体积 + 文件头 + SHA256 强校验，镜像只做传输加速。
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,6 +21,75 @@ namespace COALauncher.Services;
 internal static class UpdateSources
 {
     private const string UserAgent = "CoA-Launcher-SelfUpdate";
+    //By leewheel 20261228 线路按「最低 TCP 连接延迟 + 实测吞吐」动态择优：
+    //  ICMP ping 低不等于 HTTPS 吞吐高（本仓实测 github.com 首字节极快但随后被限速），
+    //  因此对每个镜像域名解析出的 IP 逐个测 TCP 443 握手耗时，锁最快 IP 直连；
+    //  ConnectCallback 保留原域名 Host/SNI，避免 CDN 节点因 SNI 不匹配返回 403/404。
+    //  下载中每 2.5~3 秒用瞬时速率判「线路变慢」，主动重测最快 IP 切主线路并断点续传。
+    public enum FileKind { Exe, Zip }
+
+    private const int ReadWatchdogMs = 5000;         // 单次读 5 秒无数据即判半开连接，断线续传/切源
+    private const long SlowBytesPerSec = 64 * 1024;  // 连续约 2.5 秒低于 64KB/s 判「线路变慢」
+    private const int MaxRouteSwitch = 3;            // 单次下载最多主动切线 3 次，防抖动死循环
+    private static readonly TimeSpan IpCacheTtl = TimeSpan.FromSeconds(60);
+    private static readonly ConcurrentDictionary<string, (IPAddress Ip, DateTime At)> FastIpCache = new(StringComparer.OrdinalIgnoreCase);
+
+    // 专用于「线路没断但明显变慢」，外层收到后重测最快 IP 且**不清 .part/.seg**，换线断点续传
+    internal sealed class SlowLinkException : IOException
+    {
+        public SlowLinkException(string message) : base(message) { }
+    }
+
+    private sealed class SpeedWindow
+    {
+        private readonly List<(DateTime At, long Bytes)> _samples = new();
+        private readonly object _gate = new();
+
+        public void Add(long totalBytes)
+        {
+            lock (_gate)
+            {
+                var now = DateTime.UtcNow;
+                if (_samples.Count > 0 && totalBytes <= _samples[^1].Bytes) return;
+                _samples.Add((now, totalBytes));
+                while (_samples.Count > 1 && (now - _samples[0].At).TotalSeconds > 3.0) _samples.RemoveAt(0);
+            }
+        }
+
+        // 瞬时速率（字节/秒），样本不足时用累计平均兜底，避免刚开局显示 0.0 MB/s
+        public double BytesPerSec(long totalBytes, DateTime started)
+        {
+            lock (_gate)
+            {
+                if (_samples.Count >= 2)
+                {
+                    var secs = (_samples[^1].At - _samples[0].At).TotalSeconds;
+                    if (secs >= 0.1) return Math.Max(0, (_samples[^1].Bytes - _samples[0].Bytes) / secs);
+                }
+            }
+            var elapsed = (DateTime.UtcNow - started).TotalSeconds;
+            return elapsed > 0.02 ? totalBytes / elapsed : 0;
+        }
+
+        // 窗口覆盖 ≥2.5 秒且瞬时速率低于阈值时判慢；按时间判而不是按样本数，极慢链路也能及时触发
+        public bool IsSlow(out double speed)
+        {
+            lock (_gate)
+            {
+                var now = DateTime.UtcNow;
+                while (_samples.Count > 1 && (now - _samples[0].At).TotalSeconds > 3.0) _samples.RemoveAt(0);
+                if (_samples.Count < 2) { speed = 0; return false; }
+                var first = _samples[0];
+                var last = _samples[^1];
+                var secs = (last.At - first.At).TotalSeconds;
+                speed = secs >= 0.1 ? Math.Max(0, (last.Bytes - first.Bytes) / secs) : 0;
+                return (now - first.At).TotalSeconds >= 2.5 && speed < SlowBytesPerSec;
+            }
+        }
+
+        public void Reset() { lock (_gate) _samples.Clear(); }
+    }
+    //End By leewheel
     // 2026-12-27 4MB 实测：1段 2.85 MB/s、2段 2.55 MB/s、4段 0.28 MB/s、8段 0.29 MB/s、16段 1.11 MB/s
     // 高并发反而被「某一段偶发卡 14 秒」的木桶效应拖死，故取 2 段 + 4 秒慢连接看门狗断线续传。
     private const int DownloadSegments = 2;
@@ -58,13 +129,76 @@ internal static class UpdateSources
         && (u.Scheme == Uri.UriSchemeHttps)
         && AllowedMirrorHosts.Contains(u.Host);
 
-    private static HttpClient NewClient()
+    //By leewheel 20261228 pinnedIp 非空时锁该 IP 建 TCP 连接，SNI/Host 仍为原域名
+    private static HttpClient NewClient(IPAddress pinnedIp = null)
     {
-        var client = new HttpClient(new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All })
-        { Timeout = TimeSpan.FromMinutes(5) };
+        HttpMessageHandler handler = pinnedIp == null
+            ? new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All }
+            : new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.All,
+                ConnectCallback = async (ctx, ct) =>
+                {
+                    // 只对已测出的目标端口（443）锁 IP；若重定向到别的主机，仍按原域名正常解析
+                    var ip = ctx.DnsEndPoint.Port == 443 ? pinnedIp : null;
+                    var socket = new Socket(ip?.AddressFamily ?? AddressFamily.InterNetwork,
+                        SocketType.Stream, ProtocolType.Tcp);
+                    try
+                    {
+                        if (ip != null)
+                            await socket.ConnectAsync(new IPEndPoint(ip, ctx.DnsEndPoint.Port), ct).ConfigureAwait(false);
+                        else
+                            await socket.ConnectAsync(ctx.DnsEndPoint.Host, ctx.DnsEndPoint.Port, ct).ConfigureAwait(false);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch { socket.Dispose(); throw; }
+                }
+            };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         return client;
     }
+
+    /// <summary>测某域名 TCP 443 握手最快的 IP（等价 ping，无需管理员权限）；2.5 秒先到先收。</summary>
+    private static async Task<IPAddress> ResolveFastestIpAsync(string host, bool forceRefresh, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return null;
+        if (!forceRefresh && FastIpCache.TryGetValue(host, out var cached) && DateTime.UtcNow - cached.At < IpCacheTtl)
+            return cached.Ip;
+        IPAddress[] ips;
+        try { ips = await Dns.GetHostAddressesAsync(host, token).ConfigureAwait(false); }
+        catch { return null; }
+        if (ips.Length == 0) return null;
+        if (ips.Length == 1) { FastIpCache[host] = (ips[0], DateTime.UtcNow); return ips[0]; }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var tasks = ips.Select(async ip =>
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(new IPEndPoint(ip, 443), cts.Token).ConfigureAwait(false);
+                return (Ip: ip, Rtt: sw.ElapsedMilliseconds);
+            }
+            catch { return (Ip: ip, Rtt: long.MaxValue); }
+        }).ToArray();
+        await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(2500, cts.Token)).ConfigureAwait(false);
+        cts.Cancel();
+        var best = tasks.Where(t => t.IsCompletedSuccessfully).Select(t => t.Result)
+            .Where(r => r.Rtt < long.MaxValue).OrderBy(r => r.Rtt).Select(r => r.Ip).FirstOrDefault() ?? ips[0];
+        FastIpCache[host] = (best, DateTime.UtcNow);
+        return best;
+    }
+
+    private static IPAddress PinnedIpFor(string url)
+    {
+        // 只给白名单镜像锁 IP；官方 github.com 走正常 DNS，避免影响 302 到 Azure Blob 的重定向
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
+        return IsAllowedMirror(url) ? FastIpCache.TryGetValue(u.Host, out var hit) ? hit.Ip : null : null;
+    }
+    //End By leewheel
 
     /// <summary>生成候选下载地址：官方直链优先，随后前 4 个镜像 + 其余镜像（探测名额只取前 9 个）。</summary>
     public static List<string> BuildCandidates(string officialUrl, string sha256, int probeLimit = 12)
@@ -86,6 +220,7 @@ internal static class UpdateSources
     private sealed class Probe
     {
         public string Url;
+        public IPAddress PinnedIp;
         public bool Ok;
         public long FirstByteMs;
         public double KBps;
@@ -96,13 +231,15 @@ internal static class UpdateSources
     {
         public List<string> Ordered = new();
         public List<string> Fast = new(); // 实测吞吐 ≥200KB/s 的源，够 2 个才启用多站点分块
+        public string FastestRoute = "";  // 供界面显示当前最快线路（域名 + 锁定 IP）
     }
 
     /// <summary>
     /// 并发探测候选源并按吞吐优先排序（先到先收：首个成功后最多再等 grace 毫秒，不等最慢的耗满）。
-    /// 探测头 256KB 并校验 MZ，避免把返回错误页的镜像当成可用源。
+    /// 镜像先取 TCP 443 握手最快的 IP 再探测；探测头 256KB 并校验 MZ（exe）/ PK（zip），避免错误页混入。
     /// </summary>
-    public static async Task<RankResult> RankAsync(IEnumerable<string> urls, CancellationToken token, Action<string> log = null)
+    public static async Task<RankResult> RankAsync(IEnumerable<string> urls, CancellationToken token, Action<string> log = null,
+        FileKind kind = FileKind.Exe, bool forceRefreshIp = false)
     {
         var head = urls.Take(12).ToArray();
         var tail = urls.Skip(12).ToArray();
@@ -112,7 +249,8 @@ internal static class UpdateSources
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var graceTimer = new Timer(_ => done.TrySetResult(), null, Timeout.Infinite, Timeout.Infinite);
-        var hardTimer = new Timer(_ => done.TrySetResult(), null, 6000, Timeout.Infinite);
+        //By leewheel 20261228 硬窗口放宽到 9 秒：TCP RTT 选 IP（≤2.5s）+ 256KB 探测（≤6s）叠加，避免收摊过早
+        var hardTimer = new Timer(_ => done.TrySetResult(), null, 9000, Timeout.Infinite);
         int cursor = 0, finished = 0;
         var graceArmed = 0;
 
@@ -122,7 +260,13 @@ internal static class UpdateSources
             {
                 int idx = Interlocked.Increment(ref cursor) - 1;
                 if (idx >= head.Length) return;
-                var row = await ProbeAsync(head[idx], cts.Token).ConfigureAwait(false);
+                var url = head[idx];
+                //By leewheel 20261228 镜像按最低 TCP 延迟锁 IP；官方直连保留默认 DNS 解析
+                IPAddress pinned = null;
+                if (IsAllowedMirror(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                    pinned = await ResolveFastestIpAsync(uri.Host, forceRefreshIp, cts.Token).ConfigureAwait(false);
+                var row = await ProbeAsync(url, pinned, cts.Token, kind).ConfigureAwait(false);
+                row.PinnedIp = pinned;
                 probes[idx] = row;
                 if (row.Ok && Interlocked.Exchange(ref graceArmed, 1) == 0)
                     graceTimer.Change(2000, Timeout.Infinite); // 首个成功后最多再等 2s
@@ -151,31 +295,35 @@ internal static class UpdateSources
         var missed = ByConfigOrder(head.Where((_, i) => probes[i] == null));
         var ordered = good.Concat(slow).Concat(dead).Concat(missed).Concat(tail).ToList();
         var fast = ok.Where(p => p.KBps >= 200).Select(p => p.Url).ToList();
+        var route = "";
         if (known.Count > 0)
         {
             var fastest = ok.FirstOrDefault();
             var host = fastest != null ? new Uri(fastest.Url).Host : "无";
-            log?.Invoke($"镜像测速完成：探测 {known.Count} 个源，可用 {ok.Count} 个，最快 {host}（{fastest?.KBps:F0} KB/s，首字节 {fastest?.FirstByteMs ?? 0}ms）");
+            route = fastest != null ? $"{host}（{fastest.PinnedIp?.ToString() ?? "默认解析"}）" : "";
+            log?.Invoke($"镜像测速完成：探测 {known.Count} 个源，可用 {ok.Count} 个，最快 {route}（{fastest?.KBps:F0} KB/s，首字节 {fastest?.FirstByteMs ?? 0}ms）");
         }
-        return new RankResult { Ordered = ordered, Fast = fast };
+        return new RankResult { Ordered = ordered, Fast = fast, FastestRoute = route };
     }
 
-    private static async Task<Probe> ProbeAsync(string url, CancellationToken token)
+    private static async Task<Probe> ProbeAsync(string url, IPAddress pinnedIp, CancellationToken token, FileKind kind)
     {
         var sw = Stopwatch.StartNew();
         long firstByteMs = -1, got = 0;
         int head0 = -1, head1 = -1;
         try
         {
-            using var client = NewClient();
+            using var client = NewClient(pinnedIp);
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            readCts.CancelAfter(6000);
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Range = new RangeHeaderValue(0, 262143);
-            using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, readCts.Token).ConfigureAwait(false);
             if ((int)res.StatusCode >= 300) return new Probe { Url = url, Error = "HTTP " + (int)res.StatusCode };
-            await using var stream = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            await using var stream = await res.Content.ReadAsStreamAsync(readCts.Token).ConfigureAwait(false);
             var buf = new byte[16384];
             int read;
-            while ((read = await stream.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+            while ((read = await stream.ReadAsync(buf, readCts.Token).ConfigureAwait(false)) > 0)
             {
                 if (firstByteMs < 0) firstByteMs = sw.ElapsedMilliseconds;
                 if (head0 < 0) head0 = buf[0];
@@ -183,8 +331,13 @@ internal static class UpdateSources
                 got += read;
                 if (got >= 262144 || sw.ElapsedMilliseconds >= 6000) break;
             }
-            if (got < 2 || head0 != 'M' || head1 != 'Z') return new Probe { Url = url, Error = "非 exe 内容" };
+            var magicOk = kind == FileKind.Zip ? (head0 == 'P' && head1 == 'K') : (head0 == 'M' && head1 == 'Z');
+            if (got < 2 || !magicOk) return new Probe { Url = url, Error = kind == FileKind.Zip ? "非 zip 内容" : "非 exe 内容" };
             return new Probe { Url = url, Ok = true, FirstByteMs = firstByteMs, KBps = got / 1024.0 / Math.Max(0.05, sw.Elapsed.TotalSeconds) };
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return new Probe { Url = url, Error = "探测超时" };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -193,17 +346,21 @@ internal static class UpdateSources
     }
 
     /// <summary>
-    /// 按测速顺序逐源尝试下载到 partPath；最快源上开 4 段 Range 并发，失败自动切下一源。
-    /// 调用方负责最终的体积 / PE / SHA256 校验。
+    /// 按「最低 TCP 延迟 + 实测吞吐」选主线路，最快源上开 2 段 Range 并发；
+    /// 传输中若连续约 2.5 秒瞬时速率低于阈值，主动重测最快 IP 切主线路并断点续传，失败才切下一源。
+    /// 调用方负责最终的体积 / 文件头 / SHA256 校验。
     /// </summary>
     public static async Task<string> DownloadFastestAsync(
         string officialUrl, string sha256, string partPath, long expectedSize,
-        Action<long, long, double> onProgress, CancellationToken token, Action<string> log = null)
+        Action<long, long, double> onProgress, CancellationToken token, Action<string> log = null,
+        FileKind kind = FileKind.Exe, Action<string> onRoute = null)
     {
         var candidates = BuildCandidates(officialUrl, sha256);
-        var ranked = await RankAsync(candidates, token, log).ConfigureAwait(false);
+        var ranked = await RankAsync(candidates, token, log, kind).ConfigureAwait(false);
         var ordered = ranked.Ordered;
         var failures = new List<string>();
+        var switches = 0;
+        onRoute?.Invoke(ranked.FastestRoute);
 
         // 「多站点动态抢块」仅在至少 2 个站点实测 ≥200KB/s 时启用：
         // 否则把慢源混进来反而拖累（实测单源 cdn.gh-proxy.com 8.6MB/s，混入 0.1MB/s 源后被拖到 0.46MB/s）。
@@ -215,6 +372,7 @@ internal static class UpdateSources
             try
             {
                 log?.Invoke($"多站点动态分块下载：{hosts}");
+                onRoute?.Invoke($"多站点并行：{hosts}");
                 await DownloadMultiSourceBlocksAsync(workers, partPath, expectedSize, onProgress, token).ConfigureAwait(false);
                 log?.Invoke($"多站点分块下载完成：{hosts}");
                 return workers[0];
@@ -228,33 +386,60 @@ internal static class UpdateSources
             }
         }
 
-        foreach (var url in ordered)
+        //By leewheel 20261228 慢速主动切线：不删 .part/.seg，换源后按同一区间 Range 续传，
+        //  只在尚未判慢的线路里重测最快 IP，避免来回抖动死循环。
+        var idx = 0;
+        while (idx < ordered.Count)
         {
             token.ThrowIfCancellationRequested();
+            var url = ordered[idx];
             var host = new Uri(url).Host;
+            var pinned = PinnedIpFor(url);
+            var route = $"{host}{(pinned != null ? $"（{pinned}）" : "")}";
             try
             {
+                onRoute?.Invoke(route);
                 if (expectedSize >= 8 * 1024 * 1024)
-                    await DownloadSegmentedAsync(url, partPath, expectedSize, onProgress, token).ConfigureAwait(false);
+                    await DownloadSegmentedAsync(url, pinned, partPath, expectedSize, onProgress, token).ConfigureAwait(false);
                 else
-                    await DownloadSingleAsync(url, partPath, expectedSize, onProgress, token).ConfigureAwait(false);
-                log?.Invoke($"下载完成，来源：{host}");
+                    await DownloadSingleAsync(url, pinned, partPath, expectedSize, onProgress, token).ConfigureAwait(false);
+                log?.Invoke($"下载完成，来源：{route}");
                 return url;
+            }
+            catch (SlowLinkException ex)
+            {
+                failures.Add($"{route}: {ex.Message}");
+                switches++;
+                if (switches >= MaxRouteSwitch)
+                {
+                    log?.Invoke($"主动切线已达 {MaxRouteSwitch} 次，按剩余顺序继续");
+                    idx++;
+                    continue;
+                }
+                onRoute?.Invoke("线路变慢，正在重测最快线路…");
+                log?.Invoke($"线路 {route} 变慢（{ex.Message}），重测最快 IP 后断点续传");
+                var remaining = ordered.Where((_, i) => i != idx).ToArray();
+                if (remaining.Length == 0) break;
+                var reRank = await RankAsync(remaining, token, log, kind, forceRefreshIp: true).ConfigureAwait(false);
+                ordered = reRank.Ordered;
+                idx = 0;
+                onRoute?.Invoke(reRank.FastestRoute);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                failures.Add($"{host}: {ex.Message}");
-                log?.Invoke($"来源 {host} 失败（{ex.Message}），切换下一个通道");
-                CleanupSegments(partPath, MaxSegments);
+                failures.Add($"{route}: {ex.Message}");
+                log?.Invoke($"来源 {route} 失败（{ex.Message}），切换下一个通道");
+                idx++;
             }
         }
         var detail = failures.Count > 4 ? string.Join("；", failures.Take(4)) + $" 等 {failures.Count} 个源" : string.Join("；", failures);
+        CleanupSegments(partPath, MaxSegments);
         throw new InvalidOperationException($"所有下载通道均失败：{detail}");
     }
+    //End By leewheel
 
     private const int BlockSize = 1024 * 1024;        // 1MB/块：块够细才能让快源多领、慢源少领
-    private const int BlockTimeoutMs = 6000;          // 单块 6 秒超时，超时退回队列重派
 
     private static string BlockDir(string partPath) => partPath + ".blocks";
     private static string BlockPath(string partPath, int idx) => Path.Combine(BlockDir(partPath), idx.ToString("D4"));
@@ -281,7 +466,8 @@ internal static class UpdateSources
 
         async Task Worker(string url)
         {
-            using var client = NewClient();
+            //By leewheel 20261228 每个站点锁各自最优 IP，并给单次读加 5 秒看门狗，防半开连接卡死
+            using var client = NewClient(PinnedIpFor(url));
             while (true)
             {
                 token.ThrowIfCancellationRequested();
@@ -307,14 +493,19 @@ internal static class UpdateSources
                         var buf = new byte[65536];
                         int read;
                         long got = 0;
-                        var win = DateTime.UtcNow;
-                        while ((read = await src.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        readCts.CancelAfter(ReadWatchdogMs);
+                        while (true)
                         {
+                            try { read = await src.ReadAsync(buf, readCts.Token).ConfigureAwait(false); }
+                            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                            {
+                                throw new IOException("块连接卡住，退回队列重派");
+                            }
+                            if (read <= 0) break;
+                            readCts.CancelAfter(ReadWatchdogMs);
                             await dst.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
                             got += read;
-                            if ((DateTime.UtcNow - win).TotalMilliseconds >= BlockTimeoutMs)
-                                throw new IOException("块下载超时");
-                            win = DateTime.UtcNow;
                         }
                         await dst.FlushAsync(token).ConfigureAwait(false);
                         dst.Close();
@@ -359,7 +550,10 @@ internal static class UpdateSources
             try { if (File.Exists(partPath + ".seg" + i)) File.Delete(partPath + ".seg" + i); } catch { }
     }
 
-    private static async Task DownloadSegmentedAsync(string url, string partPath, long size, Action<long, long, double> onProgress, CancellationToken token)
+    //By leewheel 20261228 分段下载：锁最低延迟 IP + 单次读 5 秒看门狗 + 3 秒滑动窗口瞬时速率；
+    //  半开连接必断线续传，持续偏慢抛 SlowLinkException 交由外层重测最快线路且保留 .seg 断点。
+    private static async Task DownloadSegmentedAsync(string url, IPAddress pinnedIp, string partPath, long size,
+        Action<long, long, double> onProgress, CancellationToken token)
     {
         const int segments = DownloadSegments;
         var chunk = size / segments;
@@ -371,7 +565,8 @@ internal static class UpdateSources
             ranges[i] = (from, to);
         }
         var done = new long[segments];
-        var sw = Stopwatch.StartNew();
+        var started = DateTime.UtcNow;
+        var window = new SpeedWindow();
         var progressLock = new object();
 
         async Task Segment(int i)
@@ -387,7 +582,7 @@ internal static class UpdateSources
                 if (start > to) return; // 该段已下完
                 try
                 {
-                    using var client = NewClient();
+                    using var client = NewClient(pinnedIp);
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
                     req.Headers.Range = new RangeHeaderValue(start, to);
                     using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -398,11 +593,22 @@ internal static class UpdateSources
                         FileAccess.Write, FileShare.None, 65536, true);
                     var buf = new byte[65536];
                     int read;
-                    // 慢连接看门狗：4 秒窗口不足 64KB 就断线续传，不让单条卡死连接拖垮整次下载
+                    // 慢连接看门狗：4 秒窗口不足 64KB 就断线续传；单次 Read 超过 5 秒无数据也强制断开
                     var winStart = DateTime.UtcNow;
                     long winBytes = 0;
-                    while ((read = await source.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    readCts.CancelAfter(ReadWatchdogMs);
+                    while (true)
                     {
+                        try { read = await source.ReadAsync(buf, readCts.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                        {
+                            //By leewheel 20261228 半开连接 5 秒无响应直接交外层重测最快 IP，
+                            //  不在废源上重试三轮耗掉十几秒；.seg 断点完整保留
+                            throw new SlowLinkException("连接 5 秒无响应，重测最快线路");
+                        }
+                        if (read <= 0) break;
+                        readCts.CancelAfter(ReadWatchdogMs);
                         await target.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
                         lock (progressLock) done[i] += read;
                         winBytes += read;
@@ -414,7 +620,10 @@ internal static class UpdateSources
                         }
                         long totalDone;
                         lock (progressLock) totalDone = done.Sum();
-                        onProgress?.Invoke(totalDone, size, totalDone / 1048576.0 / Math.Max(0.1, sw.Elapsed.TotalSeconds));
+                        window.Add(totalDone);
+                        onProgress?.Invoke(totalDone, size, window.BytesPerSec(totalDone, started) / 1048576.0);
+                        if (window.IsSlow(out var slowSpeed))
+                            throw new SlowLinkException($"瞬时速率 {slowSpeed / 1024.0:0} KB/s 持续偏慢");
                     }
                     await target.FlushAsync(token).ConfigureAwait(false);
                     target.Close();
@@ -422,6 +631,7 @@ internal static class UpdateSources
                         throw new IOException($"分段 {i + 1} 长度不符");
                     return;
                 }
+                catch (SlowLinkException) { throw; } // 慢速要直达外层重测切主线路，不能被续传重试吞掉
                 catch (OperationCanceledException) { throw; }
                 catch when (attempt < 2)
                 {
@@ -443,10 +653,13 @@ internal static class UpdateSources
         }
         CleanupSegments(partPath, segments);
     }
+    //End By leewheel
 
-    private static async Task DownloadSingleAsync(string url, string partPath, long expectedSize, Action<long, long, double> onProgress, CancellationToken token)
+    //By leewheel 20261228 小文件单连接同样加 5 秒读看门狗与瞬时速率判慢，避免 0.0 MB/s 长时间卡住
+    private static async Task DownloadSingleAsync(string url, IPAddress pinnedIp, string partPath, long expectedSize,
+        Action<long, long, double> onProgress, CancellationToken token)
     {
-        using var client = NewClient();
+        using var client = NewClient(pinnedIp);
         using var res = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         res.EnsureSuccessStatusCode();
         await using var source = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -454,12 +667,26 @@ internal static class UpdateSources
         var buf = new byte[65536];
         int read;
         long done = 0;
-        var sw = Stopwatch.StartNew();
-        while ((read = await source.ReadAsync(buf, token).ConfigureAwait(false)) > 0)
+        var started = DateTime.UtcNow;
+        var window = new SpeedWindow();
+        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        readCts.CancelAfter(ReadWatchdogMs);
+        while (true)
         {
+            try { read = await source.ReadAsync(buf, readCts.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new SlowLinkException("连接 5 秒无响应，重测最快线路");
+            }
+            if (read <= 0) break;
+            readCts.CancelAfter(ReadWatchdogMs);
             await target.WriteAsync(buf.AsMemory(0, read), token).ConfigureAwait(false);
             done += read;
-            onProgress?.Invoke(done, expectedSize, done / 1048576.0 / Math.Max(0.1, sw.Elapsed.TotalSeconds));
+            window.Add(done);
+            onProgress?.Invoke(done, expectedSize, window.BytesPerSec(done, started) / 1048576.0);
+            if (window.IsSlow(out var slowSpeed))
+                throw new SlowLinkException($"瞬时速率 {slowSpeed / 1048576.0:0.0} MB/s 持续偏慢");
         }
     }
+    //End By leewheel
 }

@@ -140,6 +140,19 @@
             </ListBox>
             <TextBlock Text="提示：其他页面也可以在上方导航直接切换，这里只决定每次打开落到哪一页。" Style="{StaticResource Small}" Margin="0,4,0,0"/>
             <CheckBox Content="减少动效（低配机更流畅）" Style="{StaticResource Switch}" IsChecked="{Binding ReduceMotion}" Margin="0,10,0,0"/>
+
+            <!--By leewheel 20261228 开始游戏客户端版本二选一：32 位 Ascension.exe / 64 位 CoA64.exe，互斥且自动保存 -->
+            <Border Style="{StaticResource Divider}" Margin="0,16,0,14"/>
+            <TextBlock Text="开始游戏" Style="{StaticResource H2}"/>
+            <TextBlock Text="客户端版本" Style="{StaticResource Small}" Margin="0,10,0,6"/>
+            <ListBox Style="{StaticResource ChipList}" SelectedValuePath="Tag" SelectedValue="{Binding LaunchClientBits, Mode=TwoWay}"
+                     AutomationProperties.AutomationId="ClientBitsList">
+              <ListBoxItem Content="启动32位客户端" Tag="32" Style="{StaticResource ChipItem}" IsSelected="True"/>
+              <ListBoxItem Content="启动64位客户端" Tag="64" Style="{StaticResource ChipItem}"/>
+            </ListBox>
+            <TextBlock Text="二选一，点选立即保存：32 位启动 Ascension.exe，64 位启动 CoA64.exe，不会同时启动两个客户端。"
+                       Style="{StaticResource Small}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <!--End By leewheel-->
           </StackPanel>
         </Border>
 

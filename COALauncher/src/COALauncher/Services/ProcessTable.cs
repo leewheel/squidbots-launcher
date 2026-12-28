@@ -37,6 +37,84 @@ public static class ProcessTable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
 
+    //By leewheel 20261228 原生读取进程命令行（PEB -> RTL_USER_PROCESS_PARAMETERS -> CommandLine，x64），
+    // 不开 PowerShell / wmic 子进程；用于识别端口上的 python.exe 跑的是哪个 squidbots.py。
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_BASIC_INFORMATION
+    {
+        public IntPtr Reserved1;
+        public IntPtr PebBaseAddress;
+        public IntPtr Reserved2_0;
+        public IntPtr Reserved2_1;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass,
+        ref PROCESS_BASIC_INFORMATION processInformation, int processInformationLength, out int returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, int dwSize, out int lpNumberOfBytesRead);
+
+    private static readonly Dictionary<int, (string cmd, DateTime at)> _cmds = new();
+
+    private static IntPtr ReadPtr(IntPtr hProcess, IntPtr addr)
+    {
+        var buf = new byte[IntPtr.Size];
+        return ReadProcessMemory(hProcess, addr, buf, buf.Length, out var got) && got == buf.Length
+            ? new IntPtr(BitConverter.ToInt64(buf, 0)) : IntPtr.Zero;
+    }
+
+    public static string CommandLineOf(int pid, bool fresh = false)
+    {
+        if (pid <= 0) return "";
+        lock (Gate)
+        {
+            if (!fresh && _cmds.TryGetValue(pid, out var cached) && DateTime.UtcNow - cached.at < TimeSpan.FromMinutes(1))
+                return cached.cmd;
+        }
+        string cmd = "";
+        var handle = OpenProcess(0x0400 | 0x0010, false, pid); // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        if (handle == IntPtr.Zero) handle = OpenProcess(0x1000 | 0x0010, false, pid);
+        if (handle != IntPtr.Zero)
+        {
+            try
+            {
+                var pbi = new PROCESS_BASIC_INFORMATION();
+                if (NtQueryInformationProcess(handle, 0, ref pbi, Marshal.SizeOf<PROCESS_BASIC_INFORMATION>(), out _) == 0
+                    && pbi.PebBaseAddress != IntPtr.Zero)
+                {
+                    // x64: PEB->ProcessParameters 偏移 0x20；RTL_USER_PROCESS_PARAMETERS->CommandLine 偏移 0x70
+                    var procParams = ReadPtr(handle, pbi.PebBaseAddress + 0x20);
+                    if (procParams != IntPtr.Zero)
+                    {
+                        var header = new byte[16];
+                        if (ReadProcessMemory(handle, procParams + 0x70, header, 16, out var got) && got == 16)
+                        {
+                            int len = BitConverter.ToUInt16(header, 0);
+                            var bufPtr = new IntPtr(BitConverter.ToInt64(header, 8));
+                            if (len > 0 && len < 32768 && bufPtr != IntPtr.Zero)
+                            {
+                                var raw = new byte[len];
+                                if (ReadProcessMemory(handle, bufPtr, raw, len, out var got2) && got2 == len)
+                                    cmd = Encoding.Unicode.GetString(raw).TrimEnd('\0');
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            finally { CloseHandle(handle); }
+        }
+        lock (Gate)
+        {
+            if (_cmds.Count > 2000) _cmds.Clear();
+            _cmds[pid] = (cmd, DateTime.UtcNow);
+        }
+        return cmd;
+    }
+
     [DllImport("psapi.dll")]
     private static extern bool GetProcessMemoryInfo(IntPtr process, out PROCESS_MEMORY_COUNTERS counters, uint size);
 
@@ -217,5 +295,5 @@ public static class ProcessTable
         catch { return false; }
     }
 
-    public static void InvalidatePaths() { lock (Gate) _paths.Clear(); }
+    public static void InvalidatePaths() { lock (Gate) { _paths.Clear(); _cmds.Clear(); } }
 }

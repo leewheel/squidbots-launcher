@@ -175,6 +175,22 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
 
+    //By leewheel 20261228 「开始游戏」客户端位数二选一：32 = Ascension.exe，64 = CoA64.exe；切换后立即保存并刷新游戏页状态
+    public string LaunchClientBits
+    {
+        get => App.Settings.ClientBits;
+        set
+        {
+            if (value != "32" && value != "64") return;
+            if (value == App.Settings.ClientBits) return;
+            App.Settings.ClientBits = value;
+            App.SettingsStore.Save(App.Settings);
+            OnPropertyChanged();
+            _ = _main.Play.RefreshClientAsync();
+        }
+    }
+    //End By leewheel
+
     // ---------------------------------------------------------------- 命令
     public ICommand BrowseServerCommand { get; }
     public ICommand BrowseClientCommand { get; }
@@ -385,6 +401,9 @@ public sealed class SettingsViewModel : PageViewModel
         App.Settings.DailyBackup = false;
         App.Settings.ReduceMotion = false;
         App.Settings.StartPage = "play";
+        //By leewheel 20261228 恢复默认界面设置时客户端位数也回 32 位
+        App.Settings.ClientBits = "32";
+        //End By leewheel
         App.SettingsStore.Save(App.Settings);
         ApplyStartWithWindows(false);
         OnPropertyChanged(string.Empty);

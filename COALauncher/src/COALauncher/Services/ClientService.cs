@@ -34,13 +34,19 @@ public sealed class ClientService
     private readonly LauncherConfig _config;
     private readonly RepackSettings _repack;
     private readonly AppLog _log;
+    //By leewheel 20261228 读取玩家在设置页选的 32/64 位客户端
+    private readonly SettingsStore _settings;
+    //End By leewheel
 
-    public ClientService(AppPaths paths, LauncherConfig config, RepackSettings repack, AppLog log)
+    public ClientService(AppPaths paths, LauncherConfig config, RepackSettings repack, AppLog log, SettingsStore settings = null)
     {
         _paths = paths;
         _config = config;
         _repack = repack;
         _log = log;
+        //By leewheel 20261228 注入设置仓库，实时取当前 ClientBits
+        _settings = settings;
+        //End By leewheel
     }
 
     public string Root => _paths.ClientDir ?? "";
@@ -74,6 +80,9 @@ public sealed class ClientService
             {
                 return Directory.Exists(Path.Combine(dir, "Data"))
                        || File.Exists(Path.Combine(dir, "Ascension.exe"))
+                       //By leewheel 20261228 识别 64 位客户端目录
+                       || File.Exists(Path.Combine(dir, "CoA64.exe"))
+                       //End By leewheel
                        || File.Exists(Path.Combine(dir, "Wow.exe"))
                        || File.Exists(Path.Combine(dir, "Wow-64.exe"));
             }
@@ -81,19 +90,17 @@ public sealed class ClientService
         }
     }
 
+    //By leewheel 20261228 玩家选中的客户端程序名：32 位 = Ascension.exe，64 位 = CoA64.exe
+    public string SelectedExecutableName => _settings?.Current.ClientBits == "64" ? "CoA64.exe" : "Ascension.exe";
+    //End By leewheel
+
+    //By leewheel 20261228 严格按设置页选中的那一个 exe 启动，找不到就报错，不偷偷回退到另一个位数（保证二选一互斥）
     public string FindExecutable()
     {
         var root = ActualRoot();
-        var candidates = new List<string> { _config.ClientExecutable };
-        candidates.AddRange(_config.ProcessNames);
-        candidates.AddRange(new[] { "Ascension.exe", "Wow.exe", "Wow-64.exe" });
-        foreach (var name in candidates.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var path = Path.Combine(root, Path.GetFileName(name));
-            if (File.Exists(path)) return path;
-        }
-        return Path.Combine(root, Path.GetFileName(_config.ClientExecutable));
+        return Path.Combine(root, SelectedExecutableName);
     }
+    //End By leewheel
 
     public async Task<ClientInfo> InfoAsync()
     {
@@ -107,7 +114,13 @@ public sealed class ClientService
         info.RealmlistExpected = ExpectedRealmlist;
         info.RealmlistState = !files.Any() ? "missing"
             : files.All(f => Good(f.value)) ? "ok" : "wrong";
-        var names = _config.ProcessNames.Count > 0 ? _config.ProcessNames : new List<string> { "Ascension.exe", "Wow.exe" };
+        //By leewheel 20261228 进程检测覆盖两个客户端 exe，避免切到 64 位后仍显示「游戏未运行」
+        var names = (_config.ProcessNames ?? new List<string>())
+            .Concat(new[] { "Ascension.exe", "CoA64.exe" })
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        //End By leewheel
         var rows = await ProcessTable.RowsAsync();
         info.Running = rows.Any(r => names.Contains(r.Name, StringComparer.OrdinalIgnoreCase));
         info.CacheBytes = DirSize(Path.Combine(root, "Cache"));
@@ -198,8 +211,16 @@ public sealed class ClientService
     public async Task<string> LaunchGameAsync()
     {
         var exe = FindExecutable();
-        if (!File.Exists(exe)) throw new InvalidOperationException("找不到游戏客户端：" + exe);
-        var names = _config.ProcessNames.Count > 0 ? _config.ProcessNames : new List<string> { Path.GetFileName(exe) };
+        //By leewheel 20261228 明确提示选中的客户端 exe 缺失（不自动换另一个位数）
+        if (!File.Exists(exe)) throw new InvalidOperationException($"找不到所选的{(_settings?.Current.ClientBits == "64" ? "64" : "32")}位游戏客户端：{exe}");
+        //End By leewheel
+        //By leewheel 20261228 防双开同时认两个客户端进程，避免 32/64 位互相重复启动
+        var names = (_config.ProcessNames ?? new List<string>())
+            .Concat(new[] { "Ascension.exe", "CoA64.exe", Path.GetFileName(exe) })
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        //End By leewheel
         var rows = await ProcessTable.RowsAsync(true);
         if (rows.Any(r => names.Contains(r.Name, StringComparer.OrdinalIgnoreCase)))
             throw new InvalidOperationException("游戏已经在运行了。");

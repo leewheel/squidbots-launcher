@@ -502,12 +502,14 @@ public sealed class ServerConfigService
                 var onByDefault = new HashSet<string>((living["onByDefault"] as JsonArray ?? new JsonArray()).Select(RawText), StringComparer.Ordinal);
                 var onInCore = new HashSet<string>((living["onInCore"] as JsonArray ?? new JsonArray()).Select(RawText), StringComparer.Ordinal);
                 var candidates = new List<ConfSetting>();
+                var hiddenCandidates = new List<ConfSetting>();
                 foreach (var option in living["options"]?.AsArray() ?? new JsonArray())
                 {
                     var s = ValidateLivingOption(option, lwIds, keysSeen, onByDefault, onInCore, out var hidden);
                     if (s == null) continue;
                     keysSeen.Add(s.File + "\u0000" + s.Key);
-                    if (hidden && !ForceShow.Contains(s.Key)) continue;
+                    //By leewheel 20261228 hidden 主开关不对玩家展示，但参与 OffKey/主开关存在性查找（对齐原版 hiddenSettings）
+                    if (hidden && !ForceShow.Contains(s.Key)) { hiddenCandidates.Add(s); continue; }
                     candidates.Add(s);
                 }
 
@@ -517,19 +519,20 @@ public sealed class ServerConfigService
                     if (s.OffKey.Length > 0)
                     {
                         // catalog.cjs 校验 offWhen 规则合法性（此处只保留合法规则）
-                        var other = all.Concat(candidates).FirstOrDefault(x => x.Key == s.OffKey);
+                        var other = all.Concat(candidates).Concat(hiddenCandidates).FirstOrDefault(x => x.Key == s.OffKey);
                         if (other == null || (other.Kind != "bool" && other.Kind != "choice")) continue;
                     }
                     accepted.Add(s);
                 }
 
-                var allowOnDefault = onByDefault.Concat(onInCore).ToHashSet(StringComparer.Ordinal);
+                //By leewheel 20261228 对齐原版 catalog.cjs：仅 onByDefault 需要做“主开关默认关”门控；
+                // onInCore 是核心自身默认开启的开关（不做主开关门控），非开关或默认 0 也跳过该检查（原版原先混入 onInCore 会把核心默认开启项误滤掉）。
                 accepted = accepted.Where(s =>
                 {
-                    if (!allowOnDefault.Contains(s.Key)) return true;
-                    var master = all.Concat(accepted).FirstOrDefault(x => x.Key == s.OffKey);
-                    return master != null && master.Default == "0" && s.Default != "0" && Regex.IsMatch(s.Key, "(^|.)Enabled?$", RegexOptions.IgnoreCase)
-                           && s.OffValues.Contains("0") && s.HideOff == false;
+                    if (!onByDefault.Contains(s.Key)) return true;
+                    if (!Regex.IsMatch(s.Key, "(^|.)Enabled?$", RegexOptions.IgnoreCase) || s.Default == "0") return true;
+                    var master = all.Concat(accepted).Concat(hiddenCandidates).FirstOrDefault(x => x.Key == s.OffKey);
+                    return master != null && master.Default == "0" && s.OffValues.Contains("0") && s.HideOff == false;
                 }).ToList();
 
                 foreach (var s in accepted)

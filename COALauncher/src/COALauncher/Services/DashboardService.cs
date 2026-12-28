@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +23,7 @@ public sealed class DashboardService
     private readonly AppPaths _paths;
     private readonly AppLog _log;
     private Process _child;
+    private int _trackedPid;
     private string _childRoot = "";
     private readonly object _gate = new();
 
@@ -117,13 +120,32 @@ public sealed class DashboardService
         if (!info.Available) return info;
         info.Running = await IsOwnDashboardAsync(info.Port);
         if (!info.Running && await PortUtil.IsOpenAsync(info.Port))
-            info.BlockedBy = "端口被别的程序占着";
+        {
+            var owner = await PortUtil.OwnerPidAsync(info.Port, true);
+            var cmd = owner > 0 ? ProcessTable.CommandLineOf(owner) : "";
+            if (!string.IsNullOrEmpty(cmd) && cmd.Contains("squidbots.py", StringComparison.OrdinalIgnoreCase))
+                info.BlockedBy = "另一个整合包的面板";
+            else
+            {
+                var rows = await ProcessTable.RowsAsync(fresh: true);
+                var row = rows.Find(item => item.Pid == owner);
+                info.BlockedBy = row != null ? $"其它程序（{row.Name}）" : "其它程序";
+            }
+        }
         return info;
     }
 
+    private bool CmdRunsOurScript(string cmd)
+    {
+        if (string.IsNullOrWhiteSpace(cmd)) return false;
+        var normCmd = cmd.Replace('/', '\\');
+        var normScript = Path.GetFullPath(Script).Replace('/', '\\');
+        return normCmd.Contains(normScript, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
-    /// 端口上必须是本启动器起的那个进程，或者本包的 python.exe —— 否则宁可判「没在跑」，
-    /// 也不能把别人家整合包的世界服页面塞进面板（原版踩过：8088 被别的包占着，面板整页白屏）。
+    /// 端口上跑的是本包脚本（命令行里的 squidbots.py 路径等于本包 Script，或上次本启动器拉起的子进程仍在）就算本包面板；
+    /// 启动器重启后 _child 丢失也能按脚本路径认回来。绝不把别人家整合包的页面塞进面板。
     /// </summary>
     private async Task<bool> IsOwnDashboardAsync(int port)
     {
@@ -134,15 +156,29 @@ public sealed class DashboardService
         }
         var owner = await PortUtil.OwnerPidAsync(port, true);
         if (owner <= 0) return false;
+        var cmd = ProcessTable.CommandLineOf(owner);
+        if (!string.IsNullOrEmpty(cmd))
+        {
+            if (CmdRunsOurScript(cmd))
+            {
+                lock (_gate) _trackedPid = owner;
+                return true;
+            }
+            return false;
+        }
+        // 命令行读不到时退回旧的 python 路径兜底判断
         var rows = await ProcessTable.RowsAsync(fresh: true);
         var row = rows.Find(item => item.Pid == owner);
-        if (row == null) return false;
-        // 监听者必须是 python.exe，且可执行文件就在本包的 Runtime\python 下
-        if (!string.Equals(row.Name, "python.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        if (row == null || !string.Equals(row.Name, "python.exe", StringComparison.OrdinalIgnoreCase)) return false;
         var image = ProcessTable.PathOf(owner, fresh: true);
         if (string.IsNullOrEmpty(image)) return false;
         var pythonHome = Path.GetDirectoryName(Python) ?? "";
-        return image.StartsWith(pythonHome, StringComparison.OrdinalIgnoreCase);
+        if (image.StartsWith(pythonHome, StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_gate) _trackedPid = owner;
+            return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- 配置同步
@@ -244,24 +280,32 @@ public sealed class DashboardService
         SyncSettings(mainRealm);
         var after = ReadConfigDir();
 
-        if (await PortUtil.IsOpenAsync(port))
+        if (await IsOwnDashboardAsync(port))
         {
-            // 面板只在启动时读一次配置：配置变了就得把旧面板换掉，否则界面永远显示 0 个机器人
+            // 已经在跑的是本包脚本：配置变了就重启它换配置；没变就直接收养显示运行中
             if (!string.IsNullOrEmpty(before) && !string.IsNullOrEmpty(after) && before != after)
             {
-                var pid = await PortUtil.OwnerPidAsync(port, true);
-                if (pid > 0)
-                {
-                    progress?.Invoke("面板配置变了，重启旧面板…");
-                    KillTree(pid);
-                    var until = DateTime.UtcNow.AddSeconds(10);
-                    while (DateTime.UtcNow < until && await PortUtil.IsOpenAsync(port)) await Task.Delay(250);
-                }
+                progress?.Invoke("面板配置变了，重启本包面板…");
+                await StopOwnListenerAsync(port);
             }
-            if (await PortUtil.IsOpenAsync(port)) return await StatusAsync();
+            else
+            {
+                return await StatusAsync();
+            }
+        }
+        else if (await PortUtil.IsOpenAsync(port))
+        {
+            // 端口被别的整合包面板或无关程序占着：不强杀对方，自动找下一个空闲端口，写进 dashboard.json 再启动
+            var freePort = FindFreePort(port + 1, port + 30);
+            if (freePort <= 0)
+                throw new InvalidOperationException($"端口 {port} 被占用，且附近端口（{port + 1}~{port + 30}）也不可用，无法启动机器人面板。");
+            progress?.Invoke($"端口 {port} 被占用，自动改用端口 {freePort} 启动面板…");
+            _log.Info($"面板端口 {port} 被其它进程占用，自动改用 {freePort}。");
+            port = freePort;
         }
 
-        Stop();
+        WritePort(port);
+        StopTrackedOnly();
         Directory.CreateDirectory(Path.Combine(_paths.PackRoot, "logs"));
         var logFile = Path.Combine(_paths.PackRoot, "logs", "launcher-dashboard.log");
         var start = new ProcessStartInfo
@@ -277,12 +321,14 @@ public sealed class DashboardService
             StandardErrorEncoding = Encoding.UTF8,
         };
         start.Environment["PYTHONIOENCODING"] = "utf-8";
+        start.Environment["COA_DASHBOARD_PORT"] = port.ToString();
 
         progress?.Invoke("正在启动机器人面板…");
         var child = Process.Start(start) ?? throw new InvalidOperationException("面板进程启动失败。");
         lock (_gate)
         {
             _child = child;
+            _trackedPid = child.Id;
             _childRoot = _paths.PackRoot;
         }
 
@@ -297,7 +343,7 @@ public sealed class DashboardService
                 // 日志写不进去不影响面板本身
             }
         }
-        Append($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} squidbots.py ====");
+        Append($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} squidbots.py (port {port}) ====");
         child.OutputDataReceived += (_, e) => { if (e.Data != null) Append(e.Data); };
         child.ErrorDataReceived += (_, e) => { if (e.Data != null) Append(e.Data); };
         child.BeginOutputReadLine();
@@ -308,34 +354,120 @@ public sealed class DashboardService
         {
             if (await PortUtil.IsOpenAsync(port))
             {
-                _log.Info($"机器人面板已就绪：{Url}");
-                return await StatusAsync();
+                var info = await StatusAsync();
+                if (info.Running)
+                {
+                    _log.Info($"机器人面板已就绪：{info.Url}");
+                    return info;
+                }
             }
             if (child.HasExited)
-                throw new InvalidOperationException($"面板启动后立刻退出了（退出码 {child.ExitCode}），详情看 logs\\launcher-dashboard.log。");
+            {
+                try { child.WaitForExit(2000); } catch { }
+                throw new InvalidOperationException($"面板启动后立刻退出了（退出码 {child.ExitCode}）。\n{TailOfLog(logFile)}");
+            }
             await Task.Delay(400);
         }
-        throw new TimeoutException("面板 30 秒内没有响应，详情看 logs\\launcher-dashboard.log。");
+        try { if (!child.HasExited) KillTree(child.Id); } catch { }
+        throw new TimeoutException($"面板 30 秒内没有在端口 {port} 上就绪。\n{TailOfLog(logFile)}");
     }
 
-    public void Stop()
+    private async Task StopOwnListenerAsync(int port)
+    {
+        var pid = await PortUtil.OwnerPidAsync(port, true);
+        if (pid <= 0) return;
+        var cmd = ProcessTable.CommandLineOf(pid);
+        if (!CmdRunsOurScript(cmd) && pid != _trackedPid) return;
+        KillTree(pid);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < until && await PortUtil.IsOpenAsync(port)) await Task.Delay(250);
+    }
+
+    private void StopTrackedOnly()
     {
         Process child;
+        int trackedPid;
         lock (_gate)
         {
             child = _child;
+            trackedPid = _trackedPid;
             _child = null;
+            _trackedPid = 0;
             _childRoot = "";
         }
-        if (child == null) return;
         try
         {
-            if (!child.HasExited) KillTree(child.Id);
+            if (child != null && !child.HasExited) KillTree(child.Id);
+            else if (trackedPid > 0)
+            {
+                var cmd = ProcessTable.CommandLineOf(trackedPid);
+                if (CmdRunsOurScript(cmd) && ProcessTable.Alive(trackedPid)) KillTree(trackedPid);
+            }
         }
         catch (Exception ex)
         {
             _log.Warn("停止面板失败：" + ex.Message);
         }
+    }
+
+    public void Stop()
+    {
+        try
+        {
+            var port = Port;
+            // 同步入口：防止跨 UI 上下文死锁，放到线程池里取监听 PID 并确认是本包脚本
+            Task.Run(() => StopOwnListenerAsync(port)).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) { _log.Warn("停止端口面板失败：" + ex.Message); }
+        StopTrackedOnly();
+    }
+
+    private void WritePort(int port)
+    {
+        try
+        {
+            var dict = File.Exists(SettingsFile)
+                ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(SettingsFile))
+                : null;
+            var node = new System.Text.Json.Nodes.JsonObject();
+            if (dict != null)
+                foreach (var kv in dict)
+                    node[kv.Key] = System.Text.Json.Nodes.JsonNode.Parse(kv.Value.GetRawText());
+            node["port"] = port;
+            File.WriteAllText(SettingsFile, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine, new UTF8Encoding(false));
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("写入面板端口失败：" + ex.Message);
+        }
+    }
+
+    private static int FindFreePort(int from, int to)
+    {
+        for (var p = from; p <= to; p++)
+        {
+            try
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, p);
+                listener.Start(1);
+                listener.Stop();
+                return p;
+            }
+            catch (SocketException) { }
+        }
+        return -1;
+    }
+
+    private static string TailOfLog(string logFile)
+    {
+        try
+        {
+            if (!File.Exists(logFile)) return "日志文件尚未生成。";
+            var text = File.ReadAllText(logFile, Encoding.UTF8);
+            var tail = text.Length > 1800 ? text[^1800..] : text;
+            return "launcher-dashboard.log 末尾内容：\n" + tail.Trim();
+        }
+        catch (Exception ex) { return "读日志失败：" + ex.Message; }
     }
 
     private string ReadConfigDir()

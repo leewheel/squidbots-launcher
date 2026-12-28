@@ -17,6 +17,9 @@ public sealed class LauncherSettings
     //By leewheel 20261226 界面主题色 ID（默认 cyan = 科幻青），预设见 ThemeService.Presets
     public string ThemeId { get; set; } = "cyan";
     //End By leewheel
+    //By leewheel 20261228 「开始游戏」启动的客户端位数：32 = Ascension.exe，64 = CoA64.exe（二选一）
+    public string ClientBits { get; set; } = "32";
+    //End By leewheel
     public bool AutoCheckAddons { get; set; } = true;
     public bool BetaUpdates { get; set; }
     public bool HideCloseNotice { get; set; }
@@ -85,6 +88,9 @@ public sealed class SettingsStore
         if (s.StartPage != "play" && s.StartPage != "server") s.StartPage = "play";
         if (s.Channel != "stable" && s.Channel != "test") s.Channel = "stable";
         s.ThemeId = ThemeService.NormalizeId(s.ThemeId); //By leewheel 20261226 非法/未知主题 ID 回退默认科幻青
+        //By leewheel 20261228 客户端位数只认 32 / 64，非法值回退 32 位 Ascension.exe
+        if (s.ClientBits != "32" && s.ClientBits != "64") s.ClientBits = "32";
+        //End By leewheel
         if (s.WindowWidth < 900 || s.WindowWidth > 8000) s.WindowWidth = 1280;
         if (s.WindowHeight < 620 || s.WindowHeight > 5000) s.WindowHeight = 820;
         s.InstallPaths ??= new Dictionary<string, string>();

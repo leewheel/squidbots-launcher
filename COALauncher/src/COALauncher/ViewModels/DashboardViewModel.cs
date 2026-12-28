@@ -109,7 +109,7 @@ public sealed class DashboardViewModel : PageViewModel
             StateDot = "stopped";
             Detail = string.IsNullOrEmpty(info.BlockedBy)
                 ? "点「启动面板」把机器人仪表盘拉起来。"
-                : $"端口 {info.Port} 被{info.BlockedBy}占用，启动前请先关掉那个程序。";
+                : $"端口 {info.Port} 正被{info.BlockedBy}占用。点「启动面板」会自动改用空闲端口启动本包面板，不影响占用方。";
             EmbedUrl = "";
         }
         UiCommandRefresh.Request();

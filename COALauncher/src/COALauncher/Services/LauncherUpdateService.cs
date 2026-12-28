@@ -324,14 +324,24 @@ public sealed class LauncherUpdateService
             var dlStart = DateTime.UtcNow;
             Stage(6, $"正在测速并挑选最快的下载源…",
                 $"并发探测官方直链与镜像，按实测响应选最快通道：{info.AssetName}（{(info.Bytes > 0 ? info.SizeText : "大小未知")}）");
+            //By leewheel 20261228 速度改为 3 秒滑动窗口瞬时 MB/s（DownloadFastestAsync 已完成单位换算），
+            //  并把当前线路与文件进度一并显示，避免再出现「75% / 0.0 MB/s」看不出卡在哪条线路的情况
+            var routeLabel = "测速中…";
             await UpdateSources.DownloadFastestAsync(info.AssetUrl, info.Sha256, partFile, info.Bytes, (done, total, speed) =>
             {
                 var pct = total > 0 ? 6 + Math.Min(72.0, done * 72.0 / total) : 20;
-                var speedText = speed > 0 ? $"，{speed / 1048576.0:0.0} MB/s" : "";
                 var totalText = total > 0 ? $" / {total / 1048576.0:0.0} MB" : "";
-                var pctText = total > 0 ? $"（{done * 100.0 / total:0}%）" : "";
-                try { progress?.Report(($"正在下载 {info.AssetName}：{done / 1048576.0:0.0}{totalText}{pctText}{speedText}", pct)); } catch { }
-            }, token, LogLine).ConfigureAwait(false);
+                var filePct = total > 0 ? $"文件 {done * 100.0 / total:0}%" : "";
+                var routeText = string.IsNullOrWhiteSpace(routeLabel) ? "" : $" · {routeLabel}";
+                // 低速时显示 KB/s，避免「0.0 MB/s」看起来像彻底卡死
+                var speedText = speed >= 0.1 ? $"{speed:0.0} MB/s" : $"{speed * 1024:0} KB/s";
+                try { progress?.Report(($"下载 {info.AssetName}：{done / 1048576.0:0.0}{totalText}（{filePct}，{speedText}{routeText}）", pct)); } catch { }
+            }, token, LogLine, onRoute: route =>
+            {
+                routeLabel = route;
+                LogLine($"当前下载线路：{route}");
+            }).ConfigureAwait(false);
+            //End By leewheel
 
             token.ThrowIfCancellationRequested();
             var partLen = new FileInfo(partFile).Length;

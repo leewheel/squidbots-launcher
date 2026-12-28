@@ -136,6 +136,27 @@ public static class ReleaseUpdate
 {
     public const string DefaultApi = "https://api.github.com/repos/leewheel/azerothcore-wotlk-coa/releases";
 
+    //By leewheel 20261228 常驻 GitHub 的 1.58 GB 兜底大包身份（tag 与资产名固定，绝不改名、绝不删 Release、绝不改 zip 字节）
+    public const string BaseReleaseTag = "COA-UPDATE-202612280709";
+    public const string BaseAssetName = "CoA-Update-2026.12.27-full.zip";
+
+    public static bool IsBasePackage(ReleaseInfo release)
+    {
+        if (release == null) return false;
+        return string.Equals(release.Tag, BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(release.AssetName, BaseAssetName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    //By leewheel 20261228 后续累积增量包标记「累积覆盖: YYYYMMDD」（表示已包含自该日起相对兜底大包的全部改动）。
+    // 旧版启动器不认这个词 → Coverage=0 不做裁剪，最多把 12.28 一起重装一遍（幂等无害），绝不会裁掉兜底大包；
+    // 新版启动器识别该标记 → 只装最新累积包即可，前面非大包的历史增量自动跳过，但兜底大包永远豁免。
+    public static bool IsCumulativeSinceBase(ReleaseInfo release)
+    {
+        if (release == null) return false;
+        return Regex.IsMatch(release.Notes ?? "", @"累积覆盖\s*[:：=]\s*20\d{2}[.\-_/]?\d{1,2}[.\-_/]?\d{1,2}");
+    }
+    //End By leewheel
+
     /// <summary>从任意文本里抠出 20YYMMDD（"COA-UPDATE-202612142100" / "2026.12.14" / "2026-12-14" 都认）。</summary>
     public static string DateOf(string text)
     {
@@ -782,9 +803,9 @@ public sealed class UpdateService
     }
 
     // ---------------------------------------------------------------- 远端：查 GitHub
-    public async Task<List<ReleaseInfo>> ListReleasesAsync(int perPage = 30, CancellationToken token = default)
+    public async Task<List<ReleaseInfo>> ListReleasesAsync(int perPage = 100, CancellationToken token = default)
     {
-        var url = $"{ApiBase}?per_page={Math.Clamp(perPage, 1, 30)}&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        var url = $"{ApiBase}?per_page={Math.Clamp(perPage, 1, 100)}&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
         _log.Info("检查更新：" + url);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
@@ -873,7 +894,7 @@ public sealed class UpdateService
 
         try
         {
-            var releases = await ListReleasesAsync(30, token);
+            var releases = await ListReleasesAsync(100, token);
             //By leewheel 20261227 线上发布按版本日期从新到旧排（同日再按资产上传时间），不再依赖 GitHub 接口返回顺序，
             // 避免「最新（GitHub）」拿到的不是日期最新的那一版（实弹：当前 12-26，却被更早的 12-16 当成最新来要求更新）
             releases = releases
@@ -932,6 +953,10 @@ public sealed class UpdateService
     //   c) 资产文件名相同：大小一致（或历史未记大小但安装时间晚于资产最后上传时间）→ 装过；
     //   d) 纯老记录（无 tag、资产名也不同）：只有「安装时间晚于远端资产最后上传时间」且同日才兜底算装过，
     //      绝不再用「同一天日期相等就算装过」把同一天后来新发/重传的包误杀成已最新。
+    //By leewheel 20261228 转发到 ReleaseUpdate 的大包/累积包判定（BuildQueue 在 UpdateService 内）
+    private static bool IsBasePackage(ReleaseInfo release) => ReleaseUpdate.IsBasePackage(release);
+    private static bool IsCumulativeSinceBase(ReleaseInfo release) => ReleaseUpdate.IsCumulativeSinceBase(release);
+
     public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false)
     {
         static DateTime? ParseIso(string s) =>
@@ -973,8 +998,10 @@ public sealed class UpdateService
                     // 安装早于资产最后一次上传 → 同名资产之后被覆盖重传过，继续往下让其它条件决定
                 }
 
-                // d) 老记录最后兜底（必须同时满足同日 + 安装时间晚于资产最后上传时间）
-                if (string.IsNullOrWhiteSpace(item.AssetKey) && !string.IsNullOrEmpty(patchDate) && IntDateStr(item.Version) == patchDate)
+                // d) 纯老记录最后兜底（仅限无 tag 且无资产名的纯老记录，且同日 + 安装时间晚于资产最后上传时间；
+                //    有 tag 或资产名的记录绝不走同日猜测，避免同日不同分钟的 tag（如大包 COA-UPDATE-202612280709 与当日增量）互相误吞）
+                if (string.IsNullOrWhiteSpace(item.AssetKey) && string.IsNullOrWhiteSpace(item.Tag) && string.IsNullOrWhiteSpace(item.Asset)
+                    && !string.IsNullOrEmpty(patchDate) && IntDateStr(item.Version) == patchDate)
                 {
                     var installedAt = ParseIso(item.At);
                     if (assetUploadedAt == null || (installedAt != null && installedAt.Value >= assetUploadedAt.Value.AddMinutes(-2)))
@@ -1001,6 +1028,10 @@ public sealed class UpdateService
                 if (string.IsNullOrWhiteSpace(release.Version)) return false;   // 没有版本号无从比较
                 if (Done(release, patchDate)) return false;                     // 装过了
                 if (!release.HasZip) return false;                              // 没有 zip 无从安装
+                //By leewheel 20261228 兜底大包规则（老大定）：没装过大包必先装大包，再装后续增量包。
+                // 大包是否待装只看 Done(装过没有)，不受 baseline/current 日期比较过滤，保证不被“日期较旧”误跳过。
+                if (IsBasePackage(release)) return true;
+                //End By leewheel
                 if (baseDate != null && patchDate != null && string.CompareOrdinal(patchDate, baseDate) < 0) return false; // 整合包已自带
                 //By leewheel 20261227 实弹：当前实际版本已经是 2026.12.26，线上最新发布却是更早的 2026.12.16，旧逻辑只在「没有基线」时才和当前版本比，
                 // 有基线时只按基线过滤，于是把比当前版本更旧的包又塞进待装队列，界面提示「发现 1 个更新包待安装」，等于要求玩家往低版本更新。
@@ -1019,22 +1050,28 @@ public sealed class UpdateService
                 //End By leewheel
                 return true;
             })
-            // 旧 → 新（发布时间；同刻按 GitHub 返回顺序反排）
-            .OrderBy(pair => ParseTime(pair.release.PublishedAt) ?? DateTime.MinValue)
+            //By leewheel 20261228 兜底大包永远排最前；其余增量包按发布时间旧 → 新（同刻按 GitHub 返回顺序反排）
+            .OrderByDescending(pair => IsBasePackage(pair.release))
+            .ThenBy(pair => ParseTime(pair.release.PublishedAt) ?? DateTime.MinValue)
             .ThenByDescending(pair => pair.index)
             .ToList();
 
         //By leewheel 20261214 累积包裁剪：取“最靠后”那个带覆盖声明的包，只砍它**前面**、且被它涵盖的补丁；
         // 它自己必须留在队列里（之前把累积包自己一起砍掉，空目录就误报“已是最新”）。
         var coverAt = -1;
-        if (respectCoverage) for (var i = ordered.Count - 1; i >= 0; i--) if (ordered[i].release.Coverage > 0) { coverAt = i; break; }
+        if (respectCoverage)
+            for (var i = ordered.Count - 1; i >= 0; i--)
+                if (ordered[i].release.Coverage > 0 || IsCumulativeSinceBase(ordered[i].release)) { coverAt = i; break; }
         if (respectCoverage && coverAt > 0)
         {
             var cover = ordered[coverAt].release.Coverage;
+            var sinceBase = IsCumulativeSinceBase(ordered[coverAt].release);
             var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < coverAt; i++)
             {
                 var release = ordered[i].release;
+                if (IsBasePackage(release)) continue; // 兜底大包永不参与覆盖裁剪
+                if (sinceBase) { drop.Add(release.Version); continue; } // 已包含 12.28 起全部改动的累积包：跳过更早的非大包补丁
                 if (cover == 1) { drop.Add(release.Version); continue; }
                 var patchDate = DateOfRelease(release);
                 if (patchDate != null && string.CompareOrdinal(patchDate, cover.ToString(CultureInfo.InvariantCulture)) >= 0)
@@ -1060,7 +1097,8 @@ public sealed class UpdateService
         var history = ReadHistory();
         targetVersion = (targetVersion ?? "").Trim();
         var all = BuildQueue(releases, new List<UpdateHistoryEntry>(), "", "", respectCoverage: string.IsNullOrEmpty(targetVersion), ignoreHistory: true)
-            .OrderBy(r => ParseTime(r.PublishedAt) ?? DateTime.MinValue).ToList();
+            .OrderByDescending(r => IsBasePackage(r))
+            .ThenBy(r => ParseTime(r.PublishedAt) ?? DateTime.MinValue).ToList();
         if (all.Count == 0) return all;
         var target = targetVersion.Length > 0 ? all.FirstOrDefault(r => r.Version == targetVersion) : all[all.Count - 1];
         if (target == null) return new List<ReleaseInfo>();
@@ -1257,39 +1295,30 @@ public sealed class UpdateService
         try { return File.Exists(file) ? File.ReadAllLines(file).Where(l => !string.IsNullOrWhiteSpace(l)).ToList() : new List<string>(); }
         catch { return new List<string>(); }
     }
+    //By leewheel 20261228 整合包下载接入多线路择优（最低 TCP 延迟 IP + 慢速重测切源 + 断点续传）：
+    //  无 64 位 SHA256 时只走官方直连，不放行镜像；探测按 ZIP 的 PK 头校验；落位前仍做体积 + SHA256 强校验。
     private async Task DownloadAsync(ReleaseInfo release, string target, Action<string> notify, CancellationToken token)
     {
-        notify?.Invoke($"正在从 GitHub 官方直连下载 {release.AssetName}（{release.SizeText}）…");
-        using var response = await Http.GetAsync(release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, token);
-        response.EnsureSuccessStatusCode();
-        var total = response.Content.Headers.ContentLength ?? release.AssetSize;
-        await using var source = await response.Content.ReadAsStreamAsync(token);
-        await using var file = File.Create(target);
-        var buffer = new byte[65536];
-        long done = 0;
-        int read;
-        var last = DateTime.UtcNow;
-        var started = DateTime.UtcNow;
-        while ((read = await source.ReadAsync(buffer, token)) > 0)
+        var sha = (release.AssetDigest ?? "").Replace("sha256:", "", StringComparison.OrdinalIgnoreCase).Trim();
+        var routeLabel = "测速中…";
+        notify?.Invoke($"正在测速并挑选最快线路下载 {release.AssetName}（{release.SizeText}）…");
+        await UpdateSources.DownloadFastestAsync(release.AssetUrl, sha, target, release.AssetSize, (done, total, speed) =>
         {
-            await file.WriteAsync(buffer.AsMemory(0, read), token);
-            done += read;
-            if ((DateTime.UtcNow - last).TotalMilliseconds > 600 && total > 0)
-            {
-                last = DateTime.UtcNow;
-                var secs = (DateTime.UtcNow - started).TotalSeconds;
-                var speed = secs > 0.5 ? done / 1048576.0 / secs : 0;
-                var pct = done * 100.0 / total;
-                notify?.Invoke(speed > 0.01
-                    ? $"正在下载 {release.AssetName}：{pct:0}%（{done / 1048576.0:0.0}/{total / 1048576.0:0.0} MB，{speed:0.0} MB/s）"
-                    : $"正在下载 {release.AssetName}：{pct:0}%（{done / 1048576.0:0.0}/{total / 1048576.0:0.0} MB）");
-            }
-        }
-        file.Close();
-        if (total > 0 && done != total)
+            var totalText = total > 0 ? $" / {total / 1048576.0:0.0} MB" : "";
+            var pct = total > 0 ? done * 100.0 / total : 0;
+            var speedText = speed >= 0.1 ? $"{speed:0.0} MB/s" : $"{speed * 1024:0} KB/s";
+            notify?.Invoke($"下载 {release.AssetName}：{done / 1048576.0:0.0}{totalText}（{pct:0}%，{speedText} · {routeLabel}）");
+        }, token, _log.Info, UpdateSources.FileKind.Zip, route =>
         {
+            routeLabel = route;
+            _log.Info($"更新包当前线路：{route}");
+        }).ConfigureAwait(false);
+
+        if (File.Exists(target) && release.AssetSize > 0 && new FileInfo(target).Length != release.AssetSize)
+        {
+            var actual = new FileInfo(target).Length;
             try { File.Delete(target); } catch { }
-            throw new InvalidOperationException($"{release.AssetName} 下载不完整（{done} ≠ {total} 字节）。");
+            throw new InvalidOperationException($"{release.AssetName} 下载不完整（{actual} ≠ {release.AssetSize} 字节）。");
         }
         if (!await VerifySha256Async(target, release.AssetDigest, token))
         {
@@ -1297,6 +1326,7 @@ public sealed class UpdateService
             throw new InvalidOperationException($"{release.AssetName} 的 sha256 与 GitHub 官方登记的不一致，已删除坏包中止。");
         }
     }
+    //End By leewheel
 
     //By leewheel 20261227 修复 zip 目录识别：精确标记（worldserver.exe / Ascension.exe）优先，
     // 禁止用顶层 configs 目录把整个 zip 根误判成服务端根（实弹：12-15 与 12-27 完整包都被装成
