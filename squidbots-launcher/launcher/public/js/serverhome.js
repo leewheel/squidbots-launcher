@@ -1395,7 +1395,7 @@ async function showDiagnose() {
   let d = null;
   try { d = await App.api.serverDiagnose(); }
   catch (error) {
-    dialog.open(`${dialog.header('为什么起不来')}<div class="dialog-content"><p>${esc(translateError(error.message))}</p></div><footer class="dialog-foot"><button class="button ghost" data-action="dialog-close">关闭</button></footer>`, 'wide');
+    dialog.open(`${dialog.header('为什么起不来')}<div class="dialog-content"><p class="launcher-ver">启动器版本：${esc(App.state.version || '(未知)')}</p><p>${esc(translateError(error.message))}</p></div><footer class="dialog-foot"><button class="button ghost" data-action="dialog-close">关闭</button></footer>`, 'wide');
     return;
   }
   // 一切正常就把首页那条红条撤掉
@@ -1564,7 +1564,7 @@ function showReleaseUpdate() {
     //By leewheel 2026年11月8日 重开时按当前状态画一次（走统一入口，带结构指纹，避免重复重建）
     if (running) paintReleaseProgress(run);
   }).catch(error => {
-    dialog.open(`${dialog.header(t('verify.update', '检查更新'))}<div class="dialog-content"><p class="conf-warn">${icon('warning')}<span>${esc(translateError(error.message))}</span></p></div><footer class="dialog-foot"><button class="button primary" data-action="dialog-close">${esc(t('common.close', '关闭'))}</button></footer>`);
+    dialog.open(`${dialog.header(t('verify.update', '检查更新'))}<div class="dialog-content"><p class="launcher-ver">启动器版本：${esc(App.state.version || '(未知)')}</p><p class="conf-warn">${icon('warning')}<span>${esc(translateError(error.message))}</span></p></div><footer class="dialog-foot"><button class="button primary" data-action="dialog-close">${esc(t('common.close', '关闭'))}</button></footer>`);
   });
 }
 
@@ -1647,10 +1647,13 @@ function releaseRunView(run) {
         ? `<p class="release-status">${esc(run.message || '当前补丁完成，继续下一个')}</p>`
         : `<p class="release-status">${esc(releaseStepLabel(run.phase))}${run.message ? ` · ${esc(run.message)}` : ''}</p>`;
   //By leewheel 2026年11月5日 失败原因要能复制：单独一块可选中的文本 + 复制按钮 + 打开日志
+  //By leewheel 20261228 诊断块常驻启动器版本号：玩家直接截图错误框也能一眼判定用的是哪一版启动器。
+  const diagText = run.diagnostic || `启动器版本：${App.state.version || '(未知)'}`;
+  const errorText = `${diagText}\n错误信息：${run.error}`;
   const errorBlock = run.error ? `<div class="error-wrap">
-      <pre class="error-box" id="update-error-text">${esc(run.error)}</pre>
+      <pre class="error-box" id="update-error-text">${esc(errorText)}</pre>
       <div class="error-actions">
-        <button class="button small" data-action="release-copy-error">${icon('copy')}复制错误信息</button>
+        <button class="button small" data-action="release-copy-error">${icon('copy')}复制诊断信息</button>
         ${run.errorLog ? `<button class="button ghost small" data-action="release-error-log">${icon('folder')}打开日志</button>` : ''}
         <button class="button ghost small" data-action="release-retry">重试</button>
       </div>
@@ -1728,6 +1731,7 @@ function releaseProgress(payload) {
   // 主进程推来的失败信息与日志路径也要记住（否则重开窗口就只剩一句话）
   if (payload.error) { run.error = String(payload.error); run.done = false; }
   if (payload.errorLog) run.errorLog = payload.errorLog;
+  if (payload.diagnostic) run.diagnostic = String(payload.diagnostic);
   //By leewheel 2026年11月7日 更新完成：清掉“有新版本”的缓存，保证首页提示条立刻消失（即使马上重画首页也不会再冒出来）
   if (payload.phase === 'done') { run.done = true; run.pct = 100; run.error = ''; App.state.releaseAvailable = null; refreshHomeAfterUpdate(); }
   const step = RELEASE_STEPS.find(item => item[0] === run.phase);

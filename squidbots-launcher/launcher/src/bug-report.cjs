@@ -54,9 +54,16 @@ function collectEnv({ root, serverRoot, clientRoot, launcherVersion, running }) 
       return { exists: true, name: 'Ascension.exe', version: `${(stat.size / 1048576).toFixed(1)} MB / ${stat.mtime.toISOString().slice(0, 10)}` };
     } catch { return { exists: false, name: '', version: '' }; }
   })();
+  //By leewheel 20261228 BUG 包里一并带上已装整合包版本，配合启动器版本号一眼定位玩家环境
+  let installedRelease = '';
+  try {
+    const last = JSON.parse(fs.readFileSync(path.join(root, '.coa-launcher', 'last-update.json'), 'utf8'));
+    installedRelease = String(last?.version || '');
+  } catch { /* 没装过更新包就留空 */ }
   return {
     CollectedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
     LauncherVersion: String(launcherVersion || ''),
+    InstalledRelease: installedRelease,
     LauncherExe: process.execPath,
     WorkDir: root,
     OSInfo: `${os.type()} ${os.release()}`,
@@ -85,6 +92,7 @@ function humanText(d, env) {
     '',
     '---------- 运行环境（自动采集，请勿修改） ----------',
     `启动器版本 : ${env.LauncherVersion}`,
+    `整合包版本 : ${env.InstalledRelease || '(未知)'}`,
     `启动器路径 : ${env.LauncherExe}`,
     `运行目录   : ${env.WorkDir}`,
     `操作系统   : ${env.OSInfo} (${env.Arch})`,

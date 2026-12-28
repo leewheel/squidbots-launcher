@@ -33,9 +33,16 @@ public sealed class Ui
 
     public void Error(string title, string message)
     {
+        //By leewheel 20261228 玩家直接截图报错弹窗时常常看不出用的是哪一版启动器：
+        // 所有错误弹窗统一附上启动器版本、整合包版本与安装目录，截图/复制即可判定版本。
+        var app = AppServices.Current;
+        var diag = $"\n\n—— 诊断信息 ——\n启动器版本：{(app == null ? "未知" : app.AppVersion)}\n" +
+                   $"整合包版本：{(string.IsNullOrWhiteSpace(app?.Repack?.CoreVersion) ? "未知" : app.Repack.CoreVersion)}\n" +
+                   $"安装目录：{app?.Paths?.PackRoot ?? ""}";
+        var body = (message ?? "") + diag;
         var owner = Application.Current?.MainWindow;
-        if (owner != null && owner.IsVisible) MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
-        else MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        if (owner != null && owner.IsVisible) MessageBox.Show(owner, body, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        else MessageBox.Show(body, title, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     public string Prompt(string title, string label, string initial = "")

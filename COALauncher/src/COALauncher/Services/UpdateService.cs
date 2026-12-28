@@ -1250,12 +1250,37 @@ public sealed class UpdateService
         catch { }
     }
 
+    //By leewheel 20261228 机器人面板 Python 加载着 <整合包>\Runtime\python\libcrypto-3.dll 等运行库。
+    // 安装更新前必须先停掉它并等进程真正退出，否则覆盖 Runtime\python 会触发 Windows 原生
+    //「The process cannot access the file ... because it is being used by another process」整次更新失败。
+    private void StopOwnDashboardPython()
+    {
+        if (string.IsNullOrWhiteSpace(LauncherRoot)) return;
+        var pyDir = Path.GetFullPath(Path.Combine(LauncherRoot, "Runtime", "python"));
+        foreach (var name in new[] { "python", "pythonw" })
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    var path = p.MainModule?.FileName ?? "";
+                    if (string.IsNullOrEmpty(path) || !Path.GetFullPath(path).StartsWith(pyDir, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                    try { p.WaitForExit(10000); } catch { }
+                }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+        }
+    }
+
     //By leewheel 20261224 安装/回滚前确认本树下的世界服与登录服没在运行（运行中覆盖 exe 必失败，还会留下半新半旧的目录）
     private void EnsureServerNotRunning(string action)
     {
         if (string.IsNullOrWhiteSpace(LauncherRoot)) return;
+        StopOwnDashboardPython();
         var running = new List<string>();
-        foreach (var name in new[] { "worldserver", "authserver" })
+        foreach (var name in new[] { "worldserver", "authserver", "python", "pythonw" })
         {
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
             {

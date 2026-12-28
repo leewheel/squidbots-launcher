@@ -39,6 +39,7 @@ public sealed class BugReportService
     {
         public string CollectedAt { get; set; } = "";
         public string LauncherVersion { get; set; } = "";
+        public string CoreVersion { get; set; } = "";
         public string LauncherExe { get; set; } = "";
         public string WorkDir { get; set; } = "";
         public string OSInfo { get; set; } = "";
@@ -100,6 +101,7 @@ public sealed class BugReportService
         {
             CollectedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             LauncherVersion = _app.AppVersion,
+            CoreVersion = _app.Repack?.CoreVersion ?? "",
             LauncherExe = Environment.ProcessPath ?? "",
             WorkDir = _app.Paths.PackRoot,
             OSInfo = $"{Environment.OSVersion.VersionString}",
@@ -251,6 +253,7 @@ public sealed class BugReportService
         sb.AppendLine();
         sb.AppendLine("---------- 运行环境（自动采集，请勿修改） ----------");
         sb.AppendLine($"启动器版本 : {env.LauncherVersion}");
+        sb.AppendLine($"整合包版本 : {(string.IsNullOrWhiteSpace(env.CoreVersion) ? "未知" : env.CoreVersion)}");
         sb.AppendLine($"启动器路径 : {env.LauncherExe}");
         sb.AppendLine($"运行目录   : {env.WorkDir}");
         sb.AppendLine($".NET 版本  : {env.DotNetVersion}");

@@ -3755,6 +3755,10 @@ function registerIpc() {
       if (stopReport?.realmsStillSaving) {
         throw new Error('国度还在保存角色，暂时不能更新（此时数据库不能停）。请等一两分钟、确认国度都停下来，再点更新');
       }
+      //By leewheel 20261228 停完服务再停仪表盘，并等它的 python.exe 真正退出，
+      // 这样覆盖 Runtime/python/libcrypto-3.dll 等运行库时不会再被占用。
+      progress({ phase: 'apply', version, message: '正在停止机器人仪表盘（释放 Python 运行库占用）', pct: null });
+      await stopDashboardBeforeUpdate(line => progress({ phase: 'apply', version, message: String(line).slice(0, 200), pct: null }));
       //By leewheel 2026年11月8日 换文件之前先把数据库弄活：起不来就当场中止，绝不再“文件换完、库没导”。
       // 以前这里是 serverControl()?.start('mysql') + .catch(() => {})：设置里没有服务器目录时
       // serverControl() 直接是 null，整句被 ?. 短路，数据库一步都没启动，最后只报“连不上数据库”。
@@ -3857,6 +3861,14 @@ function registerIpc() {
       //By leewheel 2026年11月9日 玩家主动取消：这不是“失败”，别写成“更新失败：下载已取消”，也别落错误日志
       const cancelled = error?.code === 'CANCELLED';
       const message = cancelled ? '更新已取消（还没有改动任何文件）' : String(error?.message || error);
+      //By leewheel 20261228 玩家发普通截图时常看不出用的是哪一版启动器：
+      // 失败日志与界面诊断块统一带上启动器版本、整合包版本、安装目录与系统，复制一次就能定位版本。
+      const diagnostic = [
+        `启动器版本：${appVersion()}`,
+        `整合包版本：${releaseState.version || '(未知)'}`,
+        `安装目录：${launcherRootFolder()}`,
+        `系统：${os.type()} ${os.release()} (${os.arch()})`,
+      ].join('\n');
       Object.assign(releaseState, { busy: false, done: false, failed: !cancelled, cancelled, error: message, message: cancelled ? '已取消' : '更新失败' });
       //By leewheel 2026年11月5日 老大要能复制失败原因：除了界面可选中，再落一份日志文件，随时能打开/发人。
       //By leewheel 2026年11月9日 取消不写日志（那不是故障，写进去只会让 logs 目录越来越乱）。
@@ -3869,7 +3881,7 @@ function registerIpc() {
           const errorLog = path.join(dir, `release-error-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
           const text = [
             `时间：${new Date().toLocaleString('zh-CN')}`,
-            `版本：${releaseState.version || '(未知)'}`,
+            diagnostic,
             `阶段：${releaseState.phase || '(未知)'}`,
             `信息：${message}`,
             '',
@@ -3877,7 +3889,7 @@ function registerIpc() {
           ].join('\n');
           await fs.writeFile(errorLog, text, 'utf8');
           releaseState.errorLog = errorLog;
-          send('release:progress', { phase: releaseState.phase || 'apply', message: `更新失败：${message}`, error: message, errorLog, pct: releaseState.pct });
+          send('release:progress', { phase: releaseState.phase || 'apply', message: `更新失败：${message}`, error: message, errorLog, diagnostic, pct: releaseState.pct });
         } catch { /* 日志写不了也不能盖住原始错误 */ }
       }
       throw error;
@@ -4789,6 +4801,28 @@ function launcherLog(line) {
     fs.appendFileSync(path.join(logs, 'launcher.log'), `${new Date().toISOString()} ${line}\n`);
   } catch { /* 写不了日志不影响运行 */ }
 }
+//By leewheel 20261228 更新归位前必须停掉机器人仪表盘的 Python 进程：
+// stopAllServices 只停世界服/登录服/MySQL，不含 dashboard（dashboard.stop 原来只在关启动器时调）。
+// 仪表盘加载着 <整合包>\Runtime\python\libcrypto-3.dll 等运行库，不退出就覆盖会触发 Windows 原生
+// 「The process cannot access the file ... because it is being used by another process」整次更新失败。
+// 实测：玩家 1.0.202612280640 装 COA-UPDATE-202612280709 时就是撞在这个文件上。
+async function stopDashboardBeforeUpdate(log = () => {}) {
+  try { dashboard.stop(); } catch {}
+  const { processTable, exePaths, byName } = require('./proc-table.cjs');
+  const py = path.join(dashboardRoot(), 'Runtime', 'python', 'python.exe').toLowerCase();
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const table = await processTable().catch(() => []);
+    const paths = await exePaths(table).catch(() => new Map());
+    const busy = byName(table, ['python.exe', 'pythonw.exe'])
+      .some(row => String(paths.get(row.pid) || '').toLowerCase() === py);
+    if (!busy && !(await dashboard.status(dashboardRoot()).catch(() => ({ running: false }))).running) return;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  log('机器人仪表盘 Python 仍在占用 Runtime/python，等待超时');
+  throw new Error('机器人仪表盘（Runtime/python/python.exe）仍在运行，占用着 Python 运行库。请在任务管理器结束 python.exe 后重试更新');
+}
+
 //By leewheel 2026年11月4日 停服（国度 + 主服）统一入口：国度和主服世界服【同时】停（两边各自存角色，互不依赖），
 // authserver 随后，MySQL 最后——世界服存角色要用数据库。以前是"国度全停完(最多300秒) → 再停主服(最多300秒)"，
 // 串起来最坏十分钟，老大反馈"停止服务器特别慢"就是这个。返回 { realmsFailed } 让调用方决定还能不能停库。
@@ -4924,7 +4958,7 @@ async function main() {
   // 这道闸把这类状态读成 502 并记进 launcher.log，非网络类的异常仍照旧弹框，不藏真错误。
   netGuard.guardSession(session.defaultSession, launcherLog);
   // 逃出去的异常仍记日志；只有「状态码越界」这种已知网络问题不弹框，其余照旧弹框（不藏真错误）。
-  netGuard.guardProcess(process, { log: launcherLog, showErrorBox: (title, body) => dialog.showErrorBox(title, body) });
+  netGuard.guardProcess(process, { log: launcherLog, showErrorBox: (title, body) => dialog.showErrorBox(`${title}（启动器 ${appVersion()}）`, body) });
   //By leewheel 2026年11月4日 配置跟着整合包走：<root>\Server\configs\（启动时没有就按默认生成一份）。
   // 先整理根目录（散文件 → Client\ / Server\），再定配置与设置文件的位置；目录不可写时退回 %APPDATA%。
   const portableAllowed = app.isPackaged && !smokeDir && !process.env.COA_LAUNCHER_PROFILE;
@@ -5168,7 +5202,7 @@ if (!smokeDir && !app.requestSingleInstanceLock()) {
   });
 } else {
   app.on('second-instance', () => showWindow());
-  app.whenReady().then(main).then(() => { autoHealMpq(); }).catch(error => { dialog.showErrorBox(boxText('launchFailed')[0], error.message); app.quit(); });
+  app.whenReady().then(main).then(() => { autoHealMpq(); }).catch(error => { dialog.showErrorBox(`${boxText('launchFailed')[0]}（启动器 ${appVersion()}）`, error.message); app.quit(); });
   //By leewheel 2026年11月9日 启动器自更新的最后一步：退出前把已下载的新版换上去。
   //By leewheel 2026年11月15日 由 Update.exe 执行（唯一入口）：它会强杀整棵进程树再覆盖，
   // 所以这里只负责“把更新器拉起来”，本进程紧接着退出。
