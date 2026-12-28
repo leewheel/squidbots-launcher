@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612281901",
-  "title": "COA-LAUNCHER-1.0.202612281901",
-  "asset": "CoA-Launcher-1.0.202612281901.exe",
-  "size": 70108925,
-  "sha256": "8ef743aaa7d45db5cf2397add26a49a9a1892e392b74abb6402662cdb09286e6",
-  "notes": "本次更新（1.0.202612281901）\n\n1. 修复「控制台」日志不自动滚动、手动拉到底部又被弹回的问题：新增「自动滚动到底部」开关和「回到最新」按钮；用户在底部时自动跟随最新日志，手动往上翻看旧日志时保持阅读位置不被新日志拽走。\n2. 补齐 36 个缺失的模块默认配置键（消除启动控制台和 Server.log 里大量的 Config: Missing property 告警）：显式写入的值就是 C++ 原默认值（行为不变），玩家已自定义的键不会被覆盖；同时 --cli gate 门禁已把 Config: Missing property 纳入失败判定。\n3. 强制 12.27 基础大包门禁：未确认本机已装好 12.27 大包时，任何入口（含单包安装、本地导入增量 zip）都会强制先下载安装基础大包再装增量包；大包不再被基线补记或日期误标为已装。\n4. 修复带外层包裹目录的更新包被错拷进 Server\\server\\ 的问题，并严格校验 worldserver.exe / authserver.exe 落地字节数；检测到旧版错拷残留会自动隔离备份并重新正确补装。\n5. 路径守卫持续兜底：LogsDir、DataDir、Manastorm.NativeDBCPath、TalentBuildsPath 自动保持包内相对路径。\n\n⚠ 本启动器放在整合包根目录（与 Server、Client 同一层）覆盖同名 COALauncher.exe 运行。\n\nCoA-Launcher-1.0.202612281901.exe sha256=8ef743aaa7d45db5cf2397add26a49a9a1892e392b74abb6402662cdb09286e6\n",
-  "at": "2026-12-28T11:03:19Z"
+  "version": "1.0.202612281630",
+  "title": "COA-LAUNCHER-1.0.202612281630",
+  "asset": "CoA-Launcher-1.0.202612281630.exe",
+  "size": 70101260,
+  "sha256": "de8df31b9658535a45eefd2b059ae0fc5781e86e38f51b1e60f5a65c9deefe6e",
+  "notes": "本次更新（1.0.202612281630）\n\n- 修复部分国度配置文件里写死的绝对路径（LogsDir、DataDir、Manastorm.NativeDBCPath、CoaBots.TalentBuildsPath）：启动器打开或写入国度配置时会自动全部纠偏为整合包内相对路径，整合包拷到任意磁盘/目录都不会再把日志、DBC 或配置串到别的目录。\n- 新增命令行接口（--cli）：支持 status / start / stop / restart / get / set / config-sync / exec / gate，可在无界面模式下直接查询状态、启停指定服务或国度、读写配置、同步相对路径配置，以及执行指定时长的完整门禁测试（自动核查 Errors.log 与崩溃文件）。\n- 保留上一版的 64 位客户端中文兼容配套处理与全部既有功能。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n\nCoA-Launcher-1.0.202612281630.exe sha256=de8df31b9658535a45eefd2b059ae0fc5781e86e38f51b1e60f5a65c9deefe6e\n",
+  "at": "2026-12-28T09:04:29Z"
 }
