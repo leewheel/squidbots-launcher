@@ -6,6 +6,7 @@ its characters live on the AHBOT account), a random bot of the realm, or a playe
 houses (2 Alliance, 6 Horde in 3.3.5), 7 is the neutral one (Booty Bay, Gadgetzan, Everlook).
 """
 import json
+import os
 import threading
 import time
 
@@ -90,8 +91,9 @@ class Market:
             self.history.append({"ts": round(now), "auctions": totals["auctions"], "value": totals["value"],
                                  "ahbot": ahbot})
             try:
-                with open(self.history_file, "w", encoding="utf-8") as handle:
+                with open(self.history_file + ".tmp", "w", encoding="utf-8") as handle:
                     json.dump(self.history, handle, separators=(",", ":"))
+                os.replace(self.history_file + ".tmp", self.history_file)       # never half a file
             except OSError:
                 pass
         order = lambda group: sorted(group.values(), key=lambda e: e["auctions"], reverse=True)  # noqa: E731

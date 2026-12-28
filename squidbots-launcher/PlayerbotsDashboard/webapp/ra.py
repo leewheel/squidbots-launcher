@@ -16,7 +16,7 @@ LINGER = 600
 
 
 class RaError(Exception):
-    pass
+    sent = False      # True: the console had taken the account and was given the command, only its answer is missing
 
 
 ENV_USER, ENV_PASSWORD, ENV_PORT = "COA_RA_USERNAME", "COA_RA_PASSWORD", "COA_RA_PORT"
@@ -110,7 +110,9 @@ def command(root, port, line, timeout=10.0):
     started = time.time()
     threading.Thread(target=reader, daemon=True).start()
     if not done.wait(timeout) or state["answer"] is None:
-        raise RaError(state["error"] or "The world console did not answer in time.")
+        error = RaError(state["error"] or "The world console did not answer in time.")
+        error.sent = state["step"] == 3
+        raise error
     return state["answer"]
 
 

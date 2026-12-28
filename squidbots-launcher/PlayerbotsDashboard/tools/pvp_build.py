@@ -36,7 +36,6 @@ import csv
 import json
 import os
 import re
-import statistics
 import subprocess
 import sys
 import time  #By leewheel 20261206 替换输出文件失败时退避重试要用
@@ -204,31 +203,34 @@ def stats_camp():
 
 
 def bilan_bg(parties, joueurs_par_bg, cle_type):
-    """Agrège une liste de parties [(id, gagnant, type, date)] et leurs joueurs."""
+    """Agrège des parties [(clé, gagnant, type, nombre)] et leurs joueurs {clé: [{gagne, race, classe, n, kb, morts, attr}]}.
+    Une partie seule : nombre absent ou date (compte pour 1) ; un joueur sans « n » compte pour 1. MySQL groupe déjà les
+    lignes (parties_groupees) : jamais une ligne par joueur en mémoire."""
     v = {"alliance": 0, "horde": 0, "autre": 0}
     camps = {c: stats_camp() for c in CAMPS}
     classes = {}
     n_joueurs = 0
-    for bid, gagnant, _, _ in parties:
-        v["alliance" if gagnant == 1 else "horde" if gagnant == 0 else "autre"] += 1
+    for bid, gagnant, _, nombre in parties:
+        v["alliance" if gagnant == 1 else "horde" if gagnant == 0 else "autre"] += nombre if isinstance(nombre, int) else 1
         for j in joueurs_par_bg.get(bid, ()):
-            n_joueurs += 1
+            fois = j.get("n", 1)
+            n_joueurs += fois
             if gagnant in (0, 1):
                 camp = "alliance" if (gagnant == 1) == j["gagne"] else "horde"
             else:
                 camp = "alliance" if j["race"] in RACES_ALLIANCE else "horde"
             c = camps[camp]
-            c["n"] += 1
+            c["n"] += fois
             c["kb"] += j["kb"]
             c["morts"] += j["morts"]
             for i in range(5):
                 c["attr"][i] += j["attr"][i]
             if j["classe"]:
                 k = classes.setdefault(j["classe"], {"classe": j["classe"], "n": 0, "kb": 0, "v": 0})
-                k["n"] += 1
+                k["n"] += fois
                 k["kb"] += j["kb"]
-                k["v"] += 1 if j["gagne"] else 0
-    n = len(parties)
+                k["v"] += fois if j["gagne"] else 0
+    n = sum(v.values())
     out = {"parties": n, "victoires": v, "joueurs": n_joueurs,
            "joueurs_par_partie": round(n_joueurs / n, 1) if n else None,
            "coups_fatals": {c: camps[c]["kb"] for c in CAMPS},
@@ -245,17 +247,13 @@ def bilan_par_type(parties, joueurs_par_bg):
     """Une ligne par clé de BG_CLES : les parties de tous les types qui y mènent (une version d'hiver dans la ligne de
     celle qu'elle copie)."""
     out = {t: bilan_bg([g for g in parties if BG_TYPES.get(g[2]) == t], joueurs_par_bg, t) for t in BG_CLES}
+    # Tout autre type joué a sa ligne aussi, sous son numéro (BattlemasterList.dbc, d'où la page tire son nom).
+    for n in sorted({g[2] for g in parties} - set(BG_TYPES)):
+        out["type_%d" % n] = dict(bilan_bg([g for g in parties if g[2] == n], joueurs_par_bg, None), type=n)
     for t in out:
-        out[t]["hiver"] = sum(1 for g in parties if g[2] in BG_HIVER and BG_TYPES.get(g[2]) == t)
+        out[t]["hiver"] = sum(g[3] if isinstance(g[3], int) else 1 for g in parties
+                              if g[2] in BG_HIVER and BG_TYPES.get(g[2]) == t)
     return out
-
-
-def histo(durees):
-    """[12, 9, 12] -> [[9, 1], [12, 2]] : durées exactes, taille bornée quel que soit le nombre de combats."""
-    h = {}
-    for d in durees:
-        h[d] = h.get(d, 0) + 1
-    return [[d, h[d]] for d in sorted(h)]
 
 
 def moyenne_histo(h):
@@ -277,24 +275,91 @@ def mediane_histo(h):
     return round(sum(vals) / 2)
 
 
-def bilan_arenes(combats, membres_par_combat):
-    durees = [c["duree"] for c in combats if c["duree"] > 0]
-    classes, equipes = {}, set()
-    for c in combats:
-        equipes.update((c["gagnant"], c["perdant"]))
-        for m in membres_par_combat.get(c["id"], ()):
-            if not m["classe"]:
-                continue
-            k = classes.setdefault(m["classe"], {"classe": m["classe"], "n": 0, "v": 0})
-            k["n"] += 1
-            k["v"] += 1 if m["equipe"] == c["gagnant"] else 0
-    equipes.discard(0)
-    return {"combats": len(combats),
-            "duree_moyenne": round(sum(durees) / len(durees)) if durees else None,
-            "duree_mediane": round(statistics.median(durees)) if durees else None,
-            "durees": histo(durees),
-            "equipes_actives": len(equipes),
+def bilan_arenes(combats, equipes, membres):
+    """combats [(durée, nombre)], equipes {numéro}, membres [(classe, gagné, nombre)] : déjà groupés par MySQL."""
+    h = {}
+    for duree, nombre in combats:
+        if duree > 0:
+            h[duree] = h.get(duree, 0) + nombre
+    h = [[d, h[d]] for d in sorted(h)]
+    classes = {}
+    for classe, gagne, nombre in membres:
+        if not classe:
+            continue
+        k = classes.setdefault(classe, {"classe": classe, "n": 0, "v": 0})
+        k["n"] += nombre
+        k["v"] += nombre if gagne else 0
+    return {"combats": sum(n for _, n in combats),
+            "duree_moyenne": moyenne_histo(h),
+            "duree_mediane": mediane_histo(h),
+            "durees": h,
+            "equipes_actives": len(set(equipes) - {0}),
             "classes": sorted(classes.values(), key=lambda k: (-k["v"] / k["n"], -k["n"], k["classe"]))}
+
+
+def nom_classe(n):
+    return CLASS_NAMES.get(n, "#%d" % n) if n else None
+
+
+# Le module garde 30 jours de parties, jusqu'à 100 000 lignes de joueurs par jour : MySQL compte, et seules les lignes
+# groupées (type, vainqueur, camp, classe, marque) arrivent ici, quelques milliers au plus.
+def marque_sql(C):
+    """Jointure « k » : hr = 1 pour un personnage High Risk, 0 pour War Mode, NULL sans marque."""
+    return ("LEFT JOIN (SELECT guid, MAX(spell = %d) hr FROM %s.character_aura WHERE spell IN (%d, %d) GROUP BY guid) k ON k.guid = "
+            % (AURA_HIGH_RISK, C, AURA_HIGH_RISK, AURA_WAR_MODE))
+
+
+def groupe_marque(hr):
+    return "high_risk" if hr == "1" else "war_mode" if hr == "0" else "autres"
+
+
+def bornes(colonne, debut, fin):
+    return "%s >= '%s' AND %s <= '%s'" % (colonne, debut or "1970-01-01 00:00:00", colonne, fin)
+
+
+def parties_groupees(db, C, debut, fin, manque):
+    """(parties, joueurs) d'une période pour bilan_bg ; clé = (type, gagnant). Une table illisible est notée dans manque."""
+    quand = bornes("b.date", debut, fin)
+    r = db.lignes("SELECT b.type, b.winner_faction, COUNT(*) FROM %s.pvpstats_battlegrounds b WHERE %s GROUP BY 1, 2" % (C, quand))
+    if r is None:
+        manque.append("pvpstats_battlegrounds")
+        return [], {}
+    parties = [((entier(t), entier(g)), entier(g), entier(t), entier(n)) for t, g, n in r]
+    joueurs = {}
+    somme = "SUM(IFNULL(p.%s, 0))"
+    r = db.lignes("SELECT b.type, b.winner_faction, p.winner + 0 gagne, IFNULL(c.race, 0) IN (%s) camp, IFNULL(c.class, 0) classe, k.hr, "
+                  "COUNT(*), %s FROM %s.pvpstats_battlegrounds b JOIN %s.pvpstats_players p ON p.battleground_id = b.id "
+                  "LEFT JOIN %s.characters c ON c.guid = p.character_guid %sp.character_guid WHERE %s GROUP BY 1, 2, 3, 4, 5, 6"
+                  % (", ".join(map(str, sorted(RACES_ALLIANCE))),
+                     ", ".join(somme % c for c in ("score_killing_blows", "score_deaths", "attr_1", "attr_2", "attr_3", "attr_4", "attr_5")),
+                     C, C, C, marque_sql(C), quand))
+    if r is None:
+        manque.append("pvpstats_players")
+    for l in r or []:
+        joueurs.setdefault((entier(l[0]), entier(l[1])), []).append(
+            {"gagne": l[2] == "1", "race": 1 if l[3] == "1" else 2, "classe": nom_classe(entier(l[4])), "groupe": groupe_marque(l[5]),
+             "n": entier(l[6]), "kb": entier(l[7]), "morts": entier(l[8]), "attr": [entier(x) for x in l[9:14]]})
+    return parties, joueurs
+
+
+def arenes_groupees(db, C, debut, fin, manque):
+    """(combats [(type, durée, nombre)], équipes [(type, numéro)], membres [(type, classe, gagné, groupe, nombre)]) d'une période."""
+    quand = bornes("f.time", debut, fin)
+    r = db.lignes("SELECT f.type, f.duration, COUNT(*) FROM %s.log_arena_fights f WHERE %s GROUP BY 1, 2" % (C, quand))
+    if r is None:
+        manque.append("log_arena_fights")
+        return [], [], []
+    combats = [(entier(t), entier(d), entier(n)) for t, d, n in r]
+    equipes = [(entier(t), entier(e)) for t, e in db.lignes(
+        "SELECT f.type, f.winner FROM {c}.log_arena_fights f WHERE {q} UNION SELECT f.type, f.loser FROM {c}.log_arena_fights f WHERE {q}"
+        .format(c=C, q=quand)) or []]
+    r = db.lignes("SELECT f.type, IFNULL(c.class, 0) classe, m.team = f.winner gagne, k.hr, COUNT(*) FROM %s.log_arena_fights f "
+                  "JOIN %s.log_arena_memberstats m ON m.fight_id = f.fight_id LEFT JOIN %s.characters c ON c.guid = m.guid "
+                  "%sm.guid WHERE %s GROUP BY 1, 2, 3, 4" % (C, C, C, marque_sql(C), quand))
+    if r is None:
+        manque.append("log_arena_memberstats")
+    membres = [(entier(l[0]), nom_classe(entier(l[1])), l[2] == "1", groupe_marque(l[3]), entier(l[4])) for l in r or []]
+    return combats, equipes, membres
 
 
 def desamorcer(x):
@@ -395,8 +460,6 @@ def main():
     pers = periodes(maintenant, a.depuis, a.depuis_titre, a.plancher)
     t = (a.plancher_titre or "").split("|")
     titre_plancher = [t[0].strip(), (t[1] if len(t) > 1 else t[0]).strip()] if t[0].strip() else None
-    debut_min = min(p[2] for p in pers)
-    condition = ("'%s'" % debut_min) if debut_min else "'1970-01-01 00:00:00'"
 
     # Comptes de bots aléatoires : nom du compte commençant par le préfixe (sans LIKE : « _ » y serait un joker).
     est_bot = "(LEFT(UPPER(ac.username), %d) = UPPER('%s'))" % (len(prefixe), prefixe)
@@ -433,73 +496,32 @@ def main():
     else:
         m_out["coffres_hr"] = {"au_sol": entier(r[0][0]), "poses_24h": entier(r[0][1])}
 
-    def groupe_marque(guid):
-        return "high_risk" if guid in hr else "war_mode" if guid in wm else "autres"
-
-    # ---------------------------------------------------------------------------------------------- champs de bataille
-    bgs = db.lignes("SELECT id, winner_faction, type, date FROM %s.pvpstats_battlegrounds WHERE date >= %s" % (C, condition))
-    joueurs_par_bg = {}
-    if bgs is None:
-        manque.append("pvpstats_battlegrounds")
-        bgs = []
-    else:
-        bgs = [(entier(l[0]), entier(l[1]), entier(l[2]), l[3]) for l in bgs]
-        jr = db.lignes("SELECT p.battleground_id, p.winner+0, IFNULL(c.race, 0), IFNULL(c.class, 0), IFNULL(p.score_killing_blows, 0), "
-                       "IFNULL(p.score_deaths, 0), IFNULL(p.attr_1, 0), IFNULL(p.attr_2, 0), IFNULL(p.attr_3, 0), IFNULL(p.attr_4, 0), "
-                       "IFNULL(p.attr_5, 0), p.character_guid FROM %s.pvpstats_players p "
-                       "JOIN %s.pvpstats_battlegrounds b ON b.id = p.battleground_id "
-                       "LEFT JOIN %s.characters c ON c.guid = p.character_guid WHERE b.date >= %s" % (C, C, C, condition))
-        if jr is None:
-            manque.append("pvpstats_players")
-        for l in jr or []:
-            cl = entier(l[3])
-            joueurs_par_bg.setdefault(entier(l[0]), []).append(
-                {"gagne": l[1] == "1", "race": entier(l[2]), "classe": CLASS_NAMES.get(cl, "#%d" % cl) if cl else None,
-                 "kb": entier(l[4]), "morts": entier(l[5]), "attr": [entier(x) for x in l[6:11]], "guid": entier(l[11])})
-
-    # ---------------------------------------------------------------------------------------------- arènes
-    combats = db.lignes("SELECT fight_id, time, type, duration, winner, loser FROM %s.log_arena_fights WHERE time >= %s" % (C, condition))
-    membres_par_combat = {}
-    if combats is None:
-        manque.append("log_arena_fights")
-        combats = []
-    else:
-        combats = [{"id": entier(l[0]), "t": l[1], "type": entier(l[2]), "duree": entier(l[3]), "gagnant": entier(l[4]),
-                    "perdant": entier(l[5])} for l in combats]
-        mr = db.lignes("SELECT m.fight_id, m.guid, m.team, IFNULL(c.class, 0) FROM %s.log_arena_memberstats m "
-                       "JOIN %s.log_arena_fights f ON f.fight_id = m.fight_id LEFT JOIN %s.characters c ON c.guid = m.guid "
-                       "WHERE f.time >= %s" % (C, C, C, condition))
-        if mr is None:
-            manque.append("log_arena_memberstats")
-        for l in mr or []:
-            cl = entier(l[3])
-            membres_par_combat.setdefault(entier(l[0]), []).append(
-                {"guid": entier(l[1]), "equipe": entier(l[2]), "classe": CLASS_NAMES.get(cl, "#%d" % cl) if cl else None})
-
     # ---------------------------------------------------------------------------------------------- périodes
     sortie_periodes, bg_out, arenes_out, hr_out = [], {}, {}, {}
     for cle, titres, debut, fin, coupee in pers:
         sortie_periodes.append({"cle": cle, "titre": titres, "debut": debut or None, "fin": fin,
                                 "debut_utc": utc(debut), "fin_utc": utc(fin), "coupee": coupee})
-        dans = [g for g in bgs if (not debut or g[3] >= debut) and g[3] <= fin]
-        bg_out[cle] = bilan_par_type(dans, joueurs_par_bg)
-        bg_out[cle]["tous"] = bilan_bg(dans, joueurs_par_bg, "tous")
-        cb = [c for c in combats if (not debut or c["t"] >= debut) and c["t"] <= fin]
-        arenes_out[cle] = {t: bilan_arenes([c for c in cb if c["type"] == n], membres_par_combat) for n, t in ARENE_TYPES.items()}
-        arenes_out[cle]["tous"] = bilan_arenes(cb, membres_par_combat)
+        parties, joueurs = parties_groupees(db, C, debut, fin, manque)
+        bg_out[cle] = bilan_par_type(parties, joueurs)
+        bg_out[cle]["tous"] = bilan_bg(parties, joueurs, "tous")
+        combats, actives, membres_a = arenes_groupees(db, C, debut, fin, manque)
+
+        def arene(garde):
+            return bilan_arenes([(d, k) for t, d, k in combats if garde(t)], {e for t, e in actives if garde(t)},
+                                [(c, v, k) for t, c, v, _, k in membres_a if garde(t)])
+        arenes_out[cle] = {t: arene(lambda x, n=n: x == n) for n, t in ARENE_TYPES.items()}
+        arenes_out[cle]["tous"] = arene(lambda x: True)
         # High Risk / War Mode : BG et arènes joués par les personnages marqués AUJOURD'HUI (l'aura est un instantané).
         g = {k: {"bg": {"n": 0, "v": 0, "kb": 0}, "arenes": {"n": 0, "v": 0}} for k in ("high_risk", "war_mode", "autres")}
-        for bid, _, _, _ in dans:
-            for j in joueurs_par_bg.get(bid, ()):
-                x = g[groupe_marque(j["guid"])]["bg"]
-                x["n"] += 1
-                x["v"] += 1 if j["gagne"] else 0
-                x["kb"] += j["kb"]
-        for c in cb:
-            for m in membres_par_combat.get(c["id"], ()):
-                x = g[groupe_marque(m["guid"])]["arenes"]
-                x["n"] += 1
-                x["v"] += 1 if m["equipe"] == c["gagnant"] else 0
+        for j in (j for l in joueurs.values() for j in l):
+            x = g[j["groupe"]]["bg"]
+            x["n"] += j["n"]
+            x["v"] += j["n"] if j["gagne"] else 0
+            x["kb"] += j["kb"]
+        for _, _, gagne, groupe, nombre in membres_a:
+            x = g[groupe]["arenes"]
+            x["n"] += nombre
+            x["v"] += nombre if gagne else 0
         hr_out[cle] = g
 
     # ---------------------------------------------------------------------------------------------- classement
@@ -551,7 +573,7 @@ def main():
         "cote_depart": cote_depart,
         "marques": m_out,
         "marques_periodes": hr_out,
-        "manque": manque,
+        "manque": list(dict.fromkeys(manque)),
     }
 
     # Contrôle : aucun mot d'une chaîne n'est un nom de personnage, hors vocabulaire fixe (classes, clés, titres).
@@ -595,7 +617,7 @@ def main():
     print("pvp_build : %s, %d BG et %d combats d'arène (%s), %d équipe(s) classée(s), High Risk %d, War Mode %d%s%s%s" % (
         sortie.name, b, ar, pers[-1][1][1].lower(), sum(len(c["tete"]) for c in classement.values()), len(hr), len(wm),
         ", %d nom(s) d'équipe remplacé(s)" % noms_remplaces if noms_remplaces else "",
-        ", manque : " + " ".join(manque) if manque else "", ", %d valeur(s) 3310 décalée(s)" % n if n else ""))
+        ", manque : " + " ".join(dict.fromkeys(manque)) if manque else "", ", %d valeur(s) 3310 décalée(s)" % n if n else ""))
     return 0
 
 

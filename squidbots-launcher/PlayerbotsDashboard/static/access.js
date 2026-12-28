@@ -24,7 +24,7 @@ const ACCESS_WORDS = {
   //End By leewheel
 };
 const XW = () => ACCESS_WORDS[lang] || ACCESS_WORDS.en;
-let ME = { level: 0, may: [], home: true };
+let ME = { level: 0, may: [], home: true }, TIPS_ASKED = false;
 document.body.classList.add("shared");       // the auction house bot's buttons stay on the server's own page
 
 // The realm shown, on every question to the server (the private page does the same).
@@ -94,7 +94,7 @@ accessDialog.addEventListener("submit", async event => {
   }
   form.elements.password.value = "";
   button.disabled = false;
-  if (answer.error) { out.textContent = answer.error; return; }
+  if (answer.error) { out.textContent = serverSays(answer.error); return; }
   accessDialog.close();
   await loadMe();
 });
@@ -105,10 +105,43 @@ document.addEventListener("click", async event => {
   if (button.dataset.access === "close") accessDialog.close();
   if (button.dataset.access === "out") { await accessPost("logout"); await loadMe(); }
 });
+// Minds' script, once an administrator of the realm shown is signed in: asked once for a realm. Refused (401, 403),
+// not again; any other failure (a busy or restarted dashboard, the network): at the next reading of the account, a minute later.
+let MINDS_ASKED = "";
+function askMindsScript() {
+  if (MINDS_ASKED === REALM || typeof showMindsPage === "function") return;
+  MINDS_ASKED = REALM;
+  const script = document.createElement("script"), realm = REALM;
+  script.src = "static/minds.js?realm=" + REALM;
+  script.onload = showShared;
+  script.onerror = async () => {               // the event does not say why: ask for the status
+    script.remove();
+    const status = await fetch(script.src, { cache: "no-store" }).then(answer => answer.status).catch(() => 0);
+    if (status !== 401 && status !== 403 && MINDS_ASKED === realm) MINDS_ASKED = "";
+  };
+  document.head.append(script);
+}
+// What to set on the server, in the cards of Living world: for an administrator, never in what a visitor receives.
+async function loadTips() {
+  if (ME.level < 3) {                          // signed out, or no longer an administrator: a fresh page keeps nothing of it
+    if (TIPS || MINDS_ASKED) { TIPS = null; location.reload(); }
+    return;
+  }
+  askMindsScript();
+  if (TIPS || TIPS_ASKED) return;
+  TIPS_ASKED = true;
+  const tips = await fetch("/api/tips", { cache: "no-store" }).then(answer => (answer.ok ? answer.json() : null)).catch(() => null);
+  TIPS_ASKED = false;
+  if (!tips || ME.level < 3) return;                 // signed out meanwhile
+  TIPS = tips;
+  learnSays(tips.says);
+  renderVivant();
+}
 async function loadMe() {
   const before = ME.level + ME.may.join();
   try { ME = await (await fetch("/api/me", { cache: "no-store" })).json(); } catch (error) { return; }
   renderAccess();
+  loadTips();
   if (before !== ME.level + ME.may.join()) showShared();
 }
 
@@ -123,10 +156,10 @@ function showShared() {
     for (const page in GM_PAGES) document.getElementById(GM_PAGES[page]).innerHTML = page === PAGE ? '<div class="banner">' + esc(XW().needed) + "</div>" : "";
   }
   // Minds: administrators only (the server asks level 3 again); below, nothing of it stays in the page.
-  if (ME.level >= 3) showMindsPage(PAGE);
+  const minds = typeof showMindsPage === "function";       // its script comes once an administrator is signed in
+  if (ME.level >= 3) { if (minds) showMindsPage(PAGE); }
   else {
-    showMindsPage("");
-    MINDS = null;
+    if (minds) { showMindsPage(""); MINDS = null; }
     document.getElementById("mindsPage").innerHTML = PAGE === "minds" ? '<div class="banner">' + esc(XW().needed) + "</div>" : "";
   }
   if (PAGE === "armory") renderArmory();

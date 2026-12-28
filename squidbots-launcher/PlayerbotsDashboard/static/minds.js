@@ -107,13 +107,13 @@ const MINDS_WORDS = {
     notInstalled: m => m + " 不在这个 Ollama 里：只能用台词库回答。请执行 ollama pull " + m,
     found: (n, ms) => "找到 " + n + " 个模型（" + ms + " 毫秒）", noModels: "Ollama 有响应，但还没有模型：请执行 ollama pull <模型名>",
     notLocal: "这个地址不是本机：玩家对机器人说的话会经网络发到那台机器上。",
-    settings: "设置", save: "保存", saving: "保存中……", saved: "已写入 playerbots.conf。",
-    savedRealm: "已写入 playerbots.conf 和该国度设置，启动器每次启动时都会套用。",
+    settings: "设置", save: "保存", saving: "保存中……", saved: "已写入 机器人配置文件。",
+    savedRealm: "已写入 机器人配置文件 和该国度设置，启动器每次启动时都会套用。",
     applyNow: "立即生效（.coamind reload）", applied: "世界服务器已套用。",
     whenApplied: "下次世界服务器启动时生效，或点「立即生效」马上套用。",
-    noConsole: "dashboard.json 里关掉了世界控制台：设置将在下次启动时生效。",
+    noConsole: "面板配置文件 里关掉了世界控制台：设置将在下次启动时生效。",
     stopped: "世界服务器已停止：设置会在它启动时生效。",
-    noFile: "没找到这个国度的 playerbots.conf。",
+    noFile: "没找到这个国度的 机器人配置文件。",
     state: "当前状态", stateEmpty: "暂时没有数据：CoA Mind 未开启、世界服务器已停止，或 CoA Bots 版本低于 3.4。",
     reachable: "Ollama 有响应", unreachable: "Ollama 无响应", answers: "回答次数", p50: "典型耗时", p95: "慢回答（95% 分位）",
     queued: "当前排队", refused: "被拒绝", fallback: "改用台词库", talks: "当前对话数", memories: "记忆条数",
@@ -186,63 +186,63 @@ const MINDS_HELP_FR = {
 };
 //By leewheel 20261206 设置项的名称（webapp/minds.py 的 KEYS 里是英文，中文页面按 key 覆盖）
 const MINDS_LABELS_ZH = {
-  "AiPlayerbot.CoaMind.Enable": "开启 CoA Mind",
-  "AiPlayerbot.BotTextLocale": "机器人语言",
-  "AiPlayerbot.CoaMind.Url": "Ollama 地址", "AiPlayerbot.CoaMind.Model": "模型",
-  "AiPlayerbot.CoaMind.KeepAliveMinutes": "多久后释放显卡（无对话的分钟数）",
-  "AiPlayerbot.CoaMind.TimeoutMs": "等待回答的最长时间（毫秒）",
-  "AiPlayerbot.CoaMind.Workers": "同时写几条回答",
-  "AiPlayerbot.CoaMind.QueueMax": "最多排队几个问题",
-  "AiPlayerbot.CoaMind.MaxTurns": "一段对话保留几轮",
-  "AiPlayerbot.CoaMind.EndMinutes": "对话结束于（沉默分钟数）",
-  "AiPlayerbot.CoaMind.MemoryDays": "记忆保留（天）",
-  "AiPlayerbot.CoaMind.Temperature": "随机度（温度）",
-  "AiPlayerbot.CoaMind.NumPredict": "最长回答（token）", "AiPlayerbot.CoaMind.NumCtx": "模型上下文（token）",
-  "AiPlayerbot.CoaMind.LogConversations": "在这里显示对话内容",
-  "AiPlayerbot.CoaMind.Guild": "本公会机器人会在 /g 回答我",
-  "AiPlayerbot.CoaMind.IncludeAlts": "我的小号也用 IA MIND+ 说话",
-  "AiPlayerbot.CoaMind.AltPersonality": "我的小号有个性",
-  "AiPlayerbot.CoaMind.RaidRepliesMax": "对全团发言，最多几个机器人回答",
-  "AiPlayerbot.CoaMind.RaidRepliesMin": "对全团发言，至少几个机器人回答",
-  "AiPlayerbot.CoaMind.AltChatter": "我的小号偶尔在队伍里聊天",
-  "AiPlayerbot.CoaMind.AltChatterMinMinutes": "小号闲聊：最短间隔（分钟）",
-  "AiPlayerbot.CoaMind.AltChatterMaxMinutes": "小号闲聊：最长间隔（分钟）",
-  "AiPlayerbot.CoaMind.RaidChatter": "机器人偶尔在团队里聊天",
-  "AiPlayerbot.CoaMind.AltChatterRaid": "我的小号在团队里也聊天",
+  "相关设置项": "开启 CoA Mind",
+  "相关设置项": "机器人语言",
+  "相关设置项": "Ollama 地址", "相关设置项": "模型",
+  "相关设置项": "多久后释放显卡（无对话的分钟数）",
+  "相关设置项": "等待回答的最长时间（毫秒）",
+  "相关设置项": "同时写几条回答",
+  "相关设置项": "最多排队几个问题",
+  "相关设置项": "一段对话保留几轮",
+  "相关设置项": "对话结束于（沉默分钟数）",
+  "相关设置项": "记忆保留（天）",
+  "相关设置项": "随机度（温度）",
+  "相关设置项": "最长回答（token）", "相关设置项": "模型上下文（token）",
+  "相关设置项": "在这里显示对话内容",
+  "相关设置项": "本公会机器人会在 /g 回答我",
+  "相关设置项": "我的小号也用 IA MIND+ 说话",
+  "相关设置项": "我的小号有个性",
+  "相关设置项": "对全团发言，最多几个机器人回答",
+  "相关设置项": "对全团发言，至少几个机器人回答",
+  "相关设置项": "我的小号偶尔在队伍里聊天",
+  "相关设置项": "小号闲聊：最短间隔（分钟）",
+  "相关设置项": "小号闲聊：最长间隔（分钟）",
+  "相关设置项": "机器人偶尔在团队里聊天",
+  "相关设置项": "我的小号在团队里也聊天",
   [MINDS_RAID_MIN]: "团队闲聊：最短间隔（分钟）", [MINDS_RAID_MAX]: "团队闲聊：最长间隔（分钟）",
 };
 //By leewheel 20261206 设置项的说明文字（同上，中文页面按 key 覆盖；空字符串表示这项没有说明）
 const MINDS_HELP_ZH = {
-  "AiPlayerbot.CoaMind.Enable": "机器人用你的语言模型回答跟它们说话的玩家。关闭：它们只说原来的台词。",
-  "AiPlayerbot.BotTextLocale": "机器人各处都说这种语言：日常台词和 IA MIND+ 都用它。玩家用别的语言跟它们说话，就用玩家的语言回答。",
-  "AiPlayerbot.CoaMind.Url": "你的 Ollama 监听地址，只支持 http（模块不支持 https）。默认是本机。",
-  "AiPlayerbot.CoaMind.Model": "你 Ollama 里的某个模型（点「测试」会列出来）；填「name」也能找到「name:latest」。留空：不调用任何模型。",
-  "AiPlayerbot.CoaMind.KeepAliveMinutes": "最后一句之后，模型在显存里保留这么久，然后 Ollama 把显卡还给游戏。之后的第一句会重新加载，那一句用日常台词回答。",
-  "AiPlayerbot.CoaMind.TimeoutMs": "超过这个时间，机器人就改用日常台词回答。",
-  "AiPlayerbot.CoaMind.Workers": "同时写更多回答，需要 Ollama 那台机器更强。",
-  "AiPlayerbot.CoaMind.QueueMax": "超出的问题用日常台词回答。",
-  "AiPlayerbot.CoaMind.MaxTurns": "当前这段对话有多少内容交给模型。",
-  "AiPlayerbot.CoaMind.MemoryDays": "机器人对某个玩家的记忆，超过这么多天没再见面就会忘掉。",
-  "AiPlayerbot.CoaMind.Temperature": "低：回答稳定。高：更变化多样。",
-  "AiPlayerbot.CoaMind.NumCtx": "上下文越大，Ollama 那台机器要的内存越多。",
-  "AiPlayerbot.CoaMind.LogConversations": "玩家的原话和机器人的回答，只在这个私有页面显示。默认关闭。",
-  "AiPlayerbot.CoaMind.Guild": "你公会的机器人会回答公会频道；它们知道你的会阶。",
-  "AiPlayerbot.CoaMind.IncludeAlts": "你自己队伍里的小号会像本服机器人一样用 IA MIND+ 说话（0：只接指令，和以前一样）。",
-  "AiPlayerbot.CoaMind.AltPersonality": "给你的小号加一层角色扮演：一个心情，还有你给它设定的说法（200 字），在这里改。",
-  "AiPlayerbot.CoaMind.RaidRepliesMax": "对一条团队或战场发言，最多几个机器人回答给所有人看（1：只有一个机器人，和以前一样）。",
-  "AiPlayerbot.CoaMind.RaidRepliesMin": "从 10 人起，至少有这么多机器人把团队发言回答给所有人（不超过上面的最大值）。",
-  "AiPlayerbot.CoaMind.AltChatter": "和你的小号组队时（开了「小号在团队里也聊天」在团队里也算），偶尔会有一个小号在队伍频道说一句自己的话，"
+  "相关设置项": "机器人用你的语言模型回答跟它们说话的玩家。关闭：它们只说原来的台词。",
+  "相关设置项": "机器人各处都说这种语言：日常台词和 IA MIND+ 都用它。玩家用别的语言跟它们说话，就用玩家的语言回答。",
+  "相关设置项": "你的 Ollama 监听地址，只支持 http（模块不支持 https）。默认是本机。",
+  "相关设置项": "你 Ollama 里的某个模型（点「测试」会列出来）；填「name」也能找到「name:latest」。留空：不调用任何模型。",
+  "相关设置项": "最后一句之后，模型在显存里保留这么久，然后 Ollama 把显卡还给游戏。之后的第一句会重新加载，那一句用日常台词回答。",
+  "相关设置项": "超过这个时间，机器人就改用日常台词回答。",
+  "相关设置项": "同时写更多回答，需要 Ollama 那台机器更强。",
+  "相关设置项": "超出的问题用日常台词回答。",
+  "相关设置项": "当前这段对话有多少内容交给模型。",
+  "相关设置项": "机器人对某个玩家的记忆，超过这么多天没再见面就会忘掉。",
+  "相关设置项": "低：回答稳定。高：更变化多样。",
+  "相关设置项": "上下文越大，Ollama 那台机器要的内存越多。",
+  "相关设置项": "玩家的原话和机器人的回答，只在这个私有页面显示。默认关闭。",
+  "相关设置项": "你公会的机器人会回答公会频道；它们知道你的会阶。",
+  "相关设置项": "你自己队伍里的小号会像本服机器人一样用 IA MIND+ 说话（0：只接指令，和以前一样）。",
+  "相关设置项": "给你的小号加一层角色扮演：一个心情，还有你给它设定的说法（200 字），在这里改。",
+  "相关设置项": "对一条团队或战场发言，最多几个机器人回答给所有人看（1：只有一个机器人，和以前一样）。",
+  "相关设置项": "从 10 人起，至少有这么多机器人把团队发言回答给所有人（不超过上面的最大值）。",
+  "相关设置项": "和你的小号组队时（开了「小号在团队里也聊天」在团队里也算），偶尔会有一个小号在队伍频道说一句自己的话，"
     + "按它的性格、用你的语言：说地图、它的等级、队伍在做什么。战斗中不说，你自己发言后一分钟内不说，同一个号不会连着说两次；"
     + "模型没加载或正忙时直接跳过（不用日常台词顶上）。需要「我的小号也用 IA MIND+ 说话」和「我的小号有个性」都开启。",
-  "AiPlayerbot.CoaMind.AltChatterMinMinutes": "同一个队伍里两句之间的间隔，每次在最短与最长之间随机（默认 2 到 4 分钟）。",
-  "AiPlayerbot.CoaMind.AltChatterMaxMinutes": "同一个队伍里两句之间的间隔，每次在最短与最长之间随机（默认 2 到 4 分钟）。",
-  "AiPlayerbot.CoaMind.RaidChatter": "在团队里，偶尔有一个机器人说一句自己的话。关闭：团队里保持安静。",
-  "AiPlayerbot.CoaMind.AltChatterRaid": "小号的闲聊在团队里继续，说在它所在小队的队伍频道。战场里不说。",
+  "相关设置项": "同一个队伍里两句之间的间隔，每次在最短与最长之间随机（默认 2 到 4 分钟）。",
+  "相关设置项": "同一个队伍里两句之间的间隔，每次在最短与最长之间随机（默认 2 到 4 分钟）。",
+  "相关设置项": "在团队里，偶尔有一个机器人说一句自己的话。关闭：团队里保持安静。",
+  "相关设置项": "小号的闲聊在团队里继续，说在它所在小队的队伍频道。战场里不说。",
   [MINDS_RAID_MIN]: "同一个团队里两句之间的间隔，每次在最短与最长之间随机（默认 1 到 3 分钟）。",
   [MINDS_RAID_MAX]: "同一个团队里两句之间的间隔，每次在最短与最长之间随机（默认 1 到 3 分钟）。",
 };
 //By leewheel 20261206 语言下拉框的选项名（服务端给的是 English / Français / Español）
-const MINDS_CHOICES_ZH = { "AiPlayerbot.BotTextLocale": { "0": "英语", "2": "法语", "6": "西班牙语" } };
+const MINDS_CHOICES_ZH = { "相关设置项": { "0": "英语", "2": "法语", "6": "西班牙语" } };
 //By leewheel 20261206 webapp/minds.py 的提示与报错都是英文句子：中文页面在这里换掉。
 //  带参数的两句（Ollama 没响应 / 找不到文件）用正则，其余整句替换。
 const MINDS_PROBLEMS_ZH = [
@@ -326,7 +326,7 @@ function renderMinds() {
   const legends = typeof legendsWords === "function"
     ? '<div class="mind-row"><button class="btn" type="button" id="legendsOpen">' + esc(legendsWords().open) + "</button></div>" : "";
   if (!MINDS || MINDS.error) {
-    host.innerHTML = legends + '<section class="card"><p class="empty">' + esc(mindZh((MINDS && MINDS.error) || "…")) + "</p></section>";
+    host.innerHTML = legends + '<section class="card"><p class="empty">' + esc((MINDS && serverSays(MINDS.error)) || "…") + "</p></section>";
     return;
   }
   const url = mindsSetting("AiPlayerbot.CoaMind.Url").value || "";
@@ -341,7 +341,7 @@ function renderMinds() {
   const testLine = !test ? "" : test.ok
     ? '<p class="meta ok">' + esc(test.models.length ? w.found(test.models.length, test.ms) : w.noModels) + "</p>"
       + (test.local ? "" : '<p class="warn">' + esc(w.notLocal) + "</p>")
-    : '<p class="warn">' + esc(mindZh(test.error || "")) + "</p>";
+    : '<p class="warn">' + esc(serverSays(test.error)) + "</p>";
   // known false: a key this server does not have yet (before 3.4.2), not shown and never written
   const others = (MINDS.settings || []).filter(s => s.known !== false && !/\.(Url|Model|KeepAliveMinutes)$/.test(s.key));
   const keepAlive = (MINDS.settings || []).filter(s => /\.KeepAliveMinutes$/.test(s.key));
@@ -438,7 +438,7 @@ function mindsMemory(w) {
     + ((r.events || []).length ? '<br><span class="meta mind-events">' + r.events.map(e => esc((w.events[e.kind] || e.kind) + (e.detail ? " " + e.detail : ""))).join(" · ") + "</span>" : "")
     + "</td><td>" + (canErase ? '<button class="btn small" type="button" data-mind-forget="' + esc(r.player) + '" data-mind-bot="' + esc(r.bot) + '">' + esc(w.forget) + "</button>" : "")
     + "</td></tr>").join("");
-  const empty = m.missing ? w.noTable : m.error ? w.memoryError + " " + mindZh(m.error) : w.noMemory;
+  const empty = m.missing ? w.noTable : m.error ? w.memoryError + " " + serverSays(m.error) : w.noMemory;
   return '<section class="card"><h2>' + esc(w.memory) + '</h2><p class="meta">' + esc(w.memoryHelp(days)) + "</p>"
     + '<form class="mind-row" id="mindFilter"><input id="mindPlayer" type="text" placeholder="' + esc(w.filter) + '" value="' + esc(MINDS_PLAYER) + '">'
     + '<button class="btn small" type="submit">' + esc(w.show) + "</button>"
@@ -481,8 +481,8 @@ document.addEventListener("click", async event => {
     const result = await mindsPost("settings", { changes });
     if (!result.errors && !result.error && "AiPlayerbot.BotTextLocale" in changes) MINDS_RELOAD_CONFIG = true;
     await loadMinds();
-    mindsNote(result.errors ? Object.entries(result.errors).map(([k, v]) => k.replace("AiPlayerbot.CoaMind.", "") + ": " + mindZh(v)).join(" · ")
-      : result.error ? mindZh(result.error) : (MINDS.launcher ? w.savedRealm : w.saved));
+    mindsNote(result.errors ? Object.entries(result.errors).map(([k, v]) => k.replace("AiPlayerbot.CoaMind.", "") + ": " + serverSays(v)).join(" · ")
+      : serverSays(result.error) || (MINDS.launcher ? w.savedRealm : w.saved));
   } else if (target.closest("[data-mind-tier]")) {
     // a tier only chooses the model in the list: Save writes it, like any other change
     const model = target.closest("[data-mind-tier]").dataset.mindTier, select = document.getElementById("mindModel");
@@ -494,7 +494,7 @@ document.addEventListener("click", async event => {
     target.disabled = true;
     const result = await mindsPost("reload", MINDS_RELOAD_CONFIG ? { config: true } : {});
     if (!result.error) MINDS_RELOAD_CONFIG = false;
-    mindsNote(result.error ? mindZh(result.error) : (result.answer || w.applied));
+    mindsNote(serverSays(result.error || result.answer) || w.applied);
     target.disabled = false;
   } else if (target.dataset.mindForget) {
     const player = target.dataset.mindForget, bot = target.dataset.mindBot || "";
@@ -502,7 +502,7 @@ document.addEventListener("click", async event => {
     target.disabled = true;
     const result = await mindsPost("forget", { player, bot });
     await loadMinds();
-    mindsNote(result.error ? mindZh(result.error) : (result.answer || ""));
+    mindsNote(serverSays(result.error || result.answer));
   } else if (target.id === "mindAll") {
     MINDS_PLAYER = "";
     MINDS_OFFSET = 0;

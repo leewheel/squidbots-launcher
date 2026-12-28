@@ -268,7 +268,9 @@ class Monitor:
                 # still recorded stopped on its own, a crash even when the core wrote no report (a heap fault, say).
                 gone = (not state.get("running") and realm.key != "coa" and before.get("pid")
                         and realm.pid() == before.get("pid") and time.time() - self.asked.get(realm.key, 0) > 900)
-                track.event("start" if state.get("running") else "down" if gone else "stop")
+                # The CoA realm's world leaves no such trace: when nobody stopped it from this page, say that much.
+                unknown = realm.key == "coa" and time.time() - self.asked.get(realm.key, 0) > 900
+                track.event("start" if state.get("running") else "down" if gone else "gone" if unknown else "stop")
                 changed.add(realm.key)
             with self.lock:
                 track.state = state

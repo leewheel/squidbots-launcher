@@ -22,6 +22,7 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 IDLE = 30 * 60              # a session ends after this long without an action
 LONGEST = 12 * 3600         # and after this long in any case
 TRIES, TRIES_FOR = 5, 15 * 60
+NAME_TRIES = 20             # on one account from every address together: more, or anybody could lock a GM out with 5 tries
 CHALLENGE_FOR = 60
 MOST_CHALLENGES, MOST_SESSIONS = 200, 100
 LEVEL_FOR = 10              # the account's level is read again this often: a demoted or banned GM is out at once
@@ -114,7 +115,7 @@ class Access:
             self.failures[key] = [t for t in self.failures[key] if now - t < TRIES_FOR]
             if not self.failures[key]:
                 del self.failures[key]
-        return any(len(self.failures.get(key, ())) >= TRIES for key in keys)
+        return any(len(self.failures.get(key, ())) >= (NAME_TRIES if key.startswith("name ") else TRIES) for key in keys)
 
     # ---- signing in
     def challenge(self, auth, name, address):
@@ -273,7 +274,8 @@ class Access:
 # ---- what a visitor's armory shows: chosen key by key, so that a new one stays private until it is listed
 ANYONE = ("name", "race", "class", "spec", "level", "faction", "guild", "bot")
 # Achievements: shown to visitors too (the user, 05/12: « oui vue des hauts fait pour les visiteurs je valide »).
-SHEET = ANYONE + ("gear", "itemLevel", "stats", "names", "icons", "achievements")
+SHEET = ANYONE + ("gear", "itemLevel", "stats", "names", "icons", "achievements", "title", "arena")
+STAR = ("value", "games", "wins", "kills", "title", "honorPieces", "conquestPieces")     # the PvP tops
 BOT_ONLY = ("online", "zone", "hours", "skills")
 PIECE_DROP = ("giver", "crafter", "enchantedBy", "originDetail")     # these may name someone
 
@@ -289,8 +291,11 @@ def public_armory(payload, players=True):
     """/api/armory or /api/armory/character for a visitor; None when the character is not shown."""
     if "every" in payload and "unit" in payload:               # the front page's tops (a sheet has itemLevel and achievements too)
         keep = lambda rows: [dict(public_character(c), value=c["value"]) for c in rows if players or c.get("bot")]  # noqa: E731
+        star = lambda c: dict(public_character(c), **{k: c[k] for k in STAR if k in c})     # noqa: E731
+        pvp = {key: {kind: [star(c) for c in rows if players or c.get("bot")] if players or kind != "players" else [] for kind, rows in lists.items()}
+               for key, lists in (payload.get("pvp") or {}).items()}
         return dict({key: {kind: keep(rows) if players or kind != "players" else [] for kind, rows in payload[key].items()}
-                     for key in ("itemLevel", "achievements")}, at=payload["at"], every=payload["every"], unit=payload["unit"])
+                     for key in ("itemLevel", "achievements")}, pvp=pvp, at=payload["at"], every=payload["every"], unit=payload["unit"])
     if "characters" in payload:
         return {"characters": [public_character(c) for c in payload["characters"] if players or c.get("bot")]}
     if not players and not payload.get("bot"):

@@ -159,6 +159,66 @@ SETTINGS = [Setting(*row) for row in (
 
 BY_KEY = {entry.key: entry for entry in SETTINGS}
 
+# The same words in French, for the page: group names, then {key: (label, help)}. A test keeps the two lists alike.
+GROUPS_FR = {"Population": "Population", "Levels": "Niveaux", "Behaviour": "Comportement", "CoA Bots": "CoA Bots", "Dashboard live view": "Vue en direct du dashboard",
+             "Channels and chat": "Canaux et discussion", "Experience": "Expérience", "Bot chat (LLM)": "Discussion des bots (LLM)", "PvP": "JcJ"}
+SETTINGS_FR = {
+    "AiPlayerbot.Enabled": ("Bots activés", "L'interrupteur général des bots. Non : aucun bot, aléatoire ou pas."),
+    "AiPlayerbot.RandomBotAutologin": ("Les bots aléatoires se connectent seuls", "Les bots aléatoires se connectent d'eux-mêmes et vivent dans le monde. Non : seulement les bots qu'un joueur ajoute à la main."),
+    "AiPlayerbot.MinRandomBots": ("Bots aléatoires en ligne, au moins", "Le serveur garde au moins ce nombre de bots aléatoires dans le monde."),
+    "AiPlayerbot.MaxRandomBots": ("Bots aléatoires en ligne, au plus", "Le serveur ne dépasse jamais ce nombre de bots aléatoires. Plus de bots, plus de charge."),
+    "AiPlayerbot.BotActiveAlone": ("Bots éveillés sans joueur à côté (%)", "La part des bots qui continuent à jouer quand aucun vrai joueur n'est là. 100 les garde tous actifs, au prix de la charge du serveur. 60 est ce qu'il a fallu, mesuré, à un royaume de 1000 bots."),
+    "AiPlayerbot.RandomBotMinLevel": ("Niveau le plus bas donné à un bot", "Le bas de la fourchette où les nouveaux bots sont tirés."),
+    "AiPlayerbot.RandomBotMaxLevel": ("Niveau le plus haut donné à un bot", "Le haut de la fourchette où les nouveaux bots sont tirés."),
+    "AiPlayerbot.DisableRandomLevels": ("Même niveau de départ pour tous les bots", "Oui : chaque nouveau bot commence au niveau de départ ci-dessous, pas à un niveau au hasard. Les bots montent toujours en jouant."),
+    "AiPlayerbot.RandombotStartingLevel": ("Niveau de départ", "Le niveau où commence chaque nouveau bot, quand le même niveau de départ est choisi."),
+    "AiPlayerbot.RandomBotMinLevelChance": ("Chances qu'un nouveau bot commence au niveau le plus bas", "De 0 à 1. Avec des niveaux au hasard, cette part des nouveaux bots commence au niveau le plus bas (1 : tous). Les bots déjà créés ne changent pas."),
+    "AiPlayerbot.RandomBotMaxLevelChance": ("Chances qu'un nouveau bot commence au niveau le plus haut", "De 0 à 1. Avec des niveaux au hasard, cette part des nouveaux bots commence au niveau le plus haut. Regardé avant les chances du niveau le plus bas."),
+    "AiPlayerbot.RandomBotFixedLevel": ("Les bots ne montent jamais de niveau", "Oui : les bots restent à leur niveau. Non : ils en gagnent par les quêtes et les combats, comme les joueurs."),
+    "AiPlayerbot.LevelBrackets.Enabled": ("Tranches de niveaux (garder des bots à tous les niveaux)", "Toutes les 5 minutes, déplace des bots entre neuf tranches de niveaux pour qu'aucune ne soit vide, et refait chaque bot déplacé à son nouveau niveau. Tant que c'est actif, cela l'emporte sur tout niveau de départ réglé ici."),
+    "AiPlayerbot.LevelBrackets.Dynamic.UseDynamicDistribution": ("Les tranches suivent les vrais joueurs", "Avec les tranches de niveaux, met plus de bots aux niveaux où sont les vrais joueurs, au lieu d'une répartition égale."),
+    "AiPlayerbot.RandomBotTalk": ("Bavardage tout prêt des bots", "Les phrases d'origine de Playerbots en dire, crier, Général et recherche de groupe. Coupé pour ne pas couvrir la discussion LLM ci-dessous."),
+    "AiPlayerbot.InviteChat": ("Les bots annoncent leurs invitations", "Les bots le disent, en dire ou en guilde, quand ils invitent un autre bot dans un groupe, un raid ou une guilde."),
+    "AiPlayerbot.AutoPickTalents": ("Les bots dépensent leurs points de talent", "Les bots placent eux-mêmes leurs points de talent en montant de niveau."),
+    "AiPlayerbot.LimitTalentsExpansion": ("Limiter les talents à leur extension", "Sous le niveau 61, les bots n'utilisent que les lignes de talents de Classic, et sous le 71 celles de The Burning Crusade."),
+    "AiPlayerbot.CoaSpecRotations": ("Rotations écrites pour les spécialisations CoA", "Les bots jouent chaque spécialisation de Conquest of Azeroth avec sa propre rotation écrite. Non : ils jouent de façon générique et ne profitent d'aucune rotation CoA."),
+    "AiPlayerbot.CoaClassesOnly": ("Classes CoA seulement pour les bots aléatoires", "Les nouveaux bots aléatoires ne sont créés que dans les classes de Conquest of Azeroth."),
+    "AiPlayerbot.CoaSmartHeal": ("Soigneurs plus malins", "Les soigneurs CoA gardent leur mana pour soigner et choisissent qui soigner selon le besoin."),
+    "AiPlayerbot.CoaSmartTank": ("Les DPS laissent le tank commencer", "Dans un groupe avec un tank, les DPS CoA attendent qu'il prenne la cible d'abord."),
+    "AiPlayerbot.CoaTankOpenerSeconds": ("Attente du tank, au plus (secondes)", "Avec le réglage du dessus : le temps qu'un DPS attend sur une cible qu'aucun tank n'a touchée, avant d'y aller à fond. 0 : pas d'attente."),
+    "AiPlayerbot.CoaExcludedSpecializations": ("Spécialisations jamais prises par les bots", "Numéros de spécialisation séparés par des virgules. 99 (Bloodmage Eternal) est écartée par défaut : elle ne peut pas provoquer tant que le cœur ne donne pas sa forme."),
+    "AiPlayerbot.CoaGroupTelemetry": ("Compte rendu des combats de groupe dans CoaBots.log", "Écrit un compte rendu à la fin de chaque combat d'un groupe avec un vrai joueur (vie, morts, soins, mana). Pour mesurer ; coupé sur un royaume normal."),
+    "AiPlayerbot.CoaLfgBots": ("Les bots répondent à « lfg bot » dans la discussion", "Un joueur qui dit « lfg bot heal », « lfg bot tank » ou « lfg bot » dans un canal écouté reçoit un message des bots libres capables de ces rôles."),
+    "AiPlayerbot.CoaStatusFile": ("Fichier d'état en direct", "Où le serveur écrit la vie, la ressource et l'action en cours de chaque bot, pour la carte et les fiches de ce dashboard. À côté de CoaBots.log (logs\\bot-status.json), le dashboard le trouve seul. Vide : pas écrit."),
+    "AiPlayerbot.CoaStatusIntervalSeconds": ("Mise à jour toutes les (secondes)", "À quel rythme le fichier d'état est réécrit. Moins d'une milliseconde du serveur à chaque fois avec 1000 bots."),
+    "AiPlayerbot.ZoneChannelId": ("Numéro du canal de zone", "Le numéro du canal de zone. Conquest of Azeroth utilise 3, pas le 1 d'origine."),
+    "AiPlayerbot.BroadcastWorldChannelName": ("Nom du canal de tout le royaume", "Conquest of Azeroth l'appelle Ascension. Tant que le nom diffère, tout message qui lui est destiné est perdu."),
+    "AiPlayerbot.BroadcastToWorldGlobalChance": ("Bavardage des bots dans le canal du royaume", "De 0 à 30000 ; 0 garde les bots hors du canal du royaume, que tout le monde lit. Leur bavardage va dans le canal de zone."),
+    "AiPlayerbot.BotTextLocale": ("Langue des bots", "La langue de tout ce que les bots disent d'eux-mêmes : canaux, dire, messages privés, réponses (les lignes ai_playerbot_texts). English, Français ou Español ; un joueur qui écrit dans une autre langue reçoit la réponse dans la sienne (IA MIND+)."),
+    "AiPlayerbot.BotsWhisperPublic": ("Les bots chuchotent sans qu'on leur demande", "Oui : les bots chuchotent à un joueur qui écrit dans un canal, et annoncent à leur maître chaque potion et amélioration. Non : un mot dans un canal n'attire plus un mur de messages."),
+    "AiPlayerbot.PublicReplyChance": ("Bots qui répondent à un message de canal (%)", "Combien, parmi les bots qui lisent le message d'un joueur dans un canal, peuvent répondre. Trop haut, le joueur est noyé ; un bot appelé par son nom répond toujours."),
+    "Dynamic.XP.Preset": ("Vitesse d'expérience du royaume", "Le multiplicateur d'expérience de tout personnage qui n'a pas choisi le sien : 1 est normal, 3, 5 ou 7 fois plus vite, ou 0 pour la courbe par niveau."),
+    "Dynamic.XP.Preset.PlayerChoice": ("Les joueurs choisissent leur vitesse", "Chaque joueur peut changer sa propre vitesse avec .xp 1, 3, 5, 7 ou dynamic. Non : les maîtres de jeu seulement."),
+    "Dynamic.XP.Rate": ("Courbe d'expérience par niveau disponible", "Active la courbe par niveau (plus rapide aux hauts niveaux) qu'utilisent la vitesse 0 et .xp dynamic."),
+    "BotMinds.Enable": ("Discussion LLM activée", "Les bots écrivent leurs propres phrases avec le modèle de langage local. Non : ils se taisent (le bavardage tout prêt est coupé aussi)."),
+    "BotMinds.Model": ("Modèle de langage", "Le modèle Ollama qui écrit les phrases des bots. Il doit gérer les appels d'outils."),
+    "BotMinds.Url": ("Adresse d'Ollama", "Où Ollama écoute. Par défaut, cette machine."),
+    "BotMinds.SayDistance": ("Portée d'écoute en mètres du jeu", "Jusqu'où un bot entend dire et crier, et jusqu'où il cherche quelque chose à commenter."),
+    "BotMinds.Route.HandleChannel": ("Répondre dans Général, Commerce et recherche de groupe", "Les bots répondent dans les canaux numérotés comme en dire et en groupe."),
+    "BotMinds.ReplyChance.Say": ("Chances de te répondre à côté (%)", "Sur 100 : à quelle fréquence un bot répond à ce qui est dit près de lui."),
+    "BotMinds.ReplyChance.Channel": ("Chances de répondre dans les canaux (%)", "Sur 100 : à quelle fréquence un message de canal reçoit la réponse d'un bot."),
+    "BotMinds.ReplyChance.BotToBot": ("Chances que les bots se répondent (%)", "Sur 100 : à quelle fréquence un bot rebondit sur la phrase d'un autre. Seulement là où un vrai joueur peut le voir."),
+    "BotMinds.Ambient.Chance": ("Bavardage spontané (%)", "Sur 100 : à quelle fréquence un bot près d'un vrai joueur dit quelque chose de lui-même."),
+    "BotMinds.Ambient.Channel.General": ("Bavardage spontané dans Général", "Les phrases spontanées des bots peuvent aller dans Général."),
+    "BotMinds.Ambient.Channel.Trade": ("Bavardage spontané dans Commerce", "Les phrases spontanées des bots peuvent aller dans Commerce, en ville."),
+    "BotMinds.WorkerThreads": ("Phrases écrites en même temps", "Combien de phrases le modèle écrit à la fois. Plus haut : des réponses plus rapides, mais une machine plus chargée."),
+    "BotMinds.Limits.MaxCallsPerMinute": ("Phrases par minute, tout le royaume", "Le plus d'appels au modèle par minute, tous bots réunis. 0 enlève la limite."),
+    "AiPlayerbot.RandomBotAutoJoinBGRatedArena2v2Count": ("Arènes cotées 2v2 tenues par les bots", "Combien de combats cotés 2v2 les bots aléatoires gardent en cours à la fois. 0 : pas d'arène de bots en 2v2. Il faut des bots de niveau 60 avec une équipe d'arène."),
+    "AiPlayerbot.RandomBotAutoJoinBGRatedArena3v3Count": ("Arènes cotées 3v3 tenues par les bots", "Combien de combats cotés 3v3 les bots aléatoires gardent en cours à la fois. 0 : pas d'arène de bots en 3v3."),
+    "AiPlayerbot.RandomBotAutoJoinBGRatedArena5v5Count": ("Arènes cotées 5v5 tenues par les bots", "Combien de combats cotés 5v5 les bots aléatoires gardent en cours à la fois. 0 : pas d'arène de bots en 5v5."),
+}
+
+
 # What a choice means, for the page. The value is what the .conf holds.
 CHOICE_LABELS = {
     # the launcher's 3 (user, 02/12); -1 is shown as English, another value already set as it is, both kept
@@ -207,6 +267,18 @@ OVERRIDES = [
      "text": "LLM chat is off, so this has no effect."},
 ]
 
+OVERRIDES_FR = [
+    "Les tranches de niveaux sont actives : toutes les 5 minutes elles déplacent des bots d'une tranche à l'autre, les niveaux de départ ne durent donc pas. Coupe-les pour que ce réglage tienne.",
+    "Sert seulement avec « Même niveau de départ pour tous les bots ».",
+    "Ignoré tant que « Même niveau de départ pour tous les bots » est actif.",
+    "Sert seulement quand les tranches de niveaux sont actives.",
+    "La vitesse 0 est la courbe par niveau, coupée plus bas : cela donne donc l'expérience normale.",
+    "Les bots ne répondent dans aucun canal tant que « Répondre dans Général, Commerce et recherche de groupe » est coupé.",
+    "La discussion LLM est coupée, ce réglage ne fait donc rien.",
+]
+for _rule, _text in zip(OVERRIDES, OVERRIDES_FR):
+    _rule["fr"] = {"text": _text}
+
 # A recipe is a named set of changes, shown as a before and after list first.
 RECIPES = [
     {"id": "fresh-level-1",
@@ -240,6 +312,20 @@ RECIPES.insert(0, {
                 "AiPlayerbot.CoaSpecRotations": "1", "AiPlayerbot.CoaExcludedSpecializations": "99",
                 "AiPlayerbot.CoaGroupTelemetry": "0", "AiPlayerbot.CoaLfgBots": "1"},
     "after": "Takes effect at the next server start."})
+RECIPES_FR = {
+    "coa-v14": {"title": "CoA Bots v1.4 : les réglages conseillés",
+                "summary": "Ce que livre la v1.4 : 200 bots, 60 % éveillés, le numéro et le nom de canal de Conquest of Azeroth, pas de flot de messages privés, "
+                           "les rotations écrites actives et Bloodmage Eternal écartée.",
+                "after": "Prend effet au prochain démarrage du serveur."},
+    "fresh-level-1": {"title": "Monde neuf : tous les bots commencent au niveau 1",
+                      "summary": "Les nouveaux bots commencent au niveau 1 dans leurs zones de départ et montent en jouant. Les tranches de niveaux sont coupées pour que rien ne les déplace ensuite.",
+                      "after": "Prend effet pour les nouveaux bots après un redémarrage. Les bots déjà créés gardent leur niveau jusqu'à ce qu'ils soient recréés."},
+    "spread-levels": {"title": "Niveaux mélangés : des bots du niveau 1 au maximum",
+                      "summary": "Le réglage du repack lui-même : des niveaux de départ au hasard, et les tranches de niveaux qui gardent du monde partout, surtout là où sont les vrais joueurs.",
+                      "after": "Les tranches de niveaux commencent à déplacer des bots dans les 5 minutes après un redémarrage."},
+}
+for _recipe in RECIPES:
+    _recipe["fr"] = RECIPES_FR[_recipe["id"]]
 _RECIPES = {recipe["id"]: recipe for recipe in RECIPES}
 
 
@@ -298,7 +384,8 @@ def read_settings(conf_dir):
                 value, present = ADDABLE[key][0], True       # the module's default until it is written
         out.append({"key": key, "file": filename, "group": group, "label": label,
                     "kind": kind, "choices": choices, "when": when, "help": help_text,
-                    "value": value, "present": present, "labels": CHOICE_LABELS.get(key)})
+                    "value": value, "present": present, "labels": CHOICE_LABELS.get(key),
+                    "fr": {"group": GROUPS_FR[group], "label": SETTINGS_FR[key][0], "help": SETTINGS_FR[key][1]}})
     return out
 
 

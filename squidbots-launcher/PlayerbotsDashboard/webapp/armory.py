@@ -166,6 +166,7 @@ def _enchant_ids(text):
 
 
 # The battlegrounds' reputations, whose quartermasters sell their rewards for gold (Faction.dbc ids).
+ARENA_BRACKETS = {5: "1v1", 2: "2v2", 3: "3v3"}      # arena_team.type: the core keeps 1v1 in the 5v5 place
 BATTLEGROUND_FACTIONS = {509, 510, 729, 730, 889, 890}
 
 
@@ -182,6 +183,7 @@ class Armory:
         self.tables = {}                    # {table: (checked at, whether it exists)}: CoA Bots' own tables, checked every 10 min
         self.gold = gold                    # gold(guid) -> [[day, copper], ...]: the daily survey's values (Gear.gold_of)
         self.top, self.top_lock = None, threading.Lock()
+        self.titles = None            # {title number: "Gladiator %s"}, read once
         self.formulas = enchanters.Formulas(query, self.world, self.dbc)    # the rare enchanting formulas, read once
 
     def rows(self, sql, args=()):
@@ -190,10 +192,11 @@ class Armory:
     def _pvp_origins(self, gear, events):
         """PvP vendors' pieces, alike before and after CoA Bots 3.6.1 (which notes an honor purchase "honor" and a gold
         one at a battleground's reputation "vendor"): a piece or an equip event of source "vendor" whose item only PvP
-        vendors sell becomes "pvpvendor"; one with no origin (green or better) "pvplikely", a guess the page says is
-        one (the simulated battlegrounds put such pieces on with no note before 3.6.1). "honor" stays as it is."""
+        vendors sell becomes "pvpvendor" ("conquest" when it asks for arena points only, and never as a guess: no such vendor stands in the world); one with no origin (green or better) "pvplikely", a guess the page says is
+        one (the simulated battlegrounds put such pieces on with no note before 3.6.1). "honor" stays as it is, but for a
+        piece that asks for arena points only: CoA Bots 3.7.0 notes the bots' arena purchases "honor" too."""
         def wanted(origin, quality, entry):
-            return entry and (origin == "vendor" or (origin in ("unknown", "") and quality >= 2))
+            return entry and (origin in ("vendor", "honor") or (origin in ("unknown", "") and quality >= 2))
         pieces = [(p, "origin") for p in gear if wanted(p.get("origin"), p.get("quality", 0), p.get("entry"))]
         pieces += [(e, "source") for e in events
                    if e.get("kind") == "equip" and wanted(e.get("source"), e.get("quality", 0), e.get("entry"))]
@@ -202,29 +205,34 @@ class Armory:
         pvp = self._pvp_sold({thing["entry"] for thing, _ in pieces})
         for thing, key in pieces:
             if thing["entry"] in pvp:
-                thing[key] = "pvpvendor" if thing[key] == "vendor" else "pvplikely"
+                if thing[key] == "honor" and pvp[thing["entry"]] != "conquest":
+                    continue
+                noted = thing[key] in ("vendor", "honor")
+                thing[key] = ("conquest" if noted else thing[key]) if pvp[thing["entry"]] == "conquest" else "pvpvendor" if noted else "pvplikely"
 
     def _pvp_sold(self, entries):
-        """The entries among `entries` that a vendor sells for PvP: for honor or arena points (npc_vendor.ExtendedCost,
+        """{entry: "honor" or "conquest"}, the entries among `entries` that a vendor sells for PvP: for honor or arena points (npc_vendor.ExtendedCost,
         its ItemExtendedCost.dbc row asking honor (field 1) or arena points (field 2); marks of honor may come with
         them), or for gold at a battleground's reputation (item_template.RequiredReputationFaction: League of Arathor,
         Defilers, Frostwolf, Stormpike, Warsong Outriders, Silverwing Sentinels). Without ItemExtendedCost.dbc only
-        the reputation counts. set() on any error."""
+        the reputation counts. "conquest": at every vendor for arena points only (CoA's name for them, item 43307). {} on any error."""
         wanted = sorted(e for e in entries if e)
         if not wanted:
-            return set()
+            return {}
         try:
             rows = self.rows("SELECT DISTINCT v.item, v.ExtendedCost, IFNULL(it.RequiredReputationFaction, 0) "
                              "FROM {w}.npc_vendor v LEFT JOIN {w}.item_template it ON it.entry = v.item "
                              "WHERE v.item IN ({ids})".format(w=self.world, ids=", ".join("%d" % e for e in wanted)))
         except Exception:  # noqa: BLE001  no vendor table: no guess
-            return set()
-        found = set()
+            return {}
+        found = {}
         for item, cost, faction in rows:
             item, cost, faction = _int(item), _int(cost), _int(faction)
-            if faction in BATTLEGROUND_FACTIONS or (cost and (self.dbc.get("ItemExtendedCost", cost, 1)
-                                                               or self.dbc.get("ItemExtendedCost", cost, 2))):
-                found.add(item)
+            honor, arena = (self.dbc.get("ItemExtendedCost", cost, field) for field in (1, 2)) if cost else (0, 0)
+            if faction in BATTLEGROUND_FACTIONS or honor:
+                found[item] = "honor"
+            elif arena:
+                found.setdefault(item, "conquest")
         return found
 
     def _has(self, table):
@@ -394,7 +402,7 @@ class Armory:
         """Characters whose name starts with `text`, the exact name first."""
         text = game_case(text)
         if not NAME_RE.match(text):
-            raise BadRequest("角色名至少输入两个字母。")
+            raise BadRequest("Type at least two letters of a character name.")
         rows = self.rows("SELECT " + CHARACTER_COLUMNS + "%s " + self._joins()
                          + "WHERE c.name LIKE %s ORDER BY c.name = %s DESC, c.level DESC LIMIT 25",
                          (self.bot_accounts, text + "%", text))
@@ -416,36 +424,108 @@ class Armory:
                 "JOIN {c}.item_instance ii ON ii.guid = ci.item JOIN {w}.item_template it ON it.entry = ii.itemEntry "
                 "WHERE ci.bag = 0 AND ci.slot < 19 AND ci.slot NOT IN (3, 18) AND it.ItemLevel > 0 "
                 "GROUP BY ci.guid HAVING COUNT(*) >= %s".format(c=self.chars, w=self.world), (TOP_WORN,))]
+            fighters = self._fighters()
             points = self.dbc.has("Achievement")
             earned = {}
-            for g, a in self.rows("SELECT guid, achievement FROM {c}.character_achievement".format(c=self.chars)):
-                earned[_int(g)] = earned.get(_int(g), 0) + (self.dbc.get("Achievement", _int(a), 39) if points else 1)
+            # Added up by the database: a line per character, not one per achievement (hundreds of thousands).
+            worth, table = {}, "{c}.character_achievement".format(c=self.chars)
+            for (a,) in self.rows("SELECT DISTINCT achievement FROM " + table) if points else ():
+                worth.setdefault(self.dbc.get("Achievement", _int(a), 39), []).append(_int(a))
+            value = "CASE %s ELSE 0 END" % " ".join("WHEN achievement IN (%s) THEN %d" % (",".join(map(str, ids)), p)
+                                                    for p, ids in sorted(worth.items()) if p) if any(worth) else "0" if points else "1"
+            for g, total in self.rows("SELECT guid, SUM(" + value + ") FROM " + table + " GROUP BY guid"):
+                earned[_int(g)] = _int(total)
             ranked = {"itemLevel": sorted(levels, key=lambda p: -p[1]), "achievements": sorted(earned.items(), key=lambda p: -p[1])}
             wanted = {}
             for key, rows in ranked.items():
                 wanted[key] = {kind: [p for p in rows if p[1] > 0 and (kind == "all" or bots.get(p[0]) == (kind == "bots"))][:TOP_SIZE]
                                for kind in ("all", "players", "bots")}
-            guids = sorted({g for lists in wanted.values() for rows in lists.values() for g, _ in rows})
+            stars = {key: {kind: [f for f in rows if kind == "all" or bots.get(f["guid"]) == (kind == "bots")][:TOP_SIZE] for kind in ("all", "players", "bots")}
+                     for key, rows in fighters.items()}
+            guids = sorted({f["guid"] for lists in stars.values() for rows in lists.values() for f in rows} | {g for lists in wanted.values() for rows in lists.values() for g, _ in rows})
             people = {}
             if guids:
                 for row in self.rows("SELECT c.guid, " + CHARACTER_COLUMNS + "%s " + self._joins()
                                      + "WHERE c.guid IN (" + ", ".join("%d" % g for g in guids) + ")", (self.bot_accounts,)):
                     people[_int(row[0])] = self._character(row[1:])
+            marks = self._marks(sorted({f["guid"] for lists in stars.values() for rows in lists.values() for f in rows}))
             self.top = {"at": round(now), "every": TOP_EVERY, "unit": "points" if points else "count",
+                        "pvp": {key: {kind: [dict(people[f["guid"]], **{k: v for k, v in f.items() if k != "guid"}, **marks.get(f["guid"], {}))
+                                             for f in rows if f["guid"] in people] for kind, rows in lists.items()} for key, lists in stars.items()},
                         **{key: {kind: [dict(people[g], value=v) for g, v in rows if g in people] for kind, rows in lists.items()}
                            for key, lists in wanted.items()}}
             return self.top
 
+    def _fighters(self):
+        """{"bg": rows, "1v1"/"2v2"/"3v3": rows}, best first: who won the most battlegrounds the base keeps, and the rated arena
+        players by their own rating (a team that played). An unreadable table leaves its list out."""
+        out = {}
+        try:
+            out["bg"] = [{"guid": _int(g), "value": _int(w), "games": _int(n), "kills": _int(k)} for g, n, w, k in self.rows(
+                "SELECT character_guid, COUNT(*), SUM(winner + 0), SUM(score_killing_blows) FROM {c}.pvpstats_players "
+                "GROUP BY 1 HAVING SUM(winner + 0) > 0 ORDER BY 3 DESC, 4 DESC, 1".format(c=self.chars))]
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            for g, kind, rating, games, wins in self.rows(
+                    "SELECT m.guid, t.type, m.personalRating, m.seasonGames, m.seasonWins FROM {c}.arena_team_member m JOIN {c}.arena_team t "
+                    "ON t.arenaTeamId = m.arenaTeamId WHERE m.seasonGames > 0 ORDER BY 3 DESC, 5 DESC, 1".format(c=self.chars)):
+                bracket = ARENA_BRACKETS.get(_int(kind))
+                if bracket:
+                    out.setdefault(bracket, []).append({"guid": _int(g), "value": _int(rating), "games": _int(games), "wins": _int(wins)})
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def _marks(self, guids):
+        """{guid: {"title", "honorPieces", "conquestPieces"}}: the title worn and how many worn pieces PvP vendors sell."""
+        out = {}
+        if not guids:
+            return out
+        ids = ", ".join("%d" % g for g in guids)
+        try:
+            for g, name, bit in self.rows("SELECT guid, name, chosenTitle FROM {c}.characters WHERE guid IN ({ids})".format(c=self.chars, ids=ids)):
+                text = self._title(_int(bit))
+                out[_int(g)] = {"title": text.replace("%s", name).strip()} if text else {}
+            worn = [(_int(g), _int(e)) for g, e in self.rows(
+                "SELECT ci.guid, ii.itemEntry FROM {c}.character_inventory ci JOIN {c}.item_instance ii ON ii.guid = ci.item "
+                "WHERE ci.bag = 0 AND ci.slot < 19 AND ci.guid IN ({ids})".format(c=self.chars, ids=ids))]
+            sold = self._pvp_sold({e for _, e in worn})
+            for g, e in worn:
+                row = out.setdefault(g, {})
+                for kind in ("honor", "conquest"):
+                    row[kind + "Pieces"] = row.get(kind + "Pieces", 0) + (sold.get(e) == kind)
+        except Exception:  # noqa: BLE001  the ranking stands without them
+            pass
+        return out
+
+    def _title(self, bit):
+        """The title whose number is characters.chosenTitle, "Gladiator %s" (CharTitles.dbc: field 2 its name, the last its number)."""
+        if not bit:
+            return ""
+        if self.titles is None:
+            table = self.dbc["CharTitles"]
+            self.titles = {row[-1]: table.text(key, 2) for key, row in table.rows.items()} if table else {}
+        return self.titles.get(bit, "")
+
     def sheet(self, name):
         name = game_case(name)
         if not NAME_RE.match(name):
-            raise BadRequest("角色名只能由字母组成，最多一个空格。")
+            raise BadRequest("A character name is letters, with one space at most.")
         found = self.rows("SELECT c.guid, c.money, " + CHARACTER_COLUMNS + "%s " + self._joins() + "WHERE c.name = %s",
                           (self.bot_accounts, name))
         if not found:
-            raise NotFound("没有叫这个名字的角色。")
+            raise NotFound("No character by that name.")
         guid = _int(found[0][0])
         sheet = self._character(found[0][2:])
+        # The title worn and the rating of each arena team that played this season (nothing without either).
+        try:
+            sheet["title"] = self._title(_int(self.rows("SELECT chosenTitle FROM {c}.characters WHERE guid = %s".format(c=self.chars), (guid,))[0][0]))
+            ratings = self.rows("SELECT t.type, m.personalRating, m.seasonWins, m.seasonGames FROM {c}.arena_team_member m JOIN {c}.arena_team t "
+                                "ON t.arenaTeamId = m.arenaTeamId WHERE m.guid = %s AND m.seasonGames > 0".format(c=self.chars), (guid,))
+            sheet["arena"] = {ARENA_BRACKETS[_int(k)]: {"rating": _int(r), "wins": _int(w), "games": _int(n)} for k, r, w, n in ratings if _int(k) in ARENA_BRACKETS}
+        except Exception:  # noqa: BLE001  a sheet without them
+            pass
         # Gold: as of the character's last save (a few minutes behind for one online), and one value a day since the
         # dashboard has been surveying (the Gear survey, 90 days).
         sheet["money"] = _int(found[0][1])

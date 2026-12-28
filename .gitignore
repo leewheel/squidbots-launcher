@@ -14,6 +14,7 @@ publish/
 squidbots-launcher/launcher/dist/
 squidbots-launcher/launcher/public/assets/fonts/
 squidbots-launcher/launcher/build/
+squidbots-launcher/launcher/build.prev-*/
 # COA 数据信息站：构建前由 npm run sync:coa-data 从 OtherProject/mycoa-website 拷入，不进版本库
 squidbots-launcher/launcher/coa-data/
 # 自更新器运行时副本：真源是 launcher/tools/Update.exe（随包进 resources），不入库

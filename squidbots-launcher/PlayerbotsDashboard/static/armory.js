@@ -19,11 +19,12 @@ const ARMORY_WORDS = {
     loading: "Loading…", failed: "The dashboard did not answer.", level: "Level",
     backToSearch: "← Search the armory", copyLink: "Copy link", linkCopied: "Link copied",
     avgItemLevel: "Average item level", empty: "Empty", itemLevel: n => "Item level " + n,
-    origin: { self: "Self-craft", crafted: "Crafted", unknown: "Origin unknown", untracked: "Not tracked", honor: "Honor vendor", pvpvendor: "Honor vendor", pvplikely: "Honor vendor", loot: "Looted", quest: "Quest reward", vendor: "Bought from a vendor",
+    origin: { self: "Self-craft", crafted: "Crafted", unknown: "Origin unknown", untracked: "Not tracked", honor: "Honor vendor", pvpvendor: "Honor vendor", pvplikely: "Honor vendor", conquest: "Conquest vendor", loot: "Looted", quest: "Quest reward", vendor: "Bought from a vendor",
       auction: "Auction House (AH)", trade: "Traded", mail: "Received by mail", craft: "Crafted", start: "Starting gear", dungeonsim: "Dungeon loot", dungeon: "Dungeon loot", raid: "Raid loot", raidsim: "Raid loot", guildbank: "Guild bank", gift: "Gift from an alt", invasion: "Invasion reward", selfcraft: "Self-craft" }, craftedBy: n => "Crafted by " + n, giftFrom: n => "Gift from " + n, enchantedBy: n => "Enchanted by " + n,
     enchanting: "Enchanter", enchSkill: n => "Enchanting " + n, enchFormulas: "Formulas no trainer teaches", enchNoFormula: "None yet: only the trainers' formulas.",
     enchOrders: "Last orders served", enchNoOrder: "No order served yet.", enchFor: (e, item, who) => e + " on " + item + " for " + who,
     pvpLikelyHelp: "Origin not recorded: only PvP vendors sell this piece (honor, arena or a battleground's reputation).",
+    arenaRating: (k, r, w, g) => k + " arena: " + r + " (" + w + " won of " + g + ")",
     originHelp: "Origin: CoA Bots 3.3 notes where a green or better piece came from when it is put on; white and grey pieces are not tracked, and a piece with no note shows “Origin unknown”, or “Honor vendor” when only PvP vendors sell it (then a guess, as its tooltip says).",
     enchanted: (n, m) => n + " of " + m + " pieces enchanted", enchantedMark: "Enchanted",
     requires: n => "Requires level " + n, armorValue: n => n + " Armor", damageRange: (a, b) => a + " - " + b + " Damage",
@@ -39,9 +40,10 @@ const ARMORY_WORDS = {
     eventsOrigin: "CoA Bots 3.3 keeps only when each piece still owned was first put on; CoA Bots 3.3.1 adds enchantments and every change.",
     equip: "equip", enchantOn: (e, item) => "enchant " + e + " on " + item,   // HTML: e and item come escaped
     regear: n => "regear: " + n + (n === 1 ? " piece" : " pieces"), autogear: "autogear",
-    noNames: "The server's DBC files were not found (dbcDir in dashboard.json): some names show as numbers.",
-    noIcons: "No game client found (gameClient in dashboard.json) and web icons are off: items show their quality frame instead of an icon.",
+    /* private:start */noNames: "The server's DBC files were not found (dbcDir in dashboard.json): some names show as numbers.",/* private:end */
+    /* private:start */noIcons: "No game client found (gameClient in dashboard.json) and web icons are off: items show their quality frame instead of an icon.",/* private:end */
     howTitle: "How it works",
+/* private:start */
     how: {
       search: "<p>A search on <code>characters.name</code> starting with what you type: letters (one space at most, as in a bot's surname), sent to the "
         + "database as a hex literal, so nothing typed here can change the query. Bots are the characters of the "
@@ -57,7 +59,7 @@ const ARMORY_WORDS = {
         + "else <code>ItemDisplayInfo.dbc</code> → the icon's name. The picture comes from a game client on this PC "
         + "(extracted once into <code>icons/</code>, never published), else from <code>wow.zamimg.com</code> "
         + "(<code>\"webIcons\": false</code> in dashboard.json turns that off), else the quality frame.</p>",
-    },
+    },/* private:end */
     slots: ["Head", "Neck", "Shoulder", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrist", "Hands", "Finger", "Finger",
             "Trinket", "Trinket", "Back", "Main hand", "Off hand", "Ranged", "Tabard"],
   },
@@ -72,11 +74,12 @@ const ARMORY_WORDS = {
     loading: "Chargement…", failed: "Le dashboard n'a pas répondu.", level: "Niveau",
     backToSearch: "← Chercher dans l'armurerie", copyLink: "Copier le lien", linkCopied: "Lien copié",
     avgItemLevel: "Niveau d'objet moyen", empty: "Vide", itemLevel: n => "Niveau d'objet " + n,
-    origin: { self: "Fabriqué par lui-même", crafted: "Fabriqué", unknown: "Origine inconnue", untracked: "Non suivi", honor: "Marchand d’honneur", pvpvendor: "Marchand d’honneur", pvplikely: "Marchand d’honneur", loot: "Butin", quest: "Récompense de quête", vendor: "Acheté à un marchand",
+    origin: { self: "Fabriqué par lui-même", crafted: "Fabriqué", unknown: "Origine inconnue", untracked: "Non suivi", honor: "Marchand d’honneur", pvpvendor: "Marchand d’honneur", pvplikely: "Marchand d’honneur", conquest: "Marchand de conquête", loot: "Butin", quest: "Récompense de quête", vendor: "Acheté à un marchand",
       auction: "Hôtel des ventes (HV)", trade: "Échangé", mail: "Reçu par courrier", craft: "Fabriqué", start: "Équipement de départ", dungeonsim: "Butin de donjon", dungeon: "Butin de donjon", raid: "Butin de raid", raidsim: "Butin de raid", guildbank: "Banque de guilde", gift: "Don d’un autre personnage", invasion: "Récompense d’invasion", selfcraft: "Fabriqué par lui-même" }, craftedBy: n => "Fabriqué par " + n, giftFrom: n => "Don de " + n, enchantedBy: n => "Enchanté par " + n,
     enchanting: "Enchanteur", enchSkill: n => "Enchantement " + n, enchFormulas: "Formules qu’aucun entraîneur n’enseigne", enchNoFormula: "Aucune pour l’instant : seulement celles des entraîneurs.",
     enchOrders: "Dernières commandes servies", enchNoOrder: "Aucune commande servie pour l’instant.", enchFor: (e, item, who) => e + " sur " + item + " pour " + who,
     pvpLikelyHelp: "Provenance non notée : seuls les marchands JcJ vendent cette pièce (honneur, arène ou réputation d’un champ de bataille).",
+    arenaRating: (k, r, w, g) => "Arène " + k + " : " + r + " (" + w + " gagnées sur " + g + ")",
     originHelp: "Provenance : CoA Bots 3.3 note d’où vient une pièce verte ou mieux quand elle est équipée ; les pièces blanches et grises ne sont pas suivies, et une pièce sans note dit « Origine inconnue », ou « Marchand d’honneur » quand seuls les marchands JcJ la vendent (une supposition alors, comme le dit son infobulle).",
     enchanted: (n, m) => n + " pièce" + (n > 1 ? "s" : "") + " enchantée" + (n > 1 ? "s" : "") + " sur " + m, enchantedMark: "Enchanté",
     requires: n => "Niveau " + n + " requis", armorValue: n => "Armure : " + n,
@@ -92,8 +95,8 @@ const ARMORY_WORDS = {
     eventsOrigin: "CoA Bots 3.3 ne garde que la première pose de chaque pièce encore possédée ; CoA Bots 3.3.1 ajoute les enchantements et chaque changement.",
     equip: "équipe", enchantOn: (e, item) => "enchante " + e + " sur " + item,
     regear: n => "rééquipement : " + n + (n === 1 ? " pièce" : " pièces"), autogear: "auto-équipement",
-    noNames: "Les fichiers DBC du serveur sont introuvables (dbcDir dans dashboard.json) : certains noms s'affichent en nombres.",
-    noIcons: "Aucun client de jeu trouvé (gameClient dans dashboard.json) et icônes web désactivées : les objets gardent leur cadre de qualité au lieu d'une icône.",
+    /* private:start */noNames: "Les fichiers DBC du serveur sont introuvables (dbcDir dans dashboard.json) : certains noms s'affichent en nombres.",/* private:end */
+    /* private:start */noIcons: "Aucun client de jeu trouvé (gameClient dans dashboard.json) et icônes web désactivées : les objets gardent leur cadre de qualité au lieu d'une icône.",/* private:end */
     howTitle: "Comment ça marche",
     how: null,           // the English text: table and file names read the same
     slots: ["Tête", "Cou", "Épaules", "Chemise", "Torse", "Taille", "Jambes", "Pieds", "Poignets", "Mains", "Doigt", "Doigt",
@@ -128,24 +131,24 @@ const ARMORY_WORDS = {
     eventsOrigin: "CoA Bots 3.3 只记录当前仍持有的每件装备首次穿上的时间；CoA Bots 3.3.1 起还会记录附魔与每次变动。",
     equip: "装备", enchantOn: (e, item) => "给 " + item + " 附上 " + e,
     regear: n => "换装：" + n + " 件", autogear: "自动换装",
-    noNames: "没找到服务器的 DBC 文件（dashboard.json 里的 dbcDir）：部分名称显示为数字。",
-    noIcons: "没找到游戏客户端（dashboard.json 里的 gameClient）且网页图标已关闭：物品显示品质边框而非图标。",
+    noNames: "没找到服务器的 DBC 文件（面板配置文件 里的 数据表目录设置）：部分名称显示为数字。",
+    noIcons: "没找到游戏客户端（面板配置文件 里的 客户端路径设置）且网页图标已关闭：物品显示品质边框而非图标。",
     howTitle: "工作原理",
     how: {
       search: "<p>搜索是在 <code>characters.name</code> 上按你输入的内容做前缀匹配：字母（最多一个空格，机器人的姓氏就是这样），"
         + "以十六进制字面量发给数据库，因此这里输入的任何内容都无法改动查询本身。机器人是 "
-        + "<code>RNDBOT…</code> 账号下的角色（mod-playerbots）；机器人会显示所在地区，玩家不会。</p>",
+        + "<code>RNDBOT…</code> 账号下的角色（机器人模块）；机器人会显示所在地区，玩家不会。</p>",
       sheet: "<p>装备：<code>character_inventory</code>（背包 0，槽位 0-18）→ <code>item_instance</code>（附魔、"
         + "随机后缀）→ <code>world.item_template</code>。附魔与宝石名称来自 "
-        + "<code>SpellItemEnchantment.dbc</code>，后缀来自 <code>ItemRandomProperties.dbc</code> / "
-        + "<code>ItemRandomSuffix.dbc</code>。</p><p>属性来自 <code>character_stats</code>，只有 worldserver.conf 里 "
+        + "<code>法术附魔数据表</code>，后缀来自 <code>随机属性数据表</code> / "
+        + "<code>随机后缀数据表</code>。</p><p>属性来自 <code>character_stats</code>，只有 服务端主配置文件 里 "
         + "<code>PlayerSave.Stats.MinLevel</code> 大于 0 时服务器才会写它；否则这一页改为累加装备属性。专业："
-        + "<code>character_skills</code> 配合 <code>SkillLine.dbc</code>。成就：<code>character_achievement</code> 配合 "
-        + "<code>Achievement.dbc</code>（名称与点数）。</p>"
+        + "<code>character_skills</code> 配合 <code>技能数据表</code>。成就：<code>character_achievement</code> 配合 "
+        + "<code>成就数据表</code>（名称与点数）。</p>"
         + "<p>图标：<code>item_template.displayid</code> → <code>world.itemdisplayinfo_dbc</code>（CoA 自己的外观），"
-        + "否则 <code>ItemDisplayInfo.dbc</code> → 图标名。图片来自本机游戏客户端"
+        + "否则 <code>物品显示数据表</code> → 图标名。图片来自本机游戏客户端"
         + "（解包一次到 <code>icons/</code>，不随包发布），否则来自 <code>wow.zamimg.com</code>"
-        + "（dashboard.json 里 <code>\"webIcons\": false</code> 可关闭），再否则显示品质边框。</p>",
+        + "（面板配置文件 里 <code>\"网页图标设置\": false</code> 可关闭），再否则显示品质边框。</p>",
     },
     slots: ["头部", "颈部", "肩部", "衬衣", "胸部", "腰部", "腿部", "脚部", "手腕", "手部", "手指", "手指",
             "饰品", "饰品", "背部", "主手", "副手", "远程", "战袍"],
@@ -158,8 +161,16 @@ const ARMORY_WORDS = {
     //End By leewheel
   },
 };
-const AW = () => ARMORY_WORDS[lang] || ARMORY_WORDS.en;
-const armoryHow = key => '<details class="how"><summary>' + esc(AW().howTitle) + "</summary>"
+// The shared page names no setting nor file; a signed-in administrator is given the full sentences (TIPS, vivant.js).
+const ARMORY_VISITOR_WORDS = {
+  en: { noNames: "Some names show as numbers here.", noIcons: "No icons here: items show their quality frame instead." },
+  fr: { noNames: "Certains noms s'affichent ici en nombres.", noIcons: "Pas d'icônes ici : les objets gardent leur cadre de qualité." },
+};
+const AW = () => {
+  const words = ARMORY_WORDS[lang] || ARMORY_WORDS.en, tips = typeof TIPS === "object" && TIPS;
+  return PUBLIC ? { ...words, ...(ARMORY_VISITOR_WORDS[lang] || ARMORY_VISITOR_WORDS.en), ...(tips ? tips.armory[lang] || tips.armory.en : {}) } : words;
+};
+const armoryHow = key => PUBLIC ? "" : '<details class="how"><summary>' + esc(AW().howTitle) + "</summary>"
   + (AW().how || ARMORY_WORDS.en.how)[key] + "</details>";
 const armoryHost = () => document.getElementById("armory");
 const armoryName = () => hashParts().slice(1).join("/");
@@ -205,7 +216,7 @@ function renderArmory() {
   armoryApi("/status").then(status => {
     const notes = document.getElementById("armoryNotes");
     if (!notes) return;
-    if (status.error) { notes.innerHTML = '<p class="armory-note bad-text">' + esc(status.error) + "</p>"; return; }
+    if (status.error) { notes.innerHTML = '<p class="armory-note bad-text">' + esc(serverSays(status.error)) + "</p>"; return; }
     notes.innerHTML = (status.names ? "" : '<p class="armory-note">' + esc(AW().noNames) + "</p>")
       + (noIconSource(status.icons) ? '<p class="armory-note">' + esc(AW().noIcons) + "</p>" : "");
   });
@@ -220,7 +231,7 @@ async function searchArmory() {
   if (text.length < 2) { results.innerHTML = '<p class="empty">' + esc(AW().hint) + "</p>"; return; }
   const data = await armoryApi("?name=" + encodeURIComponent(text));
   if (input.value.trim() !== text) return;              // typed on meanwhile
-  if (data.error) { results.innerHTML = '<p class="empty bad-text">' + esc(data.error) + "</p>"; return; }
+  if (data.error) { results.innerHTML = '<p class="empty bad-text">' + esc(serverSays(data.error)) + "</p>"; return; }
   if (!data.characters.length) { results.innerHTML = '<p class="empty">' + esc(AW().none) + "</p>"; return; }
   results.innerHTML = '<div class="char-grid">' + data.characters.map(c =>
     '<a class="char-card link" href="#armory/' + encodeURIComponent(c.name) + '"><div class="char-head">'
@@ -243,7 +254,7 @@ function renderTops() {
   const host = document.getElementById("armoryTops"), words = AW(), data = ARMORY_TOP;
   if (host && !data && typeof loadingHtml === "function") host.innerHTML = loadingHtml(words.loading);   // 2-3 s the first time (05/12)
   if (!host || !data) return;
-  if (data.error) { host.innerHTML = '<p class="empty bad-text">' + esc(data.error) + "</p>"; return; }
+  if (data.error) { host.innerHTML = '<p class="empty bad-text">' + esc(serverSays(data.error)) + "</p>"; return; }
   const kinds = [["all", words.topAll], ["players", words.topPlayers], ["bots", words.topBots]];
   // One card a line, as on the game's site: the rank, the name and "Level 60 Class", the value and its unit; the edge in the
   // faction's colour, the first three ranks in gold, silver and bronze.
@@ -322,7 +333,7 @@ async function renderCharacter(name, popup) {
   if (popup ? popup.dataset.sheet !== name : PAGE !== "armory" || armoryName() !== name) return;   // gone elsewhere meanwhile
   const back = popup ? "" : '<p class="back-link"><a href="#armory">' + esc(words.backToSearch) + "</a></p>";
   if (data.error) {
-    host.innerHTML = back + '<p class="empty bad-text">' + esc(data.error) + "</p>";
+    host.innerHTML = back + '<p class="empty bad-text">' + esc(serverSays(data.error)) + "</p>";
     return;
   }
   if (!popup) SHEET = data;
@@ -377,10 +388,12 @@ async function renderCharacter(name, popup) {
 
   host.innerHTML = back + notes
     + '<div class="sheet-head"><span class="sheet-crest">' + esc(data.name.slice(0, 1)) + '</span><div class="sheet-who">'
-      + '<h2 class="sheet-name">' + esc(data.name) + (data.bot ? ' <span class="badge">' + esc(words.bot) + "</span>" : "") + "</h2>"
+      + '<h2 class="sheet-name">' + esc(data.title ? data.title.replace("%s", data.name) : data.name) + (data.bot ? ' <span class="badge">' + esc(words.bot) + "</span>" : "") + "</h2>"
       + '<div class="meta">' + factionDot(data.faction) + esc(words.level) + " " + data.level + " · " + characterLine(data)
       + (data.guild ? " · &lt;" + esc(data.guild) + "&gt;" : "") + (data.hours === undefined ? "" : " · " + esc(words.hoursPlayed(num(data.hours))))
-      + (data.bot && data.zone ? " · " + esc(data.zone) : "") + "</div>" + '<div class="meta">' + enchantedLine + "</div></div>"
+      + (data.bot && data.zone ? " · " + esc(data.zone) : "") + "</div>"
+      + (Object.keys(data.arena || {}).length ? '<div class="meta">' + ["1v1", "2v2", "3v3"].filter(k => data.arena[k]).map(k => esc(words.arenaRating(k, num(data.arena[k].rating), num(data.arena[k].wins), num(data.arena[k].games)))).join(" · ") + "</div>" : "")
+      + '<div class="meta">' + enchantedLine + "</div></div>"
       + '<div class="sheet-ilvl"><b>' + data.itemLevel + "</b><span>" + esc(words.avgItemLevel) + "</span></div>"
       + (popup ? '<a class="btn small" href="#armory/' + esc(encodeURIComponent(data.name)) + '" data-sheet-page>'
         + esc(words.fullPage) + "</a>"

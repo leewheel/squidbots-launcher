@@ -1,8 +1,10 @@
 """The GM sign-in of the shared page (webapp/access.py): the proof, the limits, and who may do what."""
 import hashlib
+import json
 import os
 import secrets
 import sys
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -106,8 +108,12 @@ class AccessTest(unittest.TestCase):
 
     def test_five_tries_then_a_wait(self):
         for i in range(5):
+            self.refused(lambda: self.login("MODO", "faux", "voisin"), 401)
+        self.refused(lambda: self.login("MODO", "Sable7", "voisin"), 429)
+        self.login("MODO", "Sable7", "autre")            # five tries from one address do not lock the GM out elsewhere
+        for i in range(15):
             self.refused(lambda: self.login("MODO", "faux", "ip%d" % i), 401)
-        self.refused(lambda: self.login("MODO", "Sable7", "autre"), 429)
+        self.refused(lambda: self.login("MODO", "Sable7", "encore"), 429)       # twenty on one account, from anywhere
         self.fake.now += 15 * 60 + 1
         self.login("MODO", "Sable7")
 
@@ -219,6 +225,111 @@ class AccessTest(unittest.TestCase):
             self.assertIn('data-group="%s" data-level="%d" hidden' % (group, level), page)
         self.assertRegex(page, r'data-level="3" hidden>.*href="#minds"')
         self.assertNotIn('href="#settings"', page)
+
+    def test_errors_told_to_staff_name_no_file(self):
+        """Below an administrator: no console or database text (it may name a file, a setting), from an action or the journal."""
+        import contextlib
+        import inspect
+        import io
+        import squidbots
+        from webapp import ra
+        faults = ["The world console refused the repack account (Settings\\repack.json).", "The world console refused the account given by COA_RA_USERNAME.",
+                  "The world console is not reachable: is this realm's worldserver running?", "The world console closed the connection ([WinError 10054] x).",
+                  "This realm's console port is unknown: start it once from the launcher."]
+        source = inspect.getsource(ra.command)
+        for text in faults:                                 # the sentences ra.py really says
+            self.assertIn(text.split("(")[0].split("COA_RA")[0].strip(), source.replace("\\\\", "\\"))
+        console, silent = "The world's console did not take it. Tell an administrator of the server.", "The server did not answer."
+        kept = [{"ok": False, "answer": "The world console did not answer in time."}, {"ok": False, "answer": "Player not found!"},
+                {"ok": True, "answer": "The world console refused it, says a player."}]
+        def data():
+            return {"world": {}, "tickets": [], "raPort": 3443, "players": [], "reports": {"game": [], "errors": {"bugs": "ERROR 1146: Table 'a.b' doesn't exist"}},
+                    "journal": [dict(j, action="ticketanswer") for j in [{"ok": False, "answer": t} for t in faults] + kept]}
+        class Page(squidbots.SharedHandler):
+            path = "/api/gm/find?places=1"
+            ctx = types.SimpleNamespace(db=DB, realm=types.SimpleNamespace(id=1, key="coa"))
+
+            def __init__(self):
+                pass
+        def fails(*_args, **_kwargs):
+            raise RuntimeError("ERROR 1045: Access denied, see C:\\x\\my.ini")
+        run, find, check, on = squidbots.gm_run, squidbots.gm_find, squidbots.ACCESS.check, squidbots.GM_ENABLED
+        try:
+            squidbots.GM_ENABLED, squidbots.ACCESS.check = True, lambda *a, **k: None
+            for level in (1, 2, 3):
+                who, plain = ("A", level, 1), level < 3
+                page = squidbots.gm_for(data(), level)
+                self.assertEqual([j["answer"] for j in page["journal"]],
+                                 [console if plain else t for t in faults] + [k["answer"] for k in kept])
+                self.assertEqual("raPort" in page, not plain)
+                self.assertEqual(page["reports"]["errors"]["bugs"] == silent, plain)
+                for text in faults:
+                    squidbots.gm_run = lambda *_a, text=text: {"ok": False, "command": "x", "answer": text}
+                    self.assertEqual(Page()._gm_action(Page.ctx, who, {"action": "kick"})[1]["answer"], console if plain else text)
+                squidbots.gm_run = squidbots.gm_find = fails
+                log = io.StringIO()
+                with contextlib.redirect_stdout(log):
+                    said = [Page()._gm_action(Page.ctx, who, {"action": "kick"})]
+                    if level > 1:
+                        said.append(Page()._gm_find(Page.ctx, who, None))
+                for status, payload, _headers in said:
+                    self.assertEqual(status, 503)
+                    self.assertEqual(payload["error"] == silent, plain, payload)
+                self.assertEqual(log.getvalue().count("ERROR 1045"), len(said) if plain else 0)       # the detail: in the dashboard's log
+        finally:
+            squidbots.gm_run, squidbots.gm_find, squidbots.ACCESS.check, squidbots.GM_ENABLED = run, find, check, on
+
+    def test_live_chat_names_no_key_to_staff(self):
+        import squidbots
+        state = {"recorded": False, "next": False, "missing": ["Appender.Chat", "ChatLog.Enable", "Logger.chat.say"]}
+        ctx = types.SimpleNamespace(chat_log=os.devnull)
+        class Page(squidbots.SharedHandler):
+            path = "/api/chat"
+
+            def __init__(self):
+                pass
+        kept = squidbots.players_chat_state
+        squidbots.players_chat_state = lambda: state
+        try:
+            for level in (1, 2, 3):
+                status, answer, _headers = Page()._chat(ctx, ("A", level, 1), None)
+                self.assertEqual((status, answer["playersChat"]["recorded"], answer["playersChat"]["next"]), (200, False, False))
+                self.assertEqual(answer["playersChat"].get("missing"), state["missing"] if level == 3 else None)
+            self.assertEqual(len(state["missing"]), 3)                  # the state kept for everyone is not touched
+        finally:
+            squidbots.players_chat_state = kept
+
+    def test_the_answer_to_a_ban_hides_the_account(self):
+        """A game master bans a character: the account behind it is no more in the answer than in the journal."""
+        import squidbots
+        from webapp import gm
+        class Page(squidbots.SharedHandler):
+            def __init__(self):
+                pass
+        ctx = types.SimpleNamespace(db=DB, realm=types.SimpleNamespace(id=1, key="coa"))
+        run, check, on = squidbots.gm_run, squidbots.ACCESS.check, squidbots.GM_ENABLED
+        try:
+            squidbots.GM_ENABLED = True
+            squidbots.ACCESS.check = lambda who, db, realm, body: body.update(account="JOUEUR")        # found from the character
+            for level in (2, 3):
+                for body in ({"action": "ban", "guid": 3, "duration": "7d", "reason": "spam"}, {"action": "unban", "guid": 3},
+                             {"action": "gmlevel", "guid": 3, "level": 1}):
+                    def answer(_ctx, asked, _by):
+                        return {"ok": True, "command": gm._command(asked["action"], asked), "answer": "Account joueur: done."}
+                    squidbots.gm_run = answer
+                    status, payload, _headers = Page()._gm_action(ctx, ("A", level, 1), dict(body))
+                    self.assertEqual((status, set(payload)), (200, {"ok", "command", "answer"}))
+                    self.assertEqual("JOUEUR" in json.dumps(payload).upper(), level == 3, payload)
+            squidbots.gm_run = lambda *_a: {"ok": True, "command": "account create NEUF (player)", "answer": "Account NEUF created: player."}
+            self.assertIn("NEUF", Page()._gm_action(ctx, ("A", 2, 1), {"action": "newaccount", "name": "NEUF"})[1]["answer"])
+            # Every action whose command holds an account is one hide_account knows.
+            body = {"guid": 3, "account": "JOUEUR", "duration": "7d", "reason": "r", "text": "t", "minutes": 5, "level": 1, "gold": 1, "item": 1,
+                    "place": "Stormwind", "what": "update", "ticket": 1}
+            for action in gm.ACTIONS:
+                command = gm._command(action, body)
+                self.assertNotIn("JOUEUR", gm.hide_account({"action": action, "command": command, "answer": ""})["command"], action)
+        finally:
+            squidbots.gm_run, squidbots.ACCESS.check, squidbots.GM_ENABLED = run, check, on
 
     def test_a_moderator_answers_tickets_only(self):
         gate = access.Access(lambda sql: [], lambda: ())

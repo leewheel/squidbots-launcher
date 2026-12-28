@@ -161,6 +161,37 @@ ACTIONS = ("announce", "notify", "saveall", "kick", "revive", "unstuck", "telepo
 REFUSED = re.compile(r"(not found|no such|^no open|incorrect|wrong|syntax|unknown|does not exist|doesn't exist|can't|cannot)", re.I)
 
 
+ACCOUNT_OF = re.compile(r"\baccount (?:set gmlevel |create )?(?!(?:create|set)\b)([A-Za-z0-9_]+)")
+
+
+def hide_account(entry):
+    """A journal line for a GM who does not see the players' account names (below level 3): the name out of the command
+    and of the server's answer."""
+    if entry.get("action") not in ("ban", "unban", "gmlevel", "newaccount"):
+        return entry
+    entry, names = dict(entry), set()
+    for found in ACCOUNT_OF.finditer(str(entry.get("command") or "")):
+        names.add(found.group(1))
+    for key in ("command", "answer"):
+        for name in names:
+            entry[key] = re.sub(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(name), "***", str(entry.get(key) or ""), flags=re.I)
+    return entry
+
+
+# What the dashboard says of the console itself (ra.py), "did not answer in time" aside: it names files and programs of the
+# server, and may hold the system's own words. Matched by its start, for the lines an older journal already holds.
+CONSOLE_FAULT = re.compile(r"^(?:The world console (?!did not answer in time\.$)|This realm's console port )")
+CONSOLE_PLAIN = "The world's console did not take it. Tell an administrator of the server."
+
+
+def plain_answer(entry):
+    """A result or a journal line for a GM who is not an administrator: what is wrong with the console is said without
+    the server's files and settings."""
+    if entry.get("ok") or not CONSOLE_FAULT.match(str(entry.get("answer") or "")):
+        return entry
+    return dict(entry, answer=CONSOLE_PLAIN)
+
+
 class Gm:
     def __init__(self, root, query, journal):
         self.root, self.query, self.journal = root, query, journal
@@ -241,10 +272,11 @@ class Gm:
     def run(self, ctx, ra_port, body, by=None):
         action = str(body.get("action") or "")
         command = _command(action, body)
+        sent = False
         try:
             answer, ok = ra.command(self.root, ra_port, command, timeout=12), True
         except ra.RaError as error:
-            answer, ok = str(error), False
+            answer, ok, sent = str(error), False, error.sent
         # A refused command answers with the core's own message; the console has no exit code to read. The ticket
         # commands may repeat the ticket, whose words are not the core's: only their first line counts.
         if ok and REFUSED.search((answer.strip().splitlines() or [""])[0] if action.startswith("ticket") else answer):
@@ -253,7 +285,10 @@ class Gm:
         if answer.startswith("Syntax:"):
             answer = "The server did not run it (is the player online?). " + answer.splitlines()[0]
         self.write(ctx.realm.key, action, command, ok, answer, by)
-        return {"ok": ok, "command": command, "answer": answer[:2000]}
+        result = {"ok": ok, "command": command, "answer": answer[:2000]}
+        if action == "saveall" and sent:
+            result["sent"] = True         # a large realm saves for longer than the wait above: this is no refusal
+        return result
 
     def write(self, realm, action, command, ok, answer, by=None):
         entry = {"ts": round(time.time()), "realm": realm, "action": action, "command": command, "ok": ok, "answer": answer[:500]}

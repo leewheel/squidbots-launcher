@@ -10,6 +10,7 @@ The figures come from the server database, so they follow how often characters a
 """
 import datetime
 import glob
+import gzip
 import hashlib
 import http.server
 import ipaddress
@@ -103,6 +104,12 @@ CACHE_SECONDS = 20
 HISTORY_EVERY = 10 * 60        # one point every 10 minutes
 HISTORY_KEEP = 7 * 24 * 3600   # a week of points
 # Experience of every bot, once an hour, to work out who gains the most over a day.
+QUESTS_EVERY = 5 * 60
+FALLEN_FOR = 3600           # seconds a bot's highest count of kills is kept once it fell (kills.json lost)
+SETTLED_AFTER = 10 * 60      # seconds played before a bot's quests count: CoA Bots hands in a new bot's first ones for it
+QUESTS_AT_ONCE = 15         # more between two readings (and 10 an hour between them): handed in for the bot, not done
+STUCK_AFTER = 2 * 3600         # a bot is stuck when it stayed online this long without a point of experience
+STUCK_GAP = 25 * 60            # two readings further apart than this say nothing of what happened between
 XP_EVERY = 3600
 XP_KEEP = 25 * 3600
 # Optional public copy: a folder a web server serves, on a NAS or anywhere else. The dashboard only
@@ -128,6 +135,37 @@ COUNT_RE = re.compile(r"([a-z ]+?) (\d+)/(\d+)")
 SPELL_RE = re.compile(r"\s*([^,]+?) \((\d+)\) x(\d+)")  # entries are separated by ", "
 
 
+USAGE_READ = {}         # CoaBots.log -> how far it was read, and the reports found there
+USAGE_LOCK = threading.Lock()
+
+
+def usage_reports(path):
+    """The action and spell reports of CoaBots.log, [(when, "usage" | "interrupt" | "dispel", counts)]: the file grows for
+    weeks, so only what was added since the last call is read; a file that shrank (a new one) is read from its start."""
+    with USAGE_LOCK:
+        seen = USAGE_READ.get(path)
+        with open(path, "rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            if seen is None or size < seen["offset"]:
+                seen = USAGE_READ[path] = {"offset": 0, "reports": []}
+            handle.seek(seen["offset"])
+            for raw in handle:
+                if not raw.endswith(b"\n"):         # a line being written: read whole next time
+                    break
+                seen["offset"] += len(raw)
+                line = raw.decode("utf-8", "replace").strip()
+                match = USAGE_RE.match(line) or SPELLS_RE.match(line)
+                if not match:
+                    continue
+                stamp = time.mktime(time.strptime(match.group(1), "%Y-%m-%d %H:%M:%S"))
+                if match.re is USAGE_RE:
+                    seen["reports"].append((stamp, "usage", {name.strip(): (int(cast), int(tried))
+                                                             for name, cast, tried in COUNT_RE.findall(match.group(2))}))
+                else:
+                    seen["reports"].append((stamp, match.group(2), {name: int(n) for name, _, n in SPELL_RE.findall(match.group(3))}))
+        return list(seen["reports"])
+
+
 def action_usage(hours=24, path=None):
     """Casts and tries of each bot action over the last `hours`, from CoaBots.log.
 
@@ -140,12 +178,8 @@ def action_usage(hours=24, path=None):
     since = time.time() - hours * 3600
     totals, previous, first = {}, None, None
     runs, spells = [], {}
-    for raw in open(path, encoding="utf-8", errors="replace"):
-        line = raw.strip()
-        match = USAGE_RE.match(line)
-        if match:
-            stamp = time.mktime(time.strptime(match.group(1), "%Y-%m-%d %H:%M:%S"))
-            counts = {name.strip(): (int(cast), int(tried)) for name, cast, tried in COUNT_RE.findall(match.group(2))}
+    for stamp, kind, counts in usage_reports(path):
+        if kind == "usage":
             restarted = previous is None or any(counts.get(name, (0, 0))[1] < tried
                                                 for name, (_, tried) in previous.items())
             if restarted and spells:
@@ -159,11 +193,9 @@ def action_usage(hours=24, path=None):
                     total[0] += max(0, cast - base_cast)
                     total[1] += max(0, tried - base_tried)
             previous = counts
-            continue
-        match = SPELLS_RE.match(line)
-        if match and time.mktime(time.strptime(match.group(1), "%Y-%m-%d %H:%M:%S")) >= since:
+        elif stamp >= since:
             # The latest list of a run holds that run's totals.
-            spells[match.group(2)] = {name: int(n) for name, _, n in SPELL_RE.findall(match.group(3))}
+            spells[kind] = counts
     if spells:
         runs.append(spells)
 
@@ -199,9 +231,10 @@ def chat_stats(hours=24, limit=12, bots=None, path=None):
     first = None
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
+        cut = handle.tell() > CHAT_TAIL
         handle.seek(max(0, handle.tell() - CHAT_TAIL))
         raw = handle.read().decode("utf-8", "replace")
-    for line in raw.splitlines()[1:]:               # the first line may be cut in half
+    for line in raw.splitlines()[1 if cut else 0:]:     # the first line may be cut in half
         match = CHAT_RE.match(line.strip())
         if not match:
             continue
@@ -563,9 +596,10 @@ def loot_feed(limit=12, hours=48, path=None):
     found = []
     with open(path, "rb") as handle:
         handle.seek(0, os.SEEK_END)
+        cut = handle.tell() > 2 * 1024 * 1024
         handle.seek(max(0, handle.tell() - 2 * 1024 * 1024))
         raw = handle.read().decode("utf-8", "replace")
-    for line in raw.splitlines()[1:]:
+    for line in raw.splitlines()[1 if cut else 0:]:
         match = LOOT_RE.match(line.strip())
         if not match:
             continue
@@ -640,10 +674,7 @@ class KillTally:
         self.path = ctx.file("kills.json")
         self.lock = threading.Lock()
         self.saved = 0.0
-        try:
-            self.bots = json.load(open(self.path, encoding="utf-8")).get("bots", {})
-        except (OSError, ValueError):
-            self.bots = {}
+        self.bots = _load(self.path, {}).get("bots") or {}
 
     def update(self):
         """{name: kills} after reading the latest snapshot."""
@@ -662,6 +693,11 @@ class KillTally:
                     write_atomic(self.path, json.dumps({"bots": self.bots}, separators=(",", ":")).encode("utf-8"))
                     self.saved = time.time()
             return {name: total for name, (_last, total) in self.bots.items()}
+
+    def keep(self, names):
+        """Forget the bots that are gone: a new one that takes the name of a replaced one starts from nothing."""
+        with self.lock:
+            self.bots = {name: count for name, count in self.bots.items() if name in names}
 
 
 def live_status_body(ctx):
@@ -896,7 +932,9 @@ def mysql(query):
     undecodable. errors="replace" is the net: a byte that is still not UTF-8 shows as a mark, the page still shows."""
     exe, login = mysql_login()
     charset = [] if any(o.startswith("--default-character-set") for o in login) else ["--default-character-set=utf8mb4"]
-    out = subprocess.run([exe] + login + charset + ["-N", "-B", "-e", query], stdin=subprocess.DEVNULL,
+    # Windows refuses a command line over 32,767 characters: a long question goes in by the standard input.
+    long = len(query) > 20000
+    out = subprocess.run([exe] + login + charset + ["-N", "-B"] + ([] if long else ["-e", query]), **({"input": query} if long else {"stdin": subprocess.DEVNULL}),
                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if out.returncode:
         raise RuntimeError(mysql_error(out.stderr, out.returncode))
@@ -967,11 +1005,20 @@ def recent_crashes(folders, since):
             for f in glob.glob(os.path.join(glob.escape(folder), "*.txt")) if os.path.getmtime(f) > since]
 
 
+def save_json(path, data):
+    """Write aside, then swap: a stop in the middle never leaves half a file. A disk that refuses costs this point only."""
+    try:
+        write_atomic(path, json.dumps(data).encode("utf-8"))
+    except OSError as error:
+        print("%s not written: %s" % (os.path.basename(path), error), flush=True)
+
+
 def _load(path, empty):
     try:
-        return json.load(open(path, encoding="utf-8"))
+        found = json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError):
         return empty
+    return found if empty is None or isinstance(found, type(empty)) else empty      # null or a list where an object was
 
 
 # Names shared by every realm (the world database and the DBC files are the same): read once.
@@ -1053,6 +1100,54 @@ def load_names():
         #End By leewheel
 
 
+def still_bots(before, bots, now):
+    """Since when each online bot under the level cap has not earned a point of experience. A bot that logged out, or
+    earned some, starts again; so does everyone after a gap (dashboard stopped): nobody knows what happened meanwhile."""
+    fresh = not before.get("at") or not 0 <= now - before["at"] <= STUCK_GAP
+    known = {} if fresh else before.get("bots") or {}
+    out = {}
+    for b in bots:
+        if b["online"] and b["level"] < 60:
+            xp, since = known.get(b["name"]) or (None, now)
+            out[b["name"]] = [b["totalXp"], since if xp == b["totalXp"] else round(now)]
+    return {"at": round(now), "since": round(now) if fresh else before.get("since") or round(now), "bots": out}
+
+
+def count_gains(state, since, seed, bots, at=0):
+    """Mobs killed and quests handed in, added up bot by bot (by guid): the sums over the bots present lose what a replaced
+    bot had done. Never more than was done: a bot seen for the first time brings nothing yet, a count that falls and comes
+    back neither (its highest is kept FALLEN_FOR s, then it counts on from where it is), nor quests handed in for the bot when it is equipped ("settled", QUESTS_AT_ONCE).
+    Less time played than before under the same guid: another bot, seen for the first time.
+    `seed`: the gains known at the first call, or when `since` (the baseline) changes. {"total", "start", "last", "since", "at"}."""
+    last, total = state.get("last") or {}, dict(state.get("total") or seed)
+    now, most = {}, QUESTS_AT_ONCE + 10 * max(0, at - (state.get("at") or at)) / 3600
+    for b in bots:
+        kills, quests, played, fell = ((last.get(str(b["guid"])) or []) + [None] * 4)[:4]
+        if played is not None and b.get("played", played) < played:
+            kills = quests = fell = None
+        fell = (fell or at) if kills is not None and b["kills"] < kills else None
+        if fell is not None and at - fell >= FALLEN_FOR:
+            kills = fell = None
+        if kills is not None:
+            total["kills"] += max(0, b["kills"] - kills)
+        done = b["quests"] if b.get("settled", True) else None          # None: its first count is still to come
+        if quests is not None and done is not None and 0 < done - quests <= most:
+            total["quests"] += done - quests
+        now[str(b["guid"])] = [max(b["kills"], kills or 0), quests if done is None else max(done, quests or 0),
+                                 b.get("played", played), fell]
+    start = state.get("start") if state.get("since") == since else {k: total[k] - seed[k] for k in seed}
+    return {"since": since, "start": start, "total": total, "last": now, "at": at}
+
+
+def curve_gain(points, start, end, key):
+    """What a curve gained between two times, None under two points: its rises added up. The sums over the bots present
+    also fall, when a bot is replaced: the count made bot by bot ("killsGained") is used wherever both points have it."""
+    inside = [p for p in points if start <= p["ts"] <= end and key in p]
+    better = key + "Gained"
+    rise = lambda a, b: b[better] - a[better] if better in a and better in b else b[key] - a[key]  # noqa: E731
+    return sum(max(0, rise(a, b)) for a, b in zip(inside, inside[1:])) if len(inside) > 1 else None
+
+
 class Stats:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -1067,6 +1162,11 @@ class Stats:
         self.level_ups = _load(self.levels_file, {})
         self.history = _load(self.history_file, [])
         self.xp_history = _load(self.xp_file, [])
+        self.quests, self.quests_at, self.settled = {}, 0, set()
+        self.gains_file = ctx.file("gains.json")
+        self.gains = _load(self.gains_file, {})     # count_gains()
+        self.still_file = ctx.file("stuck.json")
+        self.still = _load(self.still_file, {})     # {"at": last reading, "since": .., "bots": {name: [xp, since when]}}
 
     # The shared names, under the names the code below always used.
     specs = property(lambda self: NAMES["specs"])
@@ -1089,16 +1189,14 @@ class Stats:
             if self.data is None or time.time() - self.cached_at > CACHE_SECONDS:
                 try:
                     self.data = self.collect()
-                    self.stale_since = 0.0
-                except Exception as error:  # noqa: BLE001  一次统计失败不等于游戏服务器停机
-                    print("Stats.collect() failed: %s: %s" % (type(error).__name__, error), flush=True)
-                    if self.data:
-                        # 旧数据继续用：整页照常显示，只在日志里留下这次失败，界面不做降级
-                        self.stale_since = self.stale_since or time.time()
-                    else:
-                        # 连一次都没成功过：也要给出真实的服务状态，别让整页变成「服务器连不上」
-                        self.stale_since = self.stale_since or time.time()
-                        self.data = self._empty()
+                except Exception as error:  # keep the last good data, report the problem
+                    data = dict(self.data or {})
+                    data["error"] = str(error)
+                    try:            # is the world itself up? The page tells a silent database from a stopped server
+                        data["server"] = server_state(self.ctx)
+                    except Exception:  # noqa: BLE001
+                        data["server"] = {"running": False}
+                    self.data = data
                 self.cached_at = time.time()
             return self.data
 
@@ -1150,23 +1248,30 @@ class Stats:
         class_names = self.classes
         rows = mysql(
             "SELECT c.name, c.class, c.level, c.xp, c.online, TRIM(IFNULL(s.data, '0')), IFNULL(k.counter, 0), "
-            "IFNULL(q.n, 0), c.totaltime, c.race, c.money, c.health, c.zone, "
+            "c.guid, c.totaltime, c.race, c.money, c.health, c.zone, "
             "c.map, c.position_x, c.position_y "
             "FROM {characters}.characters c JOIN {auth}.account a ON a.id = c.account "
             "LEFT JOIN {characters}.character_settings s ON s.guid = c.guid AND s.source = 'core.ascension_active_spec' "
             "LEFT JOIN {characters}.character_achievement_progress k ON k.guid = c.guid AND k.criteria = 5529 "
-            "LEFT JOIN (SELECT guid, COUNT(*) n FROM {characters}.character_queststatus_rewarded GROUP BY guid) q "
-            "ON q.guid = c.guid "
             "WHERE a.username LIKE '{bots}'".format(bots=ctx.bot_like, **db))
+        # Every quest ever turned in is a long count: kept QUESTS_EVERY seconds.
+        if time.time() - self.quests_at > QUESTS_EVERY:
+            self.quests = {guid: int(n) for guid, n in mysql(
+                "SELECT guid, COUNT(*) FROM {characters}.character_queststatus_rewarded GROUP BY guid".format(**db))}
+            self.quests_at = time.time()
+            self.settled = {row[7] for row in rows if int(row[8]) >= SETTLED_AFTER}     # as of this count
         bots = []
         counted = ctx.kills.update()
-        for (name, cls, level, xp, online, spec, kills, quests, totaltime, race, money, health,
+        if rows:
+            ctx.kills.keep({row[0] for row in rows})
+        for (name, cls, level, xp, online, spec, kills, guid, totaltime, race, money, health,
              zone, cmap, pos_x, pos_y) in rows:
             cls, spec, level, xp = int(cls), int(spec or 0), int(level), int(xp)
             bots.append({
-                "name": name, "cls": class_names.get(cls, str(cls)), "level": level, "xp": xp,
+                "name": name, "guid": guid, "cls": class_names.get(cls, str(cls)), "level": level, "xp": xp,
                 "online": online == "1", "spec": self.specs.get("%d:%d" % (cls, spec), "") if spec else "",
-                "role": role_of(spec), "kills": max(int(kills), counted.get(name, 0)), "quests": int(quests), "hours": int(totaltime) / 3600.0,
+                "role": role_of(spec), "kills": max(int(kills), counted.get(name, 0)), "quests": self.quests.get(guid, 0), "settled": guid in self.settled and int(totaltime) >= SETTLED_AFTER,
+                "played": int(totaltime), "hours": int(totaltime) / 3600.0,
                 "faction": "alliance" if int(race) in ALLIANCE_RACES else "horde",
                 "totalXp": self.xp_levels.get(level, 0) + xp,
                 "gold": int(money) / 10000.0, "dead": int(health) == 0, "zone": int(zone),
@@ -1190,17 +1295,21 @@ class Stats:
         # Delete baseline.json to start a new session.
         baseline_file = self.baseline_file
         if self.baseline is None and os.path.exists(baseline_file):
-            self.baseline = json.load(open(baseline_file, encoding="utf-8"))
+            self.baseline = _load(baseline_file, {}) or None      # unreadable: the count starts again
         if self.baseline is None:
             self.baseline = {"at": datetime.datetime.now().strftime("%d/%m %H:%M"), "ts": time.time(),
                              "kills": totals["kills"], "quests": totals["quests"],
                              "levels": sum(b["level"] for b in bots)}
-            json.dump(self.baseline, open(baseline_file, "w", encoding="utf-8"))
+            save_json(baseline_file, self.baseline)
+        self.gains = count_gains(self.gains, self.baseline["ts"],
+                                 {k: max(0, totals[k] - self.baseline[k]) for k in ("kills", "quests")}, bots, round(time.time()))
+        save_json(self.gains_file, self.gains)
+        gained = self.gains["total"]
         session = {
             "since": self.baseline["at"],
             "hours": round((time.time() - self.baseline["ts"]) / 3600.0, 3),
-            "kills": totals["kills"] - self.baseline["kills"],
-            "quests": totals["quests"] - self.baseline["quests"],
+            "kills": gained["kills"] - self.gains["start"]["kills"],
+            "quests": gained["quests"] - self.gains["start"]["quests"],
             "levels": sum(b["level"] for b in bots) - self.baseline["levels"],
         }
         count_from = COUNT_FROM if ctx.realm.key == "coa" else None
@@ -1238,7 +1347,7 @@ class Stats:
                 self.level_ups["gained"] += b["level"] - before
                 self.level_ups["total"] = self.level_ups.get("total", 0) + b["level"] - before
             last[b["name"]] = b["level"]
-        json.dump(self.level_ups, open(self.levels_file, "w", encoding="utf-8"))
+        save_json(self.levels_file, self.level_ups)
         session["levels"] = self.level_ups["gained"]
         # Most bots already sit at the level cap: say how many, or "7 levels gained" reads as little.
         top = max((b["level"] for b in bots), default=0)
@@ -1249,20 +1358,28 @@ class Stats:
         now = time.time()
         if not self.history or now - self.history[-1]["ts"] >= HISTORY_EVERY:
             self.history.append({"ts": round(now), "kills": totals["kills"], "quests": totals["quests"],
+                                 "killsGained": gained["kills"], "questsGained": gained["quests"],
                                  "levels": sum(b["level"] for b in bots), "levelUps": self.level_ups.get("total", 0),
                                  "avg": totals["avgLevelOnline"],
                                  "online": totals["online"],
                                  "dead": sum(1 for b in online if b["dead"])})
             self.history = [p for p in self.history if now - p["ts"] <= HISTORY_KEEP]
-            json.dump(self.history, open(self.history_file, "w", encoding="utf-8"))
+            save_json(self.history_file, self.history)
 
         # Experience of every bot once an hour: the gain over the last day is what the ranking uses.
         if not self.xp_history or now - self.xp_history[-1]["ts"] >= XP_EVERY:
             self.xp_history.append({"ts": round(now), "xp": {b["name"]: b["totalXp"] for b in bots}})
             self.xp_history = [p for p in self.xp_history if now - p["ts"] <= XP_KEEP]
-            json.dump(self.xp_history, open(self.xp_file, "w", encoding="utf-8"))
+            save_json(self.xp_file, self.xp_history)
 
-        gains, stuck, oldest = [], None, self.xp_history[0] if self.xp_history else None
+        self.still = still_bots(self.still, bots, now)
+        save_json(self.still_file, self.still)
+        # Online at every reading for STUCK_AFTER, under the level cap, without one point of experience: go and look at it.
+        stuck = None
+        if now - self.still["since"] >= STUCK_AFTER:
+            stuck = [b for b in bots if now - self.still["bots"].get(b["name"], (0, now))[1] >= STUCK_AFTER]
+
+        gains, oldest = [], self.xp_history[0] if self.xp_history else None
         if oldest and now - oldest["ts"] >= 600:      # under ten minutes the rate means nothing yet
             span = (now - oldest["ts"]) / 3600.0
             for b in bots:
@@ -1273,27 +1390,17 @@ class Stats:
                               "level": b["level"], "online": b["online"], "faction": b["faction"],
                               "xpPerHour": round((b["totalXp"] - before) / span)})
             gains.sort(key=lambda g: g["xpPerHour"], reverse=True)
-            # A bot that is logged in, under the level cap and has not earned a single point of
-            # experience over that whole span is stuck on something: that is what to go and look at.
-            # Under an hour the figure means nothing - a bot can simply be walking to its next fight.
-            if now - oldest["ts"] >= 3600:
-                stuck = [b for b in bots if b["online"] and b["level"] < 60
-                         and oldest["xp"].get(b["name"]) == b["totalXp"]]
 
         zone_counts = {}
         for b in online:
             zone_counts[b["zone"]] = zone_counts.get(b["zone"], 0) + 1
 
         # The last 24 hours against the 24 before them, from the same curve the page draws.
-        def between(start, end, key):
-            inside = [p for p in self.history if start <= p["ts"] <= end and key in p]
-            return (inside[-1][key] - inside[0][key]) if len(inside) > 1 else None
-
         compare = {}
         # Levels from the level-up count: the sum of levels drops whenever brackets send bots back to level 1.
         for key, source in (("kills", "kills"), ("quests", "quests"), ("levels", "levelUps")):
-            today = between(now - 24 * 3600, now, source)
-            before = between(now - 48 * 3600, now - 24 * 3600, source)
+            today = curve_gain(self.history, now - 24 * 3600, now, source)
+            before = curve_gain(self.history, now - 48 * 3600, now - 24 * 3600, source)
             compare[key] = {"today": today, "before": before}
 
         def top(key, extra=None):
@@ -1364,6 +1471,7 @@ class Stats:
             "watch": {
                 "deadNow": sum(1 for b in online if b["dead"]),
                 "stuck": None if stuck is None else len(stuck),
+                "stuckHours": STUCK_AFTER // 3600,
                 "stuckNames": None if stuck is None else [b["name"] for b in sorted(
                     stuck, key=lambda b: b["level"])[:8]],
                 "incidents": incidents() if ctx.realm.key == "coa" else None,
@@ -1444,14 +1552,16 @@ class Pvp:
         self.ctx = ctx
         self.path = ctx.file("pvp.json")
         self.lock = threading.Lock()
-        self.built = 0
+        self.built, self.rest = 0, PVP_EVERY
         self.body = None
 
     def get(self):
         with self.lock:
-            if self.body is None or time.time() - self.built > self.every():
+            if self.body is None or time.time() - self.built > (self.every() if (self.body or b"").startswith(b'{"error"') else self.rest):
+                start = time.time()
                 self.body = self.build()
                 self.built = time.time()
+                self.rest = max(PVP_EVERY, 20 * (self.built - start))     # a month of battlegrounds takes a while to count
             return self.body
 
     def every(self):
@@ -1479,16 +1589,28 @@ class Pvp:
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if out.returncode:
                 lines = (out.stderr or out.stdout).strip().splitlines()
-                #By leewheel 20261206 兜底文案中文化，别再给玩家看 pvp_build.py: code 5 这种东西
-                raise RuntimeError(lines[-1] if lines else "战场与竞技场数据生成失败（返回码 %d）" % out.returncode)
-                #End By leewheel
-            #By leewheel 20261206 职业名中文化后再给前端
-            return pvp_zh(open(self.path, "rb").read())
+                last = lines[-1] if lines else "pvp_build.py: code %d" % out.returncode
+                raise RuntimeError("The database is not answering: is MySQL running? (%s)" % last if re.search("ERROR 200[23]", last) else last)
+            #By leewheel 同时应用上游 BattlemasterList 名称补全与我们的职业名中文化
+            return pvp_zh(self.named(open(self.path, "rb").read()))
             #End By leewheel
+
         except Exception as error:
             #By leewheel 20261206 PvP 页报错同样走共享中文转换
             return json.dumps({"error": error_zh(str(error))}).encode("utf-8")
             #End By leewheel
+
+
+    def named(self, body):
+        """The battlegrounds the page has no word for, named by the game's own list (BattlemasterList.dbc, field 11)."""
+        if b'"type_' not in body:
+            return body
+        data = json.loads(body)
+        for period in data["bg"].values():
+            for key, row in period.items():
+                if key.startswith("type_") and self.ctx.vivant.dbc:
+                    row["nom"] = self.ctx.vivant.dbc.text("BattlemasterList", row["type"], 11) or None
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 # ---------------------------------------------------------------- realms
@@ -1797,6 +1919,15 @@ def public_vivant(payload):
         elif isinstance(node, list):
             for item in node:
                 clean(item)
+    # A Dungeon Clear run lists its whole group in "comp", the real players again in "players": the bots' names only.
+    for run in (data.get("groups") or {}).get("dc") or []:
+        if isinstance(run, dict) and isinstance(run.get("comp"), list):
+            people = run.get("players")
+            if isinstance(people, list):
+                people = {str(name).casefold() for name in people}
+                run["comp"] = [c for c in run["comp"] if isinstance(c, dict) and str(c.get("name")).casefold() not in people]
+            else:
+                run["comp"] = []        # nothing says who is a player
     clean(data)
     return data
 
@@ -1807,7 +1938,7 @@ def public_copy(data):
     public = {key: data[key] for key in PUBLIC_KEYS if key in data}
     public["server"] = {"running": bool((data.get("server") or {}).get("running"))}
     watch = data.get("watch") or {}
-    public["watch"] = {key: watch.get(key) for key in ("deadNow", "stuck", "stuckNames")}
+    public["watch"] = {key: watch.get(key) for key in ("deadNow", "stuck", "stuckHours", "stuckNames")}
     # Only what bots said, counted: no line of text, and no real player's name.
     public["chat"] = (data.get("chat") or {}).get("bots")
     # The bots online only: the map and the roster show nothing else, and the offline ones were two
@@ -1824,8 +1955,14 @@ PRIVATE_HTML = re.compile(r"<!-- private:start -->.*?<!-- private:end -->", re.S
 PRIVATE_LEFT = re.compile(r"/api/|private:(?:start|end)|server\.js|minds\.js|legends\.js|alts\.js|"
                           r"id=\"(?:settings|feedCard|artPrompt|artPanel|serverPage|marketPage|gmPage|mindsPage)\"")
 # The server pages' script is private; Living world (public since 24/11, read only) needs only its first helpers:
-# the words (SW), ago, coins, the quality colours and getJson, which end where the server's health begins.
-SERVER_HELPERS = re.compile(r"(const SERVER_WORDS = .*?)/\* -+ server health", re.S)
+# the words (SW), ago, coins, the quality colours and getJson, which end where the server's messages begin.
+SERVER_HELPERS = re.compile(r"(const SERVER_WORDS = .*?)/\* -+ the server's messages", re.S)
+
+
+def without_notes(script):
+    """A script as visitors get it: its comments, which name files and settings of the server, stay here."""
+    script = re.sub(r"^[ \t]*/\*.*?\*/[ \t]*\n", "", script, flags=re.M | re.S)
+    return re.sub(r"^[ \t]*//[^\n]*\n", "", script, flags=re.M)
 
 
 def public_files():
@@ -1842,8 +1979,9 @@ def public_files():
     helpers = SERVER_HELPERS.search(text("static", "server.js"))
     if not helpers:
         raise RuntimeError("the helpers of server.js were not found for the public vivant.js")
-    living = "/* Helpers of the server pages, for Living world. */\n" + helpers.group(1) + "\n" \
+    living = "/* Helpers of the server pages, for Living world. */\n" + PRIVATE_JS.sub("", helpers.group(1)) + "\n" \
         + PRIVATE_JS.sub("", text("static", "vivant.js"))
+    script, living = without_notes(script), without_notes(living)
     page = PRIVATE_HTML.sub("", text("index.html"))
     # A visitor's browser keeps the old script and style otherwise: name each by its content.
     for name, body in (("dashboard.js", script.encode("utf-8")), ("dashboard.css", style), ("vivant.js", living.encode("utf-8"))):
@@ -2006,6 +2144,28 @@ def survey_loop():
                 print("Unattended survey of %s failed:" % ctx.realm.key, error, flush=True)
 
 
+def stats_loop():
+    """A point of the curves every HISTORY_EVERY, page open or not: "today and yesterday" and the stuck bots need them all."""
+    tallied = {}
+    while not SURVEY_STOP.wait(60):
+        for ctx in CONTEXTS:
+            # Asked for one minute, read the next: the modules write only while somebody looks.
+            if not ctx.realm.disabled and MONITOR.state(ctx.realm.key).get("running") and time.time() - tallied.get(ctx.realm.key, 0) >= 240:
+                try:
+                    if ctx.vivant.tally():
+                        tallied[ctx.realm.key] = time.time()
+                except Exception as error:  # noqa: BLE001
+                    print("Runs of %s not counted:" % ctx.realm.key, error, flush=True)
+            history = ctx.stats.history
+            if ctx.realm.disabled or SURVEY_STOP.is_set() or (history and time.time() - history[-1]["ts"] < HISTORY_EVERY) \
+                    or not MONITOR.state(ctx.realm.key).get("running"):
+                continue
+            try:
+                ctx.stats.get()
+            except Exception as error:  # noqa: BLE001  one realm's trouble never stops the others
+                print("Unattended figures of %s failed:" % ctx.realm.key, error, flush=True)
+
+
 def publish_loop():
     while True:
         try:
@@ -2041,7 +2201,7 @@ def config_payload(ctx):
     again from those at every start.
     """
     settings = botconfig.read_settings(ctx.config_dir)
-    notes = []
+    notes, french = [], []
     launcher = ctx.realm.key != "coa"
     if launcher:
         own = realms.own_settings(ROOT, ctx.realm.key)
@@ -2054,11 +2214,15 @@ def config_payload(ctx):
         notes.append("These are the settings of the %s realm. The launcher writes its files again at every start, "
                      "from the CoA realm's settings and the ones changed here; the greyed ones belong to the "
                      "realm's game mode." % ctx.realm.name)
+        french.append("Ce sont les réglages du royaume %s. Le launcher réécrit ses fichiers à chaque démarrage, à partir des "
+                      "réglages du royaume CoA et de ceux changés ici ; les grisés appartiennent au mode de jeu du royaume." % ctx.realm.name)
     # Say so when the LLM chat module's config is not there, rather than leaving a
     # gap the user has to guess at.
     if any(not s["present"] for s in settings if s["file"] == botconfig.BOTMINDS):
         notes.append("LLM chat settings appear once mod-bot-minds is installed "
                      "and its mod_bot_minds.conf is in the modules folder.")
+        french.append("Les réglages de la discussion LLM apparaissent une fois mod-bot-minds installé, "
+                      "avec son mod_bot_minds.conf dans le dossier des modules.")
     return {
         "realm": ctx.realm.public(),
         "settings": settings,
@@ -2068,6 +2232,7 @@ def config_payload(ctx):
         "configDir": ctx.config_dir,
         "serverRunning": server_state(ctx).get("running", False),
         "notes": notes,
+        "notesFr": french,
     }
 
 
@@ -2485,6 +2650,10 @@ def gm_for(data, level):
     accounts. An administrator (3): everything, the world's restart and its plan too."""
     if level < 3:
         data.pop("world", None)
+        data["journal"] = [gm.plain_answer(gm.hide_account(j)) for j in data["journal"]]
+        data.pop("raPort", None)
+        if (data.get("reports") or {}).get("errors"):               # the database's own words
+            data["reports"] = dict(data["reports"], errors=dict.fromkeys(data["reports"]["errors"], NO_ANSWER))
         for player in data["players"]:
             player["account"] = ""
     if level < 2:
@@ -2498,7 +2667,10 @@ from webapp import error_zh, errors_zh, ERROR_ZH  # noqa: E402
 #End By leewheel
 
 
-def answer_or_error(work):
+NO_ANSWER = "The server did not answer."
+
+
+def answer_or_error(work, level=3):
     """(status, payload) of `work()`, or the database's trouble as a 503 the page can show."""
     try:
         return 200, work()
@@ -2506,13 +2678,27 @@ def answer_or_error(work):
         return 400, {"error": error_zh(str(error))}
     except Exception as error:  # noqa: BLE001
         text = (str(error).splitlines() or [""])[0][:200]
-        return 503, {"error": error_zh(text)}
+        if level < 3:
+            print("Shared page, a GM's question failed:", type(error).__name__, text, flush=True)
+            text = NO_ANSWER
+        return 503, {"error": NO_ANSWER if level < 3 else error_zh(text)}
 #End By leewheel
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def _zip(self, body, content_type):
+        """(body, whether it is compressed): the figures of 3 000 bots are 1 MB of text, a tenth of it once compressed."""
+        asked = [part.replace(" ", "").lower() for part in (self.headers.get("Accept-Encoding") or "").split(",")]
+        if len(body) > 2048 and content_type.split("/")[0] in ("text", "application") \
+                and any(part == "gzip" or part.startswith("gzip;") and not re.match(r"gzip;q=0(\.0*)?$", part) for part in asked):
+            return gzip.compress(body, 5), True
+        return body, False
+
     def _send(self, body, content_type, status=200):
+        body, zipped = self._zip(body, content_type)
         self.send_response(status)
+        if zipped:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
@@ -2555,9 +2741,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return True
 
     def _realm(self):
-        """The realm a request is about: ?realm=<key>, the CoA realm without one."""
+        """The realm a request is about: ?realm=<key>, the CoA realm without one; None (404 sent) for one nobody knows."""
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        return context((query.get("realm") or ["coa"])[0])
+        key = (query.get("realm") or ["coa"])[0]
+        if key != "coa" and key not in BY_KEY:
+            self._json({"error": "Unknown realm."}, 404)
+            return None
+        return context(key)
 
     def _minds(self, ctx, action, body):
         """The Minds page's buttons: test the address (this machine only), then minds_run's."""
@@ -2595,7 +2785,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self._own_host():
             return
         path = self.path.split("?")[0]
-        ctx = self._realm()
+        ctx = self._realm() if path.startswith("/api/") else CONTEXTS[0]      # the page itself opens whatever its address says
+        if ctx is None:
+            return
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         first = lambda key: (query.get(key) or [None])[0]  # noqa: E731
         if path == "/api/stats":
@@ -2714,6 +2906,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0]
         ctx = self._realm()
+        if ctx is None:
+            return
         if path == "/api/pvpsetup":
             # Keeping the battlegrounds played is for this dashboard alone: nothing else sets it, and the launcher does
             # not manage it. Written where every realm's next start takes it from (the CoA realm's template and file).
@@ -2836,6 +3030,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                          "effect until it is restarted."
                          if running else
                          "The server is stopped, so these take effect the next time it starts."),
+                "fr": {"note": ("Le serveur est en marche : les réglages marqués « après un redémarrage » attendent qu'il redémarre."
+                                if running else "Le serveur est arrêté : tout prend effet à son prochain démarrage.")},
                 "settings": config_payload(ctx)["settings"],
             })
         except Exception as error:               # noqa: BLE001 - report, never 500 blindly
@@ -2926,7 +3122,7 @@ def replace_once(text, old, new):
 
 def shared_files():
     """The public page, plus the armory and the auction house, and the game masters' pages: living world, server, tools."""
-    names = ("index.html",) + tuple("static/%s.js" % n for n in ("dashboard", "access", "armory", "server", "vivant", "minds")) + ("static/dashboard.css",)
+    names = ("index.html",) + tuple("static/%s.js" % n for n in ("dashboard", "access", "armory", "server", "vivant")) + ("static/dashboard.css",)
     key = tuple(os.path.getmtime(os.path.join(HERE, *name.split("/"))) for name in names)
     if key == _SHARED["key"]:
         return _SHARED["files"]
@@ -2936,12 +3132,13 @@ def shared_files():
         files["static/dashboard.js"].decode("utf-8"),
         'const PRIVATE_PAGES = ["settings", "armory", "server", "market", "gm", "tickets", "reports", "online", "accounts", "activity", "control"];',
         'const PRIVATE_PAGES = ["settings"];').encode("utf-8")
-    files["static/access.js"] = source("access.js").encode("utf-8")
-    files["static/armory.js"] = source("armory.js").encode("utf-8")
+    files["static/access.js"] = without_notes(source("access.js")).encode("utf-8")
+    # What names a setting or a file of the server is left out of everything served before signing in (admin_tips).
+    plain = lambda leaf: without_notes(PRIVATE_JS.sub("", source(leaf)))  # noqa: E731
+    files["static/armory.js"] = plain("armory.js").encode("utf-8")
     # access.js opens these pages itself, once it knows who is there.
-    files["static/server.js"] = replace_once(source("server.js"), '\nshowServerPage(VIEW === "economy" ? "market" : PAGE);', "\n").encode("utf-8")
-    files["static/minds.js"] = replace_once(source("minds.js"), "\nshowMindsPage(PAGE);", "\n").encode("utf-8")
-    living = replace_once(PRIVATE_JS.sub("", source("vivant.js")), "VIVANT_API = null;", 'VIVANT_API = "/api/vivant";')
+    files["static/server.js"] = replace_once(plain("server.js"), '\nshowServerPage(VIEW === "economy" ? "market" : PAGE);', "\n").encode("utf-8")
+    living = replace_once(plain("vivant.js"), "VIVANT_API = null;", 'VIVANT_API = "/api/vivant";')
     files["static/vivant.js"] = replace_once(living, "\nshowVivantPage(PAGE);", "\n").encode("utf-8")       # server.js has its helpers
     page = files["index.html"].decode("utf-8")
     link = lambda name, icon, words, extra="": ('<a class="nav-link" href="#%s"%s><i class="ico" data-icon="%s" aria-hidden="true"></i>'  # noqa: E731
@@ -2958,11 +3155,46 @@ def shared_files():
     assert found, "the shared page lost its Rankings link"
     page = replace_once(page, '</nav>\n\n<div class="content">', groups + '</nav>\n\n<div class="content">')
     page = re.sub(r'(<script src="static/vivant\.js)', r'<script src="static/access.js"></script><script src="static/armory.js"></script>'
-                  r'<script src="static/server.js"></script><script src="static/minds.js"></script>\1', page, count=1)
+                  r'<script src="static/server.js"></script>\1', page, count=1)
     stamp = lambda m: "static/%s?v=%s" % (m.group(1), hashlib.sha1(files["static/" + m.group(1)]).hexdigest()[:10])  # noqa: E731
     files["index.html"] = re.sub(r"static/([\w.-]+\.(?:js|css))(?:\?v=\w+)?", stamp, page).encode("utf-8")
     _SHARED.update(key=key, files=files)
     return files
+
+
+def minds_script():
+    """Minds (administrators): its whole script names settings, so the shared page asks for it once one is signed in."""
+    with open(os.path.join(HERE, "static", "minds.js"), encoding="utf-8") as handle:
+        return replace_once(handle.read(), "\nshowMindsPage(PAGE);", "\n").encode("utf-8")
+
+
+def admin_tips():
+    """The sentences that name an option or a file of the server: Living world's {"en": {word: text}, "fr": .., "options":
+    {topic: key}}, "server" and "armory" {"en": .., "fr": ..}, and "says", the server's messages {english: french}.
+    They are left out of the shared page's scripts; a signed-in administrator is given them (/api/tips)."""
+    def script(name):
+        with open(os.path.join(HERE, "static", name), encoding="utf-8") as handle:
+            return handle.read()
+
+    def both(text, start, end):
+        english, french = text[text.index(start):text.index(end)].split("\n  fr: {", 1)
+        return {"en": words(english), "fr": words(french)}
+    text, server = script("vivant.js"), script("server.js")
+    says = server[server.index("*/learnSays({") + len("*/learnSays("):]
+    pairs = lambda part: {k: json.loads(v) for k, v in re.findall(r'(\w+): ("(?:[^"\\]|\\.)*")', part)}  # noqa: E731
+
+    def words(part):
+        out = {}
+        for block in re.findall(r"/\* private:start \*/(.*?)/\* private:end \*/", part, re.S):
+            out.update({"files": pairs(block)} if block.startswith("files: ") else pairs(block))
+        for name in ("logHelp", "noLog", "search", "sheet"):     # the log and "How it works": on the server's own page only
+            out.pop(name, None)
+        return out
+    options = text[text.index("const OPTION_KEYS"):]
+    return dict(both(text, "const VIVANT_WORDS", "const VISITOR_WORDS"), options=pairs(options[:options.index("};")]),
+                server=both(server, "const SERVER_WORDS", "const SERVER_VISITOR_WORDS"),
+                armory=both(script("armory.js"), "const ARMORY_WORDS", "const ARMORY_VISITOR_WORDS"),
+                says=json.loads(says[:says.index("});") + 1].replace(",\n}", "\n}")))
 
 
 ACCESS_SETTINGS = SETTINGS.get("access") if isinstance(SETTINGS.get("access"), dict) else {}
@@ -2983,7 +3215,8 @@ class SharedHandler(LanHandler):
            "/api/armory/character": (0, "armory"), "/api/armory/top": (0, "armory"), "/api/market": (0, "market"), "/api/gm": (1, "gm_page"),
            "/api/gm/find": (2, "gm_find"),
            "/api/perf": (3, "perf"), "/api/vivant": (0, "vivant"), "/api/minds": (3, "minds_get"),
-           "/api/chat": (1, "chat"), "/api/serverlogs": (3, "server_logs")}
+           "/api/chat": (1, "chat"), "/api/serverlogs": (3, "server_logs"),
+           "/api/tips": (3, "tips"), "/static/minds.js": (3, "minds_script")}
     # Minds: the settings and the two console lines; testing an address stays on the server's own page.
     POST = {"/api/login/start": (0, "login_start"), "/api/login": (0, "login"), "/api/logout": (0, "logout"), "/api/gm": (1, "gm_action"),
             "/api/minds/settings": (3, "minds_action"), "/api/minds/reload": (3, "minds_action"), "/api/minds/forget": (3, "minds_action")}
@@ -3014,6 +3247,8 @@ class SharedHandler(LanHandler):
     def _serve(self, routes, body=None):
         level, work = routes[urllib.parse.urlsplit(self.path).path]
         ctx = self._realm()
+        if ctx is None:
+            return
         if not ACCESS_BUSY.acquire(timeout=10):
             self._json({"error": "The dashboard is busy. Try again in a moment."}, 503)
             return
@@ -3030,12 +3265,17 @@ class SharedHandler(LanHandler):
             status, payload, headers = error.status, {"error": str(error)}, {}
         except Exception as error:               # noqa: BLE001  the text may hold paths or SQL: it stays in the dashboard's log
             print("Shared page failed on %s: %s" % (work, type(error).__name__), flush=True)
-            status, payload, headers = 503, {"error": "The server did not answer."}, {}
+            status, payload, headers = 503, {"error": NO_ANSWER}, {}
         finally:
             ACCESS_BUSY.release()
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        kind = "application/json"
+        if isinstance(payload, bytes):           # a script for those signed in
+            kind = "text/javascript"
+        data, zipped = self._zip(payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8"), kind)
+        if zipped:
+            headers = dict(headers, **{"Content-Encoding": "gzip"})
         self.send_response(status)
-        for name, value in dict(headers, **{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+        for name, value in dict(headers, **{"Content-Type": kind + "; charset=utf-8", "Cache-Control": "no-store",
                                             "Content-Length": str(len(data))}).items():
             self.send_header(name, value)
         self.end_headers()
@@ -3090,7 +3330,10 @@ class SharedHandler(LanHandler):
     def _chat(self, ctx, who, _body):
         # The players' whispers: nobody on this page, unless "whispers" in "access" names a level (1 to 3).
         private = who[1] >= access.levels(ACCESS_SETTINGS)["whispers"]
-        return 200, chat_answer(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query), private), {}
+        answer = chat_answer(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query), private)
+        if who[1] < 3 and isinstance(answer, dict) and answer.get("playersChat"):      # whether it is written, not the server's keys
+            answer["playersChat"] = {key: answer["playersChat"].get(key) for key in ("recorded", "next")}
+        return 200, answer, {}
 
     def _server_logs(self, ctx, _who, _body):
         return 200, server_logs(ctx, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)), {}
@@ -3140,7 +3383,7 @@ class SharedHandler(LanHandler):
         places = bool((query.get("places") or [""])[0])
         if not ACCESS.may(who[1], "teleport" if places else "items"):
             raise access.Refused("Your GM level does not allow this.")
-        status, payload = answer_or_error(lambda: gm_find(ctx, (query.get("items") or [""])[0][:60], places))
+        status, payload = answer_or_error(lambda: gm_find(ctx, (query.get("items") or [""])[0][:60], places), who[1])
         return status, payload, {}
 
     def _gm_action(self, ctx, who, body):
@@ -3151,13 +3394,23 @@ class SharedHandler(LanHandler):
         except access.Refused as error:
             GM.write(ctx.realm.key, str(body.get("action"))[:20], str(body.get("action"))[:20], False, str(error), who[0])
             raise
-        status, payload = answer_or_error(lambda: gm_run(ctx, body, who[0]))
+        status, payload = answer_or_error(lambda: gm_run(ctx, body, who[0]), who[1])
+        if who[1] < 3:
+            payload = gm.plain_answer(payload)
+            if body.get("action") != "newaccount":      # the account a game master just named themself: its answer says it
+                payload = {k: v for k, v in gm.hide_account(dict(payload, action=body.get("action"))).items() if k != "action"}
         return status, payload, {}
 
     def _vivant(self, ctx, _who, _body):
         return 200, public_vivant(vivant_payload(ctx)), {}
 
     # ---- administrators
+    def _tips(self, _ctx, _who, _body):
+        return 200, admin_tips(), {}
+
+    def _minds_script(self, _ctx, _who, _body):
+        return 200, minds_script(), {}
+
     def _minds_get(self, ctx, _who, _body):
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         offset = (query.get("offset") or ["0"])[0]
@@ -3203,6 +3456,7 @@ if __name__ == "__main__":
         print("Realms: %s" % ", ".join("%s (%s)" % (r.name, r.key) for r in REALMS), flush=True)
     MONITOR.start()
     threading.Thread(target=survey_loop, daemon=True).start()
+    threading.Thread(target=stats_loop, daemon=True).start()
     if CHAT_KEEP_DAYS > 0:
         threading.Thread(target=chat_keep_loop, daemon=True).start()
     if GM_ENABLED:

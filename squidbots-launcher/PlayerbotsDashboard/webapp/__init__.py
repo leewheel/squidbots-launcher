@@ -5,6 +5,9 @@ import re
 #By leewheel 20261206 后端异常提示的中文化：数据库连不上、控制台超时这类英文原文会直接显示在玩家面板上，
 #  各模块（market / enchanters 等）在写 error 字段时统一走这个函数，匹配不到的保留原文，不丢信息。
 ERROR_ZH = (
+    ("Type at least two letters of a character name.", "角色名至少输入两个字母。"),
+    ("A character name is letters, with one space at most.", "角色名只能由字母组成，最多一个空格。"),
+    ("No character by that name.", "没有叫这个名字的角色。"),
     ("The database is not answering: is MySQL running?", "数据库没有响应：MySQL 是否已启动？"),
     ("The game database did not answer: ", "游戏数据库没有响应："),
     ("The database is not answering", "数据库没有响应"),

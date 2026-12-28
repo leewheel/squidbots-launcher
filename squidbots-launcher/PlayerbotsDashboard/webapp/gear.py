@@ -1,4 +1,4 @@
-"""How well the random bots are geared, by band of 10 levels: read from the database at most once an hour.
+"""How well the random bots are geared, by band of 10 levels (1-9, 10-19 ... 50-59, then 60 alone): read from the database at most once an hour.
 
 Only the bots that have played (totaltime > 0: a bot account made but never logged in has its starting kit). For each
 band: bots and their average level, worn items and their average item level, empty slots, items by quality,
@@ -23,7 +23,8 @@ EXPECTED = (0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17)
 
 
 def band_of(level):
-    return max(0, (int(level) - 1) // 10)
+    """0: levels 1-9, 1: 10-19 ... 5: 50-59, 6: 60, the same bands on every page (and in CoA World's own count)."""
+    return max(0, min(6, int(level) // 10))
 
 
 class Gear:
@@ -58,6 +59,7 @@ class Gear:
     def get(self, now=None, start=True):
         """The last survey and the daily points; starts a new survey in the background when the last is an hour old."""
         now = now or time.time()
+        day_of = lambda at: time.localtime(at)[:3]  # noqa: E731
         with self.lock:
             if start and self.due(now):
                 self.running = True
@@ -69,7 +71,10 @@ class Gear:
                         why.get("waited") or 0, why.get("reason")), flush=True)
                 threading.Thread(target=self._run, args=(why,), daemon=True).start()
             return {"at": self.last.get("at"), "bands": self.last.get("bands") or [], "days": self.last.get("days") or [],
-                    "maxLevel": self.last.get("maxLevel"), "maxSince": self.last.get("maxSince"), "bgToday": self.last.get("bgToday"),
+                    "maxLevel": self.last.get("maxLevel"), "maxSince": self.last.get("maxSince"),
+                    # The survey may be an hour old: past midnight its games are yesterday's.
+                    "bgToday": self.last.get("bgToday") if day_of(self.last.get("at") or 0) == day_of(now) else None,
+                    "spread": self.last.get("spread"),
                     "running": self.running, "error": self.error, "every": self.every}
 
     def item_levels(self):
@@ -110,11 +115,11 @@ class Gear:
     def survey(self):
         db, bots = self.ctx.db, self.ctx.bot_like
         people = self._timed("bots", (
-            "SELECT LEAST(FLOOR((c.level - 1) / 10), 7) band, COUNT(*), SUM(c.level) "
+            "SELECT LEAST(FLOOR(c.level / 10), 6) band, COUNT(*), SUM(c.level) "
             "FROM {characters}.characters c JOIN {auth}.account a ON a.id = c.account "
             "WHERE a.username LIKE '{bots}' AND c.totaltime > 0 GROUP BY band").format(bots=bots, **db))
         items = self._timed("items", (
-            "SELECT LEAST(FLOOR((c.level - 1) / 10), 7) band, it.Quality, COUNT(*), SUM(it.ItemLevel), "
+            "SELECT LEAST(FLOOR(c.level / 10), 6) band, it.Quality, COUNT(*), SUM(it.ItemLevel), "
             "SUM(ci.slot IN ({expected})), SUM(ii.creatorGuid = c.guid), SUM(ii.creatorGuid <> 0 AND ii.creatorGuid <> c.guid), "
             # the permanent enchantment is the first of item_instance.enchantments' 36 numbers (0 = none)
             "SUM(SUBSTRING_INDEX(ii.enchantments, ' ', 1) NOT IN ('0', '')) "
@@ -125,6 +130,10 @@ class Gear:
             "WHERE a.username LIKE '{bots}' AND c.totaltime > 0 GROUP BY band, it.Quality").format(
                 bots=bots, expected=",".join(map(str, EXPECTED)), **db))
         out = summarize(people, items)
+        spread = self._timed("bots per level", (
+            "SELECT c.level, COUNT(*) FROM {characters}.characters c JOIN {auth}.account a ON a.id = c.account "
+            "WHERE a.username LIKE '{bots}' AND c.totaltime > 0 GROUP BY c.level").format(bots=bots, **db))
+        out["spread"] = level_spread({int(level): int(count) for level, count, *_ in spread})
         # Each bot's average item level worn, for the Bots page's roster (kept with the survey, not sent to Living world).
         each = self._timed("item level per bot", (
             "SELECT c.name, ROUND(AVG(it.ItemLevel), 1) "
@@ -142,9 +151,10 @@ class Gear:
             "SELECT MAX(level) FROM {characters}.characters WHERE totaltime > 0").format(**db))
         out["maxLevel"] = int(top[0][0]) if top and top[0] and top[0][0] not in (None, "NULL", "") else None
         try:            # kept only with Battleground.StoreStatistics.Enable = 1; an older base may not have the table
-            played = self._timed("battlegrounds today", (
-                "SELECT COUNT(*) FROM {characters}.pvpstats_battlegrounds WHERE date >= CURDATE()").format(**db))
-            out["bgToday"] = int(played[0][0]) if played else 0
+            played = self._timed("battlegrounds per day", (
+                "SELECT DATE(date), COUNT(*), DATE(date) = CURDATE() FROM {characters}.pvpstats_battlegrounds GROUP BY 1, 3").format(**db))
+            out["bgDays"] = {str(day): int(count) for day, count, *_ in played}
+            out["bgToday"] = sum(int(count) for _, count, today, *_ in played if str(today) == "1")
         except Exception as error:  # noqa: BLE001
             out["bgToday"] = None
             self.say("Gear survey (%s): battlegrounds today failed: %s" % (self.ctx.realm.key, error), flush=True)
@@ -155,12 +165,18 @@ class Gear:
         days = [d for d in self.last.get("days") or [] if d.get("day") != day]
         point = {"day": day, "at": survey["at"], "bg": survey.get("bgToday"), "maxLevel": survey.get("maxLevel"),
                  "bands": [{k: b[k] for k in ("band", "bots", "level", "ilvl", "empty", "self", "other", "ench") if k in b} for b in survey["bands"]]}
+        if survey.get("spread"):
+            point["spread"] = survey["spread"]
         try:
             point.update({k: v for k, v in (self.extra() if self.extra else {}).items() if v is not None})
         except Exception:  # noqa: BLE001  a missing file must not cost the day's point
             pass
         point.update({k: why[k] for k in ("world_at", "economy_at", "waited", "reason") if (why or {}).get(k) is not None})
         days.append(point)
+        # The games after a day's last survey were lost to its point: every day counted again. Never lowered: the base drops
+        # its oldest day little by little (CoaLive.PvpStatsKeepDays).
+        played = survey.pop("bgDays", None) or {}
+        days = [dict(d, bg=max(d.get("bg") or 0, played[d["day"]])) if d.get("day") in played else d for d in days]
         # When the highest level was first reached: the survey that first saw it (to the hour).
         since = self.last.get("maxSince")
         if survey.get("maxLevel") is not None and survey["maxLevel"] != self.last.get("maxLevel"):
@@ -176,6 +192,22 @@ class Gear:
                 os.replace(tmp, path)
             except OSError:
                 pass
+
+
+def level_spread(counts):
+    """{level: bots} of the bots that have played -> how many are 1-19, 20-39, 40-59 and at the cap of 60, and the levels
+    10 %, half and 90 % of them have not passed. The bots that never logged in are left out: a thousand of them still at
+    level 1 kept the lowest figure at 1 for ever."""
+    out = {"to19": 0, "to39": 0, "to59": 0, "cap": 0}
+    for level, count in counts.items():
+        out["to19" if level < 20 else "to39" if level < 40 else "to59" if level < 60 else "cap"] += count
+    total, run = sum(counts.values()), 0
+    marks = [(.1, "p10"), (.5, "p50"), (.9, "p90")] if total else []
+    for level in sorted(counts):
+        run += counts[level]
+        while marks and run >= total * marks[0][0]:
+            out[marks.pop(0)[1]] = level
+    return out
 
 
 def keep_gold(gold, day, money):
@@ -204,7 +236,7 @@ def summarize(people, items):
     """Rows of the two queries -> one dict per band (percentages are of worn items, empty of expected slots)."""
     bands = {}
     for band, count, levels in people:
-        bands[int(band)] = {"band": int(band), "from": int(band) * 10 + 1, "to": int(band) * 10 + 10, "bots": int(count),
+        bands[int(band)] = {"band": int(band), "from": int(band) * 10 or 1, "to": 60 if int(band) > 5 else int(band) * 10 + 9, "bots": int(count),
                             "levelSum": int(levels or 0), "items": 0, "ilvlSum": 0, "filled": 0, "self": 0, "other": 0, "ench": 0,
                             "quality": {}}
     for band, quality, count, ilvl, filled, own, other, *more in items:   # more: the enchanted count (8th column)

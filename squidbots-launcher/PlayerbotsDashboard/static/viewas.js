@@ -31,7 +31,8 @@
     for (const link of document.querySelectorAll('.nav-link[href="#armory"], .nav-link[href="#market"]')) link.hidden = level < 0;
     document.body.classList.toggle("viewing-as", level < 3);
     const here = document.querySelector('.nav-link[href="#' + location.hash.slice(1).split("/")[0] + '"]');
-    if (here && (here.hidden || here.closest(".nav-group[hidden]"))) location.hash = "#world";
+    // Settings' link stays hidden until the realms list answered: dashboard.js alone sends that page away.
+    if (here && ((here.hidden && here.getAttribute("href") !== "#settings") || here.closest(".nav-group[hidden]"))) location.hash = "#world";
   };
   pick.addEventListener("change", () => {
     seen = pick.value;

@@ -130,7 +130,7 @@ function renderAlts() {
   if (!host) return;
   const w = altsWords();
   const head = '<section class="card"><h2>' + esc(w.title) + '</h2><p class="meta">' + esc(w.intro) + "</p>";
-  if (!ALTS || ALTS.error) { host.innerHTML = head + '<p class="empty">' + esc((ALTS && ALTS.error) || "…") + "</p></section>"; return; }
+  if (!ALTS || ALTS.error) { host.innerHTML = head + '<p class="empty">' + esc((ALTS && serverSays(ALTS.error)) || "…") + "</p></section>"; return; }
   if (ALTS.missing) { host.innerHTML = head + '<p class="warn">' + esc(w.missing) + "</p></section>"; return; }
   const include = typeof mindsSetting === "function" ? mindsSetting("AiPlayerbot.CoaMind.IncludeAlts") : {};
   const many = new Set(ALTS.rows.map(r => r.account)).size > 1;
@@ -150,12 +150,12 @@ async function altsChange(action, body) {
     result = { error: String(error) };
   }
   if (result.errors || result.error) {
-    ALTS_NOTE = result.error || Object.values(result.errors).map(v => (lang === "fr" && w.errors[v]) || v).join(" · ");
+    ALTS_NOTE = (result.error && serverSays(result.error)) || Object.values(result.errors).map(v => (lang === "fr" && w.errors[v]) || serverSays(v)).join(" · ");
   } else {
     ALTS = result;
     // the world reads the table again within a minute; with its console, at once
     const reload = typeof MINDS !== "undefined" && MINDS && MINDS.console && MINDS.running ? await mindsPost("reload") : null;
-    ALTS_NOTE = reload ? (reload.error ? w.saved + " " + reload.error : w.applied) : w.within;
+    ALTS_NOTE = reload ? (reload.error ? w.saved + " " + serverSays(reload.error) : w.applied) : w.within;
   }
   renderAlts();
 }

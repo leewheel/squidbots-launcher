@@ -17,8 +17,9 @@ sys.path.insert(0, HERE)
 from webapp import gm, monitor, ra, realms  # noqa: E402
 
 
-def fake_console(answer, received):
-    """A world console on a free port: asks for the account, then answers one command with `answer`."""
+def fake_console(answer, received, stop=None):
+    """A world console on a free port: asks for the account, then answers one command with `answer`. `stop`: what it does
+    instead, "login" (never lets the account in), "silent" (takes the command, says nothing) or "cut" (takes it and closes)."""
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
     server.listen(1)
@@ -29,8 +30,15 @@ def fake_console(answer, received):
         received.append(conn.recv(100).decode().strip())
         conn.sendall(b"Password: ")
         received.append(conn.recv(100).decode().strip())
-        conn.sendall(b"+Logged in.\r\nAC>")
-        received.append(conn.recv(200).decode().strip())
+        if stop != "login":
+            conn.sendall(b"+Logged in.\r\nAC>")
+            received.append(conn.recv(200).decode().strip())
+        if stop in ("login", "silent"):
+            time.sleep(2)
+        if stop:
+            conn.close()
+            server.close()
+            return
         conn.sendall(answer.encode() + b"\r\nAC>")
         conn.recv(10)
         conn.close()
@@ -140,6 +148,32 @@ class GmTest(unittest.TestCase):
         self.assertEqual(tools.places(Ctx), ["dalaran", "StormwindCity"])
         tools.places(Ctx)
         self.assertEqual(sum("game_tele" in sql for sql in asked), 1)     # read once, then kept
+
+    def test_a_save_without_an_answer_was_sent(self):
+        """Only the command given to the console and left without an answer is "sent": not a refusal of the world, nor a
+        console that never let the account in. And only for the save, the one action a large realm takes that long over."""
+        class Ctx:
+            class realm:
+                key = "coa"
+        real = ra.command
+
+        def run(action, answer="", stop=None, **body):
+            received = []
+            port = fake_console(answer, received, stop)
+            ra.command = lambda root, at, line, timeout: real(root, at, line, timeout=0.8)
+            try:
+                tools = gm.Gm(tempfile.mkdtemp(), None, os.path.join(tempfile.mkdtemp(), "j.jsonl"))
+                return tools.run(Ctx, port, dict(body, action=action)), received[2:]
+            finally:
+                ra.command = real
+        late = "The world console did not answer in time."
+        for stop in ("silent", "cut"):
+            result, received = run("saveall", stop=stop)
+            self.assertEqual((result, received), ({"ok": False, "command": ".saveall", "answer": late, "sent": True}, [".saveall"]), stop)
+        self.assertEqual(run("saveall", stop="login"), ({"ok": False, "command": ".saveall", "answer": late}, []))
+        self.assertEqual(run("saveall", "There is no such command."), ({"ok": False, "command": ".saveall", "answer": "There is no such command."}, [".saveall"]))
+        self.assertTrue(run("saveall", "All players saved!")[0]["ok"])
+        self.assertNotIn("sent", run("announce", stop="silent", text="Hello")[0])
 
     def test_refused(self):
         for action, body in (("kick", {"guid": "Roah Test"}), ("kick", {}), ("mute", {"guid": 4, "minutes": "x"}),
@@ -620,21 +654,31 @@ class GearTest(unittest.TestCase):
                  ("5", "3", "60", "3600", "60", "0", "6")]
         bands = gear.summarize(people, items)["bands"]
         low, high = bands
-        self.assertEqual((low["from"], low["to"], low["bots"], low["level"], low["items"]), (1, 10, 10, 6.0, 120))
+        self.assertEqual((low["from"], low["to"], low["bots"], low["level"], low["items"]), (1, 9, 10, 6.0, 120))
         self.assertEqual((low["ilvl"], low["self"], low["other"], low["quality"]), (9.2, 12.5, 1.7, {"1": 100, "2": 20}))
         self.assertEqual(low["empty"], round(100 * (1 - 115 / 160), 1))
-        self.assertEqual((high["from"], high["ilvl"], high["empty"]), (51, 60.0, round(100 * (1 - 60 / 64), 1)))
+        self.assertEqual((high["from"], high["to"], high["ilvl"], high["empty"]), (50, 59, 60.0, round(100 * (1 - 60 / 64), 1)))
+
+    def test_the_same_bands_everywhere(self):
+        from webapp import gear, runs
+        self.assertEqual([gear.band_of(level) for level in (1, 9, 10, 19, 49, 50, 59, 59.8, 60)], [0, 0, 1, 1, 4, 5, 5, 5, 6])
+        self.assertIs(runs.band_of, gear.band_of)
+        cap = gear.summarize([("6", "3", "180")], [])["bands"][0]
+        self.assertEqual((cap["from"], cap["to"], cap["level"]), (60, 60, 60.0))
 
     def test_daily_point_keeps_gold_levels_and_battlegrounds(self):
         from webapp import gear, vivant
-        self.assertEqual(vivant.percentile_levels([5, 0, 3, 2]), {"p10": 1, "p50": 1, "p90": 4})
-        self.assertEqual(vivant.percentile_levels([]), {})
+        self.assertEqual(gear.level_spread({1: 5, 3: 3, 4: 2}), {"to19": 10, "to39": 0, "to59": 0, "cap": 0, "p10": 1, "p50": 1, "p90": 4})
+        self.assertEqual(gear.level_spread({19: 1, 20: 1, 39: 1, 40: 1, 59: 1, 60: 5}),
+                         {"to19": 1, "to39": 2, "to59": 2, "cap": 5, "p10": 19, "p50": 59, "p90": 60})
+        self.assertEqual(gear.level_spread({}), {"to19": 0, "to39": 0, "to59": 0, "cap": 0})
         out = {"demo": [], "economy": {"gold_bots": 123456}, "world": {"leveling": {"bots": [0, 10]}}}
-        self.assertEqual(vivant.day_extra(out), {"gold": 123456, "p10": 2, "p50": 2, "p90": 2})
+        self.assertEqual(vivant.day_extra(out), {"gold": 123456})
         self.assertEqual(vivant.day_extra(dict(out, demo=["economy", "world"])), {})
         g = gear.Gear.__new__(gear.Gear)
         g.last, g.extra = {}, lambda: {"gold": 5, "p50": None}
-        kept = g._keep({"at": 1000, "bands": [], "bgToday": 7, "maxLevel": 40})
+        kept = g._keep({"at": 1000, "bands": [], "bgToday": 7, "maxLevel": 40, "spread": {"to19": 3}})
+        self.assertEqual(kept["days"][0]["spread"], {"to19": 3})
         self.assertEqual({k: kept["days"][0].get(k) for k in ("bg", "maxLevel", "gold", "p50")}, {"bg": 7, "maxLevel": 40, "gold": 5, "p50": None})
 
     def test_gold_one_value_a_day_for_90_days(self):
@@ -679,7 +723,7 @@ class GearTest(unittest.TestCase):
             time.sleep(0.05)
         got = survey.get()
         self.assertIsNone(got["error"])
-        self.assertEqual((got["bands"][0]["ilvl"], len(got["days"]), len(asked)), (10.0, 1, 6))
+        self.assertEqual((got["bands"][0]["ilvl"], len(got["days"]), len(asked)), (10.0, 1, 7))
         # the gold query's rows (guid, money): the fake answers ("0", "2", ...), so character 0 has 2 copper today
         self.assertEqual([v for _, v in survey.gold_of(0)], [2])
         self.assertTrue(os.path.exists(realm.file("vivant-gold.json")))
@@ -795,6 +839,56 @@ class ItemOriginTest(unittest.TestCase):
         self.assertEqual(len(asked), 1)
         exists["v"], sheet.tables = "1", {}
         self.assertEqual(sheet._origins(7), {4: ("loot", 1234), 15: ("quest", 0)})
+
+
+class PvpVendorGuessTest(unittest.TestCase):
+    """A piece with no origin that only PvP vendors sell: honor or arena points, or a battleground's reputation."""
+
+    def test_honor_arena_and_reputation(self):
+        from webapp import armory
+        asked = []
+
+        class Costs:
+            def get(self, name, key, field, default=0):
+                return {(2425, 1): 2000, (2426, 2): 150, (2427, 1): 900, (2427, 2): 90}.get((key, field), default)
+
+        def query(sql):
+            asked.append(sql)
+            # Highlander's (gold, Arathor), an honor piece, an arena piece, a badge piece (ExtendedCost with neither).
+            return [("20047", "0", "509"), ("16483", "2425", "0"), ("33661", "2426", "0"), ("40000", "2500", "0"), ("33662", "2427", "0")]
+        sheet = armory.Armory.__new__(armory.Armory)
+        sheet.query, sheet.world, sheet.dbc = query, "w", Costs()
+        self.assertEqual(sheet._pvp_sold({20047, 16483, 33661, 40000, 0}), {20047: "honor", 16483: "honor", 33661: "conquest", 33662: "honor"})      # 33662: both
+        self.assertIn("v.item IN (16483, 20047, 33661, 40000)", asked[0])
+        self.assertEqual(sheet._pvp_sold(set()), {})
+        self.assertEqual(len(asked), 1)
+
+    def test_origins_before_and_after_the_honor_source(self):
+        from webapp import armory
+        sheet = armory.Armory.__new__(armory.Armory)
+        sheet._pvp_sold = lambda entries: {k: v for k, v in {20047: "honor", 19513: "honor", 33661: "conquest"}.items() if k in entries}
+        gear = [{"entry": 20047, "quality": 3, "origin": "vendor"},     # 3.6.1: bought for gold at a BG reputation
+                {"entry": 19513, "quality": 3, "origin": "unknown"},    # before 3.6.1: no note
+                {"entry": 2589, "quality": 2, "origin": "vendor"},      # an ordinary vendor
+                {"entry": 16483, "quality": 3, "origin": "honor"},      # 3.6.1: bought for honor
+                {"entry": 19513, "quality": 1, "origin": "unknown"},    # white: not tracked
+                {"entry": 33661, "quality": 4, "origin": "vendor"}, {"entry": 33661, "quality": 4, "origin": "unknown"},
+                {"entry": 33661, "quality": 4, "origin": "honor"}, {"entry": 20047, "quality": 3, "origin": "honor"}]    # arena points only
+        events = [{"kind": "equip", "entry": 20047, "quality": 3, "source": "vendor"},
+                  {"kind": "equip", "entry": 19513, "quality": 3, "source": ""},
+                  {"kind": "enchant", "entry": 20047, "quality": 3, "source": "vendor"}]
+        sheet._pvp_origins(gear, events)
+        self.assertEqual([p["origin"] for p in gear], ["pvpvendor", "pvplikely", "vendor", "honor", "unknown", "conquest", "unknown", "conquest", "honor"])
+        self.assertEqual([e["source"] for e in events], ["pvpvendor", "pvplikely", "vendor"])
+
+    def test_no_vendor_table(self):
+        from webapp import armory
+
+        def query(sql):
+            raise RuntimeError("no table")
+        sheet = armory.Armory.__new__(armory.Armory)
+        sheet.query, sheet.world, sheet.dbc = query, "w", None
+        self.assertEqual(sheet._pvp_sold({20047}), {})
 
 
 class ItemEventTest(unittest.TestCase):
