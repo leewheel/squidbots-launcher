@@ -951,6 +951,18 @@ public static class CliCommandRunner
         Check("queue_D_no_receipt_base_still_pending", qDNoReceipt.Count >= 1 && qDNoReceipt[0].Tag == ReleaseUpdate.BaseReleaseTag,
             "count=" + qDNoReceipt.Count + " first=" + (qDNoReceipt.FirstOrDefault()?.Tag));
 
+        // 场景 E：跳过 12.27 大包直接装 12.28 增量失败的污染历史：未验证大包时必须撤回非基线记录，
+        // 使大包与 12.28 增量按序重新入队（否则大包装完后 12.28 会被历史误判为已装而漏掉 SQL 与文件）。
+        var histE = UpdateService.PruneUnverifiedNonBaseHistory(new List<UpdateHistoryEntry>
+        {
+            new() { Tag = incRel.Tag, Asset = incRel.AssetName, AssetSize = incRel.AssetSize, Version = incRel.Version, Origin = "update", At = "2026-12-28T06:00:00Z" },
+            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, Version = ReleaseUpdate.BaseReleaseTag, Origin = "baseline", At = "2026-12-28T01:00:00Z" }
+        }, false);
+        var qE = UpdateService.BuildQueue(rels, histE, "20261215", "coa-publish-20261215");
+        Check("queue_E_poisoned_inc_history_pruned", histE.Count == 1 && qE.Count == 2
+            && qE[0].Tag == ReleaseUpdate.BaseReleaseTag && qE[1].Tag == incRel.Tag,
+            "history=" + histE.Count + " queue=" + string.Join(",", qE.Select(q => q.Tag)));
+
         var okAll = results.All(r => r["ok"].GetValue<bool>());
         return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };
     }

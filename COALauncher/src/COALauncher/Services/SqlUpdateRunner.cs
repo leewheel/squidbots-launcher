@@ -749,6 +749,46 @@ public sealed class SqlUpdateRunner
         catch { }
     }
 
+    //By leewheel 20261228 数据库瞬时断连自愈：部分玩家装过半截 12.28 增量后 MySQL 停在异常状态，
+    // 大包 2093 份脚本第一份就报 ERROR 2003 / (10048) 导致「12.27 怎样都装不上」。
+    // 遇连接类错误先 SELECT 1 探活，必要时停/起本包 MySQL 后原脚本重试（幂等日志去重保证不会重复导入）。
+    private static bool IsTransientMysqlConnectionError(string err) =>
+        !string.IsNullOrEmpty(err) &&
+        (err.IndexOf("ERROR 2003", StringComparison.OrdinalIgnoreCase) >= 0
+         || err.IndexOf("ERROR 2006", StringComparison.OrdinalIgnoreCase) >= 0
+         || err.IndexOf("Can't connect to MySQL", StringComparison.OrdinalIgnoreCase) >= 0
+         || err.IndexOf("Lost connection to MySQL", StringComparison.OrdinalIgnoreCase) >= 0
+         || err.IndexOf("(10048)", StringComparison.OrdinalIgnoreCase) >= 0
+         || err.IndexOf("(10061)", StringComparison.OrdinalIgnoreCase) >= 0);
+
+    private static string ShortError(string err) =>
+        string.IsNullOrEmpty(err) ? "无详细信息" : (err.Length > 180 ? err[..180] : err);
+
+    private async Task<bool> TryRecoverMysqlAsync(SqlSession session, Action<string> report, CancellationToken token)
+    {
+        var probe = await QueryAsync(session.Probe, "SELECT 1", 8000, false, token).ConfigureAwait(false);
+        if (probe.ok) return true;
+        if (_serverControl == null) return false;
+        report?.Invoke($"数据库连接中断（{ShortError(probe.err)}），正在重启本包 MySQL 并从当前脚本续导…");
+        try
+        {
+            await _serverControl.StopAsync("mysql").ConfigureAwait(false);
+            await _serverControl.StartAsync("mysql").ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.Warn($"SQL 导入期间自动重启 MySQL 失败：{ex.Message}");
+            return false;
+        }
+        for (var i = 0; i < 8; i++)
+        {
+            probe = await QueryAsync(session.Probe, "SELECT 1", 8000, false, token).ConfigureAwait(false);
+            if (probe.ok) return true;
+            await Task.Delay(1000, token).ConfigureAwait(false);
+        }
+        return false;
+    }
+
     /// <summary>执行 SQL 导入（全部成功才返回，任何失败/取消抛异常）。返回本次结果摘要。</summary>
     public async Task<SqlImportResult> ImportSqlTreeAsync(SqlSession session, string sqlRoot, string versionLabel, string originLabel,
         IProgress<(string message, double percent)> progress, double fromPct, double toPct, CancellationToken token)
@@ -794,9 +834,14 @@ public sealed class SqlUpdateRunner
         string failLabel = null, failReason = null;
         long failMs = 0;
         var lastProgress = DateTime.MinValue;
+        var recoveries = 0;
 
         try
         {
+            // 导入前再做一次探活：PrepareDatabaseAsync 与 BuildPlanAsync 之间若 MySQL 被外部停掉/崩溃，先自愈再开跑
+            if (!await TryRecoverMysqlAsync(session, msg => progress?.Report((msg, fromPct)), token).ConfigureAwait(false))
+                throw new InvalidOperationException($"数据库端口 {session.Port}（Server\\my.ini）在导入前已无法连接。请到「服务」页启动 MySQL 或运行 Server\\1.MySQL.bat，并确认该端口未被其它整合包占用后重试。");
+
             for (var index = 0; index < total; index++)
             {
                 token.ThrowIfCancellationRequested();
@@ -811,6 +856,15 @@ public sealed class SqlUpdateRunner
                 }
 
                 var r = await ImportSingleFileAsync(session, item, token).ConfigureAwait(false);
+                if (!r.ok && IsTransientMysqlConnectionError(r.err) && recoveries < 2)
+                {
+                    if (await TryRecoverMysqlAsync(session, msg => progress?.Report((msg, pctStart)), token).ConfigureAwait(false))
+                    {
+                        recoveries++;
+                        AppendLog($"  RETRY {item.Label}：数据库连接中断，已重启本包 MySQL 后重试当前脚本");
+                        r = await ImportSingleFileAsync(session, item, token).ConfigureAwait(false);
+                    }
+                }
                 var ms = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                 if (!r.ok)
                 {
@@ -854,9 +908,12 @@ public sealed class SqlUpdateRunner
         {
             AppendLog($"小计：{done} 成功 / 1 失败（用时 {seconds}s）\n失败脚本：{failLabel} —— {failReason}");
             _log.Error($"数据脚本导入失败：{failLabel} —— {failReason}（已成功 {done}/{total}）");
+            var hint = IsTransientMysqlConnectionError(failReason)
+                ? $"\n\n数据库端口：{session.Port}（以 Server\\my.ini 为准）。若反复出现 ERROR 2003 / (10048)，请先到「服务」页停止并重启 MySQL（或运行 Server\\1.MySQL.bat），确认端口未被其它整合包/程序占用后再重试；已导入脚本会自动跳过，从失败处继续。"
+                : "";
             throw new InvalidOperationException(
                 $"数据脚本导入失败：{failLabel}\n原因：{failReason}\n\n本次已成功导入 {done}/{total} 份后中止，未写入「更新完成」记录。\n" +
-                $"已成功的脚本已记入 {Path.GetFileName(SqlLogFile)} 对应的数据库记录表，重新安装本包或点「补导数据库 SQL」会自动跳过它们、从失败处继续。");
+                $"已成功的脚本已记入 {Path.GetFileName(SqlLogFile)} 对应的数据库记录表，重新安装本包或点「补导数据库 SQL」会自动跳过它们、从失败处继续。{hint}");
         }
 
         AppendLog($"小计：{done} 成功 / 0 失败（用时 {seconds}s）" + (bundle.SkippedCount > 0 ? $"（另跳过已导入 {bundle.SkippedCount} 个）" : ""));

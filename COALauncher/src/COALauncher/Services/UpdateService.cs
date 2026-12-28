@@ -737,9 +737,30 @@ public sealed class UpdateService
                         || string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)))).ToList();
                 if (kept.Count != history.Count) WriteHistory(kept);
             }
+
+            //By leewheel 20261228 越级安装污染自愈：玩家被旧版启动器跳过 12.27 大包直接装了 12.28 增量且失败时，
+            // 历史里可能残留「无大包凭据却有 12.28 成功记录」。若此刻不撤回，装完 12.27 大包后 BuildQueue 会认为
+            // 12.28 已装过而跳过它，导致文件/数据库版本错位。撤回非基线记录并清掉 baseline.json，让大包与后续增量按序重排。
+            if (!HasBasePackageVerified())
+            {
+                var history = ReadHistory();
+                var kept = PruneUnverifiedNonBaseHistory(history, false);
+                if (kept.Count != history.Count)
+                {
+                    WriteHistory(kept);
+                    _log.Warn($"大包自愈：未检测到 12.27 大包凭据，已撤回 {history.Count - kept.Count} 条越级安装的非基线记录，重排大包与后续增量。");
+                }
+                try { if (File.Exists(BaselineFile)) File.Delete(BaselineFile); } catch { }
+            }
         }
         catch (Exception ex) { _log.Warn("大包状态自愈检查异常（已忽略，不影响继续）：" + ex.Message); }
     }
+
+    // 未验证 12.27 大包凭据时，任何非基线安装记录都视为越级安装的污染记录，必须撤回让大包与后续增量按序重排
+    public static List<UpdateHistoryEntry> PruneUnverifiedNonBaseHistory(IReadOnlyList<UpdateHistoryEntry> history, bool baseVerified)
+        => baseVerified
+            ? history.ToList()
+            : history.Where(h => string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)).ToList();
 
     public BaselineState ReadBaseline()
     {

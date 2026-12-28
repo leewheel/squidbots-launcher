@@ -67,6 +67,43 @@ public sealed class ServerControl : IDisposable
         Config = config;
         Repack = repack;
         Log = log;
+        //By leewheel 20261228 端口以 Server\my.ini 为唯一权威（老大定规，与 SqlUpdateRunner.ResolveMysqlPort 同口径）：
+        // 玩家改过 my.ini 端口（如 13396）而 launcher.config.json 仍写 3396 时，启动参数 --port= 会强行把 mysqld 拉到 3396，
+        // 更新 SQL 却连 13396 → ERROR 2003 (10048) 反复失败。构造时把内存中的 mysql 服务端口与启动参数一并校正到 my.ini。
+        SyncMysqlPortFromIni();
+    }
+
+    private static int ReadMyIniPort(string serverRoot)
+    {
+        try
+        {
+            var ini = Path.Combine(serverRoot, "my.ini");
+            if (!File.Exists(ini)) return 0;
+            var text = File.ReadAllText(ini, Encoding.UTF8);
+            var sec = Regex.Match(text, @"\[mysqld\]([^\[]*)", RegexOptions.IgnoreCase);
+            var body = sec.Success ? sec.Groups[1].Value : text;
+            var m = Regex.Match(body, @"^[ \t]*port[ \t]*=[ \t]*(\d{1,5})", RegexOptions.Multiline);
+            if (m.Success && int.TryParse(m.Groups[1].Value, out var p) && p > 0 && p <= 65535) return p;
+        }
+        catch { }
+        return 0;
+    }
+
+    private void SyncMysqlPortFromIni()
+    {
+        var port = ReadMyIniPort(Root);
+        if (port <= 0) return;
+        var svc = Config?.Services?.FirstOrDefault(s => s.Id.Equals("mysql", StringComparison.OrdinalIgnoreCase));
+        if (svc == null) return;
+        if (svc.Port != port)
+        {
+            Log?.Info($"MySQL 端口以 Server\\my.ini 为准：{svc.Port} → {port}（同步启动、停止、状态检测与更新 SQL 端口）");
+            svc.Port = port;
+        }
+        if (svc.Args != null)
+            for (var i = 0; i < svc.Args.Count; i++)
+                if (svc.Args[i].StartsWith("--port=", StringComparison.OrdinalIgnoreCase))
+                    svc.Args[i] = "--port=" + port;
     }
 
     public AppPaths Paths { get; }
