@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612282013",
-  "title": "COA-LAUNCHER-1.0.202612282013",
-  "asset": "CoA-Launcher-1.0.202612282013.exe",
-  "size": 70113502,
-  "sha256": "dba69a68c5f30f9cbfce99d3c39ed12f550c95cb0e57ff7b25e13d736f66cbb6",
-  "notes": "本次更新（1.0.202612282013）\n\n- 更新记录迁到可靠目录 Server\\configs：update-history.json、baseline.json、base-package.ok.json、sql-import.log、pending-sql.json、last-update.json 不再放在容易被玩家清理的启动器根目录 .coa-launcher；启动时自动把老记录文件迁移过去（新位置更新时不回退覆盖，冲突先备份），老位置仅作兼容读取。\n- 修复「跳过 12.27 大包直接装 12.28 增量失败后，重装 12.27 反复报 MySQL ERROR 2003 / (10048) 怎样都失败」：\n  ① MySQL 端口统一以 Server\\my.ini 为唯一权威（同步启动、停止、状态检测与 SQL 导入端口）；\n  ② SQL 导入前探活、遇 2003/2006/10048/10061 断连自动停起本包 MySQL 并从当前脚本续导；\n  ③ 无 12.27 大包凭据时撤回越级安装的 12.28 污染历史并清 baseline.json，使大包与 12.28 增量按序重排。\n- 保留「已装 12.27 大包不再重复要求重下 1.58GB」、霓虹动态「问题提交」按钮、控制台阅读位置保持与 12.27 严格门禁。\n\n⚠ 已经装坏 12.28 的玩家怎么恢复\n1. 先升级启动器到本版；\n2. 到「服务」页停止并重启 MySQL（或运行 Server\\1.MySQL.bat），确认 Server\\my.ini 里的端口没有被其它程序占用；\n3. 到「更新」页按队列先装 12.27 基础大包，再装 12.28 增量包（已导入过的 SQL 会自动跳过）。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n\nCoA-Launcher-1.0.202612282013.exe sha256=dba69a68c5f30f9cbfce99d3c39ed12f550c95cb0e57ff7b25e13d736f66cbb6\n",
-  "at": "2026-12-28T12:14:04Z"
+  "version": "1.0.202612282052",
+  "title": "COA-LAUNCHER-1.0.202612282052",
+  "asset": "CoA-Launcher-1.0.202612282052.exe",
+  "size": 70114657,
+  "sha256": "a5fdf5fa69c9390182b945803d401b98afcb67a643b2243072c44908ff81cb29",
+  "notes": "本次更新（1.0.202612282052）\n\n- 更新顺序改为严谨的双包状态机：GitHub 只有 12.27 基础大包与当日累计全量包。\n  · 12.27 未完整安装：严格先装 12.27，再装当日包；没有任何成功记录可跳过底包。\n  · 12.27 已完整安装：永不重装底包，直接检查当日包。\n  · 当日包文件、SQL、dbcheck 全部成功：直接判定已最新，不再判断任何旧更新。\n- 当日包支持同日多次更新：按完整 yyyyMMddHHmm 版本排序；同 Tag 不同 SHA256 必须重装；Tag 改了但 SHA256 相同不重复装；老记录无指纹时仅在 Tag、资产名、大小一致且安装时间不早于资产最后上传时间时兼容认定。\n- 底包重装、底包回滚或当日包覆盖失败会先撤回旧成功状态，避免装坏后仍显示已完成；本地 zip 仅凭官方 12.27 SHA256 认底包，不再用文件名或 exe 大小冒充。\n- 更新记录全部放 Server\\configs，并启用防误删命名：update-history.dont-delete.json、baseline.dont-delete.json、base-package.ok.dont-delete.json、sql-import.dont-delete.log、pending-sql.dont-delete.json、last-update.dont-delete.json。早期 .coa-launcher 与上一版 configs 旧命名会自动迁移，冲突先备份。\n- 新增只读 CLI 核验命令：COALauncher.exe --cli update-check --out u.json。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n- 请勿删除 Server\\configs 下带 dont-delete 的更新记录文件；它们是判断 12.27 与当日包是否完整安装的依据。\n\nCoA-Launcher-1.0.202612282052.exe sha256=a5fdf5fa69c9390182b945803d401b98afcb67a643b2243072c44908ff81cb29\n",
+  "at": "2026-12-28T13:03:38Z"
 }
