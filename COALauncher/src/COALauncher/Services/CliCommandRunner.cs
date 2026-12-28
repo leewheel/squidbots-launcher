@@ -939,6 +939,18 @@ public static class CliCommandRunner
         var qC = UpdateService.BuildQueue(rels, histC, "20261215", "coa-publish-20261215");
         Check("queue_C_inc_recorded_base_still_pending", qC.Count == 1 && qC[0].Tag == ReleaseUpdate.BaseReleaseTag, "count=" + qC.Count);
 
+        // 场景 D：玩家用本地 zip 装过 12.27 大包（历史 Tag=local、资产大小/时间与线上不同，但有 base-package.ok.json 凭据）
+        // 修复前：BuildQueue 不看凭据，仍把 1.58GB 大包列进待装 → 玩家反馈「装过了还要求更新」。
+        var histD = new List<UpdateHistoryEntry>
+        {
+            new() { Tag = "local", Asset = ReleaseUpdate.BaseAssetName, AssetSize = 1586350000, Version = "2026.12.27", Origin = "zip", At = "2026-12-27T20:00:00Z" }
+        };
+        var qD = UpdateService.BuildQueue(rels, histD, "20261228", "coa-publish-20261228", basePackageVerified: true);
+        Check("queue_D_local_base_receipt_no_redownload", qD.Count == 1 && qD[0].Tag == incRel.Tag, "count=" + qD.Count + " first=" + (qD.FirstOrDefault()?.Tag));
+        var qDNoReceipt = UpdateService.BuildQueue(rels, histD, "20261228", "coa-publish-20261228", basePackageVerified: false);
+        Check("queue_D_no_receipt_base_still_pending", qDNoReceipt.Count >= 1 && qDNoReceipt[0].Tag == ReleaseUpdate.BaseReleaseTag,
+            "count=" + qDNoReceipt.Count + " first=" + (qDNoReceipt.FirstOrDefault()?.Tag));
+
         var okAll = results.All(r => r["ok"].GetValue<bool>());
         return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };
     }

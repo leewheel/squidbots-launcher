@@ -702,7 +702,15 @@ public sealed class UpdateService
                     WriteHistory(kept);
                     _log.Warn($"大包自愈：检测到 Server\\server\\worldserver.exe 错拷残留，已撤回 {history.Count - kept.Count} 条不可信的非基线安装记录，重排更新队列。");
                 }
-                try { if (File.Exists(BaseReceiptFile)) File.Delete(BaseReceiptFile); } catch { }
+                // 只删除无效凭据：玩家装好大包后若旧版错拷目录 Server\server 残留未清，不能把真实安装凭据一并抹掉，
+                // 否则每次检查更新都会重排大包、反复要求重下 1.58GB。
+                try
+                {
+                    var receipt = JsonUtil.ReadNode(BaseReceiptFile) as JsonObject;
+                    if (receipt == null || receipt["baseOk"]?.GetValue<bool>() != true)
+                        if (File.Exists(BaseReceiptFile)) File.Delete(BaseReceiptFile);
+                }
+                catch { }
                 var bfile = BaselineFile;
                 try { if (File.Exists(bfile)) File.Delete(bfile); } catch { }   // 让 baseline 回到磁盘 RELEASE.json，后续包不被日期误过滤
 
@@ -1005,7 +1013,8 @@ public sealed class UpdateService
                 status.History = ReadHistory();
             }
             // 与原版 pendingReleases 口径：有基线日期传基线版本，没有可信基线传空字符串（退回 current 比较，同日不跳过）
-            status.Pending = DropIgnored(BuildQueue(releases, status.History, baseline.Date > 0 ? baseline.Version : "", status.Current));
+            status.Pending = DropIgnored(BuildQueue(releases, status.History, baseline.Date > 0 ? baseline.Version : "", status.Current,
+                basePackageVerified: HasBasePackageVerified()));
             _log.Info($"更新判断：当前 {status.Current}，基线 {baseline.Version}({baseline.Source}/{baseline.Date})，已装记录 {status.History.Count} 条 → "
                 + (status.Pending.Count == 0 ? "已是最新" : "待装 " + string.Join("、", status.Pending.Select(r => r.Version))));
 
@@ -1016,6 +1025,7 @@ public sealed class UpdateService
                 "模拟器目录：" + (HasServer ? ServerTarget : "未找到（只检查启动器 exe 同级的 Server 目录）"),
                 $"当前实际版本：{status.Current}（来源：{versionSource}）",
                 $"整合包声明基线：{status.BaselineText}（仅代表整合包打包时的初始声明，用于计算哪些线上补丁已包含，不代表当前实际版本）；历史安装记录 {status.History.Count} 条，最后一条非基线记录：{(lastRec != null ? $"{lastRec.Version}（{lastRec.When}，{lastRec.Asset}）" : "无")}",
+                $"12.27 基础大包凭据：{(status.Pending.Any(IsBasePackage) ? "未验证（待装队列含 1.58GB 基线大包）" : "已验证（不再要求重装基线大包）")}（{BaseReceiptFile}）",
                 status.Latest != null
                     ? $"线上最新：{status.Latest.Tag} / 包 {status.Latest.AssetName}（{status.Latest.SizeText}，资产上传时间 {FormatLocalTime(status.Latest.AssetUpdatedAt)}）"
                     : "线上最新：未能读取",
@@ -1053,7 +1063,7 @@ public sealed class UpdateService
     private static bool IsBasePackage(ReleaseInfo release) => ReleaseUpdate.IsBasePackage(release);
     private static bool IsCumulativeSinceBase(ReleaseInfo release) => ReleaseUpdate.IsCumulativeSinceBase(release);
 
-    public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false)
+    public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false, bool basePackageVerified = false)
     {
         static DateTime? ParseIso(string s) =>
             DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt.ToUniversalTime() : null;
@@ -1063,6 +1073,10 @@ public sealed class UpdateService
             if (ignoreHistory) return false;
             if (IsBasePackage(release))
             {
+                //By leewheel 20261228 与 HasBasePackageVerified() 口径统一：
+                // 本地 zip / 在线安装成功后写下的 base-package.ok.json 凭据同样算「大包已装」；
+                // 否则玩家用本地 zip 装完 12.27 大包后，待装队列仍会反复要求重下 1.58GB 基线包。
+                if (basePackageVerified) return true;
                 // 大包只认「非 baseline 补记 + 精确 Tag 或精确资产名」，不走 Version 模糊匹配与同日兜底
                 foreach (var item in history)
                 {
