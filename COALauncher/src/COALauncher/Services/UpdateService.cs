@@ -140,6 +140,15 @@ public static class ReleaseUpdate
     public const string BaseReleaseTag = "COA-UPDATE-202612280709";
     public const string BaseAssetName = "CoA-Update-2026.12.27-full.zip";
     public const string BaseAssetSha256 = "c42103cac3c866b8768ba4bb79c7524224a76570b23ec1e6814a330f55dbc1b9";
+    public const long BaseAssetSize = 1586352305L;
+    // 12.27 底包中不会被 12.28 增量覆盖的稳定文件；全部逐字节匹配才可在缺少凭据时补认“已完整落地”。
+    public static readonly (string Relative, string Sha256)[] BaseInstallSentinels =
+    {
+        ("Server/authserver.exe", "d313c1e3b55b3041f82cd27ea56050da2c5ee8b4d2e1d9db7a9beebc67f595ea"),
+        ("Server/dbimport.exe", "c28f65b173a021eafa8e35c3f4c354d9c0a7fed6d0588db9813f8b9ac600ff5f"),
+        ("Runtime/python/python.exe", "4942b86a6597e5aee0128daa00050ed79bc21f6e709a78eb19cbfeb0c2f39ac9"),
+        ("Client/Ascension.exe", "a374a43b9d568e297a20ec29b3862c4d2c378ad87d0a4a11aff46f2e4b966635"),
+    };
 
     public static bool IsBasePackage(ReleaseInfo release)
     {
@@ -785,7 +794,43 @@ public sealed class UpdateService
         try { if (File.Exists(BaselineFile)) File.Delete(BaselineFile); } catch { }
     }
 
-    // 判定 12.27 兜底大包是否「真实装好过」：绝不认 Origin=baseline 的假补记，也绝不认模糊版本/同日兜底记录
+    private readonly object _baseFilesGate = new();
+    private string _baseFilesKey = "";
+    private bool _baseFilesVerified;
+
+    // 老玩家/手工更新的整合包可能没有启动器凭据；四个官方稳定文件全部匹配时，磁盘本身就是完整安装证据。
+    private bool HasBasePackageFilesInstalled(out string detail)
+    {
+        detail = "";
+        try
+        {
+            var root = LauncherRoot;
+            var paths = ReleaseUpdate.BaseInstallSentinels.Select(x => Path.Combine(root, x.Relative.Replace('/', Path.DirectorySeparatorChar))).ToArray();
+            if (paths.Any(p => !File.Exists(p))) { detail = "缺少官方稳定文件"; return false; }
+            var key = string.Join("|", paths.Select(p => { var fi = new FileInfo(p); return p + ":" + fi.Length + ":" + fi.LastWriteTimeUtc.Ticks; }));
+            lock (_baseFilesGate)
+            {
+                if (key == _baseFilesKey) return _baseFilesVerified;
+                var ok = true;
+                for (var i = 0; i < paths.Length; i++)
+                {
+                    using var stream = File.OpenRead(paths[i]);
+                    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+                    if (string.Equals(hash, ReleaseUpdate.BaseInstallSentinels[i].Sha256, StringComparison.Ordinal)) continue;
+                    detail = "指纹不匹配：" + ReleaseUpdate.BaseInstallSentinels[i].Relative;
+                    ok = false;
+                    break;
+                }
+                _baseFilesKey = key;
+                _baseFilesVerified = ok;
+                if (ok) detail = "四个官方稳定文件 SHA256 全部匹配";
+                return ok;
+            }
+        }
+        catch (Exception ex) { detail = ex.Message; return false; }
+    }
+
+    // 判定 12.27 兜底大包是否「真实装好过」：凭据 → 旧成功记录 → 官方稳定文件 SHA256 证据；绝不认 baseline 假补记。
     public bool HasBasePackageVerified()
     {
         if (string.IsNullOrEmpty(ServerTarget) || HasMisNestedServerCore()
@@ -805,9 +850,19 @@ public sealed class UpdateService
                     && string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase))
                 || (string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(HistoryDigest(h), ReleaseUpdate.BaseAssetSha256, StringComparison.Ordinal))));
-        if (realBase == null) return false;
-        WriteBaseReceipt(realBase.Tag, realBase.Asset, realBase.AssetSize, "legacy-history-verified", HistoryDigest(realBase));
-        return true;
+        if (realBase != null)
+        {
+            WriteBaseReceipt(realBase.Tag, realBase.Asset, realBase.AssetSize, "legacy-history-verified", HistoryDigest(realBase));
+            return true;
+        }
+
+        if (HasBasePackageFilesInstalled(out var filesDetail))
+        {
+            WriteBaseReceipt("filesystem-fingerprint", ReleaseUpdate.BaseAssetName, ReleaseUpdate.BaseAssetSize, "installed-files-verified", ReleaseUpdate.BaseAssetSha256);
+            _log.Info("12.27 底包识别：未发现旧安装凭据，但 " + filesDetail + "，已自动补写 base-package.ok.dont-delete.json。");
+            return true;
+        }
+        return false;
     }
 
     // 每次检查更新前自愈：发现错拷 Server\server 或大包只有假补记时，清理假历史并把错拷目录隔离到备份区（不直接删），
