@@ -963,6 +963,33 @@ public static class CliCommandRunner
             && qE[0].Tag == ReleaseUpdate.BaseReleaseTag && qE[1].Tag == incRel.Tag,
             "history=" + histE.Count + " queue=" + string.Join(",", qE.Select(q => q.Tag)));
 
+        // 场景 F：老 .coa-launcher 更新记录自动迁移到 Server\configs；新位置更新时不回退覆盖
+        var migRoot = Path.Combine(Path.GetTempPath(), "coa-selftest-migrate-" + Guid.NewGuid().ToString("N")[..8]);
+        var migServer = Path.Combine(migRoot, "Server");
+        var migConfigs = Path.Combine(migServer, "configs");
+        var migLegacy = Path.Combine(migRoot, ".coa-launcher");
+        Directory.CreateDirectory(migConfigs);
+        Directory.CreateDirectory(Path.Combine(migLegacy, "logs"));
+        try
+        {
+            File.WriteAllText(Path.Combine(migLegacy, "update-history.json"), "[]");
+            File.WriteAllText(Path.Combine(migLegacy, "base-package.ok.json"), "{\"baseOk\":true}");
+            File.WriteAllText(Path.Combine(migLegacy, "logs", "sql-import.log"), "OLD_LOG");
+            File.WriteAllText(Path.Combine(migConfigs, "update-history.json"), "[{\"tag\":\"newer\"}]");
+            File.SetLastWriteTimeUtc(Path.Combine(migConfigs, "update-history.json"), DateTime.UtcNow.AddMinutes(1));
+            UpdateService.MigrateLegacyRecords(migRoot, migServer, null);
+            var okMig = File.Exists(Path.Combine(migConfigs, "update-history.json"))
+                && File.ReadAllText(Path.Combine(migConfigs, "update-history.json")).Contains("newer")
+                && !File.Exists(Path.Combine(migLegacy, "update-history.json"))
+                && File.Exists(Path.Combine(migConfigs, "base-package.ok.json"))
+                && !File.Exists(Path.Combine(migLegacy, "base-package.ok.json"))
+                && File.ReadAllText(Path.Combine(migConfigs, "sql-import.log")) == "OLD_LOG"
+                && !File.Exists(Path.Combine(migLegacy, "logs", "sql-import.log"));
+            Check("records_migrate_to_server_configs", okMig,
+                "configs=" + string.Join(",", Directory.GetFiles(migConfigs).Select(Path.GetFileName)));
+        }
+        finally { try { Directory.Delete(migRoot, true); } catch { } }
+
         var okAll = results.All(r => r["ok"].GetValue<bool>());
         return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };
     }

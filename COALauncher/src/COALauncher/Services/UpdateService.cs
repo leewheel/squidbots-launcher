@@ -37,7 +37,7 @@ public sealed class ReleaseInfo
     private static string DateOf(string text) => ReleaseUpdate.DateOf(text);
 }
 
-//By leewheel 20261214 更新历史里的一条（写 .coa-launcher\update-history.json，与原版同结构）
+//By leewheel 20261214 更新历史里的一条（写 Server\configs\update-history.json，与原版同结构；老 .coa-launcher 记录自动迁移）
 public sealed class UpdateHistoryEntry
 {
     public string Version { get; set; } = "";
@@ -302,10 +302,72 @@ public sealed class UpdateService
         _log = log;
         SaveConfigCallback = saveSettings;
         _serverControl = serverControl;
+        EnsureRecordsMigrated();
     }
 
-    //By leewheel 20261227 数据库导入日志路径（<整合包根>\.coa-launcher\logs\sql-import.log，与原版共用）
-    public string SqlImportLogFile => Path.Combine(LauncherRoot, ".coa-launcher", "logs", "sql-import.log");
+    //By leewheel 20261228 更新记录可靠目录：放在 Server\configs（随整合包走、玩家清启动器根目录 .coa-launcher 不会丢），
+    //  构造/检查更新时自动把老目录里的历史、基线、大包凭据、SQL 日志与待办标记迁过来（新位置更新则只清理老副本，绝不丢数据）。
+    public static string RecordDir(string launcherRoot, string serverRoot)
+    {
+        if (!string.IsNullOrEmpty(serverRoot))
+        {
+            var configs = Path.Combine(serverRoot, "configs");
+            if (Directory.Exists(configs)) return configs;
+        }
+        return Path.Combine(launcherRoot, ".coa-launcher");
+    }
+
+    public static void MigrateLegacyRecords(string launcherRoot, string serverRoot, AppLog log = null)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(launcherRoot)) return;
+            var legacy = Path.Combine(launcherRoot, ".coa-launcher");
+            var target = RecordDir(launcherRoot, serverRoot);
+            if (string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return;
+            if (!Directory.Exists(legacy)) return;
+            Directory.CreateDirectory(target);
+            var pairs = new (string OldRel, string NewName)[]
+            {
+                ("update-history.json", "update-history.json"),
+                ("baseline.json", "baseline.json"),
+                ("base-package.ok.json", "base-package.ok.json"),
+                (@"logs\sql-import.log", "sql-import.log"),
+                ("sql-import.log", "sql-import.log"),
+                ("pending-sql.json", "pending-sql.json"),
+                ("last-update.json", "last-update.json"),
+            };
+            foreach (var (oldRel, newName) in pairs)
+            {
+                var src = Path.Combine(legacy, oldRel);
+                var dst = Path.Combine(target, newName);
+                try
+                {
+                    if (!File.Exists(src)) continue;
+                    if (File.Exists(dst))
+                    {
+                        if (File.GetLastWriteTimeUtc(src) <= File.GetLastWriteTimeUtc(dst))
+                        {
+                            File.Delete(src);
+                            continue;
+                        }
+                        var bak = dst + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        File.Copy(dst, bak, true);
+                        log?.Info($"更新记录迁移：已备份新位置旧文件 {bak}");
+                    }
+                    File.Move(src, dst, true);
+                    log?.Info($"更新记录迁移：{src} → {dst}");
+                }
+                catch (Exception ex) { log?.Warn($"更新记录迁移失败（{src} → {dst}）：{ex.Message}"); }
+            }
+        }
+        catch (Exception ex) { log?.Warn($"更新记录迁移检查异常：{ex.Message}"); }
+    }
+
+    public void EnsureRecordsMigrated() => MigrateLegacyRecords(LauncherRoot, ServerTarget, _log);
+
+    //By leewheel 20261227/28 数据库导入日志（已迁到 Server\configs\sql-import.log，与更新记录同目录）
+    public string SqlImportLogFile => Path.Combine(StateDir, "sql-import.log");
     private int MysqlPortHint => _config.Service("mysql")?.Port > 0 ? _config.Service("mysql").Port : 3396;
 
     public static int ActiveInstallCount;
@@ -465,11 +527,11 @@ public sealed class UpdateService
         }
     }
 
-    /// <summary>版本/历史这些“这一棵树”的文件都放在 exe 根目录下的 .coa-launcher。</summary>
-    public string StateDir => Path.Combine(LauncherRoot, ".coa-launcher");
+    /// <summary>版本/历史/大包凭据等核心更新记录放在 Server\configs（无服务端时回落 exe 根目录 .coa-launcher）。</summary>
+    public string StateDir => RecordDir(LauncherRoot, ServerTarget);
 
-    /// <summary>解压临时目录（放在 exe 根目录的 .coa-launcher 下，跟这一棵树走，换目录互不串缓存）。</summary>
-    public string WorkRoot => Path.Combine(StateDir, "update-work");
+    /// <summary>解压临时目录（仍放在 exe 根目录的 .coa-launcher 下，避免几 GB 临时文件塞进 configs，换目录互不串缓存）。</summary>
+    public string WorkRoot => Path.Combine(LauncherRoot, ".coa-launcher", "update-work");
 
     /// <summary>下载的 zip 缓存目录（与原版一致放在 exe 根目录 Update\&lt;tag&gt;\ 下，已下好校验通过就复用不重复下载）。</summary>
     public string DownloadCacheRoot => Path.Combine(LauncherRoot, "Update");
@@ -1000,6 +1062,7 @@ public sealed class UpdateService
     public async Task<ReleaseStatus> CheckAsync(CancellationToken token = default)
     {
         ReconcileBaseline();
+        EnsureRecordsMigrated();
         ReconcileBasePackageState();
         var status = new ReleaseStatus { Repack = ReadRepack() };
         var baseline = ReadBaseline();
@@ -1055,7 +1118,7 @@ public sealed class UpdateService
                     && ReleaseUpdate.CompareVersions(status.Latest.Version, status.Current) < 0
                         ? $"版本比较：当前实际版本 {status.Current} 高于线上最新发布 {status.Latest.Version}，不回退、不提示降级更新。"
                         : ""),
-                "判定规则：只读上面这个模拟器目录的版本声明与本目录 .coa-launcher 更新记录；Tag/版本号/同名包安装时间晚于资产上传时间即判已装；比当前实际版本更旧的线上包一律不进待装队列。",
+                "判定规则：只读上面这个模拟器目录的版本声明与 Server\\configs 下的更新记录（历史、基线、大包凭据，老 .coa-launcher 记录会自动迁入）；Tag/版本号/同名包安装时间晚于资产上传时间即判已装；比当前实际版本更旧的线上包一律不进待装队列。",
             }.Where(line => !string.IsNullOrEmpty(line)));
         }
         catch (Exception ex)
@@ -1311,6 +1374,7 @@ public sealed class UpdateService
         if (!HasServer)
             throw new InvalidOperationException("这个目录里只有启动器，没有模拟器（找不到 Server\\worldserver.exe 或 configs），更新包没地方装。请把启动器放到整合包根目录再更新。");
         //By leewheel 20261228 铁律：安装前先自愈错拷状态；未装好大包的任何增量队列都强制先插 12.27 大包
+        EnsureRecordsMigrated();
         ReconcileBasePackageState();
         queue = await EnforceBasePackageFirstAsync(queue, msg => progress?.Report((msg, 0)), token).ConfigureAwait(false);
         EnsureServerNotRunning("安装更新");
@@ -2243,7 +2307,8 @@ public sealed class UpdateService
         }
         if (!isLocalBaseZip && !HasBasePackageVerified())
         {
-            ReconcileBasePackageState();
+            EnsureRecordsMigrated();
+        ReconcileBasePackageState();
             if (!HasBasePackageVerified())
             {
                 progress?.Report(("本机未装好 12.27 基础大包，先自动下载安装基础大包…", 0));

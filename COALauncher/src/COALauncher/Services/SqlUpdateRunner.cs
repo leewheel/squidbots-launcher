@@ -4,7 +4,7 @@
 //   · 包里有 acore_characters_<变体> 目录时只导同名库，不把主角色库目录重复灌到变体库；
 //   · 主库（world/auth/characters）不存在不自动建库直接中止；未启用的变体/国度库不存在只跳过并记警告（12-28 玩家机器无 living 库实弹）；任何脚本失败立即停导；
 //   · 用与原版同一张 acore_world.coa_launcher_sql_log（db_name + sql_file 相对库目录路径 + sha1）跳过已导入脚本，
-//     内容改过哈希变了才重跑；每次结果写 <整合包根>\.coa-launcher\logs\sql-import.log（与原版共用一份日志）；
+//     内容改过哈希变了才重跑；每次结果写 <服务端>\configs\sql-import.log（老 .coa-launcher\logs\sql-import.log 自动迁入）；
 //   · 包里有 dbcheck/*.json 清单时核对表与字段：本包 SQL 负责建的缺了算硬失败，其余缺失只记报告警告。
 using System;
 using System.Collections.Generic;
@@ -135,7 +135,7 @@ public sealed class SqlUpdateRunner
         _portHint = portHint;
     }
 
-    public string SqlLogFile => Path.Combine(_launcherRoot, ".coa-launcher", "logs", "sql-import.log");
+    public string SqlLogFile => Path.Combine(UpdateService.RecordDir(_launcherRoot, _serverRoot), "sql-import.log");
 
     // ---------------------------------------------------------------- 目录定位（大小写不敏感）
 
@@ -959,6 +959,7 @@ public sealed class SqlUpdateRunner
     {
         foreach (var file in new[]
         {
+            Path.Combine(UpdateService.RecordDir(_launcherRoot, _serverRoot), "pending-sql.json"),
             Path.Combine(_launcherRoot, ".coa-launcher", "pending-sql.json"),
             Path.Combine(_serverRoot, ".coa-launcher", "pending-sql.json"),
         })
@@ -1133,7 +1134,7 @@ public sealed class SqlUpdateRunner
         string reportPath = "";
         try
         {
-            var dir = Path.Combine(_launcherRoot, ".coa-launcher", "dbcheck");
+            var dir = Path.Combine(UpdateService.RecordDir(_launcherRoot, _serverRoot), "dbcheck");
             Directory.CreateDirectory(dir);
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             reportPath = Path.Combine(dir, $"dbcheck-{stamp}.md");
