@@ -597,12 +597,13 @@
     </Setter>
   </Style>
 
-  <!--By leewheel 20261228 顶栏「问题提交」专属霓虹动态按钮（替代原 BUG 按钮）：
-       微圆角方框（非椭圆），四重低占用 GPU 动画叠加：
-       ① 外框边框流光（紫→青→粉→金循环平移渐变，首尾同色无缝 Repeat）；
-       ② 内部极光底色缓慢流动（同色系低透明度叠在深色玻璃底上，文字始终高对比清晰）；
-       ③ 外层紫色霓虹辉光呼吸（BlurRadius 10↔20 / Opacity 0.4↔0.85）；
-       ④ 左侧矢量对话图标轻微浮动呼吸；悬停时按钮弹性放大至 1.06 且极光加深。-->
+  <!--By leewheel 20261228 顶栏「问题提交」霓虹灯管动态按钮（替代原 BUG 按钮）：
+       微圆角方框（非椭圆胶囊），低占用动画叠加：
+       ① 霓虹灯管外框：青→紫→品红→蓝→青无缝循环流光（显式声明 RelativeTransform 的 TranslateTransform，
+          动画直指该元素 X 属性，避免属性路径解析失败导致流光静止）；
+       ② 外层霓虹辉光呼吸 + 青↔品红变色（BlurRadius 8↔18 / Opacity 0.5↔1）；
+       ③ 高速扫描光带 2.2s 掠过一次 + 内部极光 6.5s 慢速流动；
+       ④ 灯管芯细亮线 + 发光文字 + 图标脉冲；悬停放大 1.05 并加深极光与扫描光。-->
   <Style x:Key="IssueSubmitBtn" TargetType="Button">
     <Setter Property="Width" Value="118"/>
     <Setter Property="Height" Value="30"/>
@@ -621,35 +622,60 @@
               <ScaleTransform x:Name="ScaleTr" ScaleX="1" ScaleY="1"/>
             </Grid.RenderTransform>
 
-            <!-- 外层流动霓虹边框 + 呼吸辉光 -->
-            <Border x:Name="GlowFrame" CornerRadius="7" Padding="1.3">
+            <!-- 霓虹灯管外框：1.6px 流动亮色描边 + 外发光 -->
+            <Border x:Name="NeonFrame" CornerRadius="5" Padding="1.6">
               <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
+                  <LinearGradientBrush.RelativeTransform>
+                    <TranslateTransform x:Name="NeonShift" X="0" Y="0"/>
+                  </LinearGradientBrush.RelativeTransform>
                   <GradientStop Color="#22D3EE" Offset="0"/>
-                  <GradientStop Color="#818CF8" Offset="0.25"/>
-                  <GradientStop Color="#E879F9" Offset="0.5"/>
-                  <GradientStop Color="#FBBF24" Offset="0.75"/>
+                  <GradientStop Color="#A855F7" Offset="0.28"/>
+                  <GradientStop Color="#F472B6" Offset="0.52"/>
+                  <GradientStop Color="#38BDF8" Offset="0.76"/>
                   <GradientStop Color="#22D3EE" Offset="1"/>
                 </LinearGradientBrush>
               </Border.Background>
               <Border.Effect>
-                <DropShadowEffect x:Name="GlowFx" Color="#A855F7" BlurRadius="12" Opacity="0.55" ShadowDepth="0" RenderingBias="Performance"/>
+                <DropShadowEffect x:Name="NeonGlow" Color="#22D3EE" BlurRadius="12" Opacity="0.75" ShadowDepth="0" RenderingBias="Performance"/>
               </Border.Effect>
 
-              <!-- 内层深色玻璃底 + 极光流动层 -->
-              <Border CornerRadius="5.7" Background="#FF11192D">
+              <!-- 内层深色玻璃底 + 极光流动 + 高速扫描高光 -->
+              <Border CornerRadius="3.4" Background="#0A0E1C">
                 <Grid>
-                  <Border x:Name="AuroraLayer" CornerRadius="5.7" Opacity="0.22">
+                  <Border x:Name="AuroraLayer" CornerRadius="3.4" Opacity="0.28">
                     <Border.Background>
                       <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
+                        <LinearGradientBrush.RelativeTransform>
+                          <TranslateTransform x:Name="AuroraShift" X="0" Y="0"/>
+                        </LinearGradientBrush.RelativeTransform>
                         <GradientStop Color="#06B6D4" Offset="0"/>
-                        <GradientStop Color="#8B5CF6" Offset="0.25"/>
-                        <GradientStop Color="#EC4899" Offset="0.5"/>
-                        <GradientStop Color="#F59E0B" Offset="0.75"/>
+                        <GradientStop Color="#7C3AED" Offset="0.33"/>
+                        <GradientStop Color="#DB2777" Offset="0.66"/>
                         <GradientStop Color="#06B6D4" Offset="1"/>
                       </LinearGradientBrush>
                     </Border.Background>
                   </Border>
+
+                  <!-- 高速掠过的霓虹扫描光带 -->
+                  <Border x:Name="ScanLight" CornerRadius="3.4" IsHitTestVisible="False" Opacity="0.85">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <LinearGradientBrush.RelativeTransform>
+                          <TranslateTransform x:Name="ScanShift" X="-1.4" Y="0"/>
+                        </LinearGradientBrush.RelativeTransform>
+                        <GradientStop Color="#00000000" Offset="0"/>
+                        <GradientStop Color="#00000000" Offset="0.45"/>
+                        <GradientStop Color="#66FFFFFF" Offset="0.5"/>
+                        <GradientStop Color="#8822D3EE" Offset="0.53"/>
+                        <GradientStop Color="#00000000" Offset="0.58"/>
+                        <GradientStop Color="#00000000" Offset="1"/>
+                      </LinearGradientBrush>
+                    </Border.Background>
+                  </Border>
+
+                  <!-- 灯管芯细亮线：强化霓虹玻璃管质感 -->
+                  <Border CornerRadius="3.4" BorderBrush="#9922D3EE" BorderThickness="0.6" Background="Transparent" IsHitTestVisible="False"/>
 
                   <!-- 文字 + 动态小图标 -->
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,0">
@@ -662,7 +688,11 @@
                       <Path Data="M8,5 V8.2" Stroke="#FDE68A" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                       <Path Data="M7.5,9.8 L8.3,9.8" Stroke="#FDE68A" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Grid>
-                    <TextBlock Text="问题提交" FontSize="12" FontWeight="SemiBold" Foreground="#FFF8FAFC" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                    <TextBlock Text="问题提交" FontSize="12" FontWeight="SemiBold" Foreground="#FFF8FAFC" VerticalAlignment="Center" TextWrapping="NoWrap">
+                      <TextBlock.Effect>
+                        <DropShadowEffect Color="#22D3EE" BlurRadius="5" ShadowDepth="0" Opacity="0.9" RenderingBias="Performance"/>
+                      </TextBlock.Effect>
+                    </TextBlock>
                   </StackPanel>
                 </Grid>
               </Border>
@@ -673,49 +703,58 @@
             <EventTrigger RoutedEvent="Loaded">
               <BeginStoryboard>
                 <Storyboard RepeatBehavior="Forever">
-                  <!-- 外框边框流光：5.2 秒一个无缝周期 -->
-                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
-                                   Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.RelativeTransform).(TranslateTransform.X)"
-                                   From="0" To="-1" Duration="0:0:5.2" RepeatBehavior="Forever"/>
-                  <!-- 内部极光流动：7.5 秒慢速流动更有层次 -->
-                  <DoubleAnimation Storyboard.TargetName="AuroraLayer"
-                                   Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.RelativeTransform).(TranslateTransform.X)"
-                                   From="0" To="-1" Duration="0:0:7.5" RepeatBehavior="Forever"/>
-                  <!-- 霓虹呼吸辉光 -->
-                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
-                                   Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.BlurRadius)"
-                                   From="10" To="20" AutoReverse="True" Duration="0:0:1.4" RepeatBehavior="Forever">
+                  <!-- 外框霓虹流光：2.8 秒一个无缝周期 -->
+                  <DoubleAnimation Storyboard.TargetName="NeonShift" Storyboard.TargetProperty="X"
+                                   From="0" To="-1" Duration="0:0:2.8" RepeatBehavior="Forever"/>
+                  <!-- 内部极光流动：6.5 秒慢速流动形成层次 -->
+                  <DoubleAnimation Storyboard.TargetName="AuroraShift" Storyboard.TargetProperty="X"
+                                   From="0" To="-1" Duration="0:0:6.5" RepeatBehavior="Forever"/>
+                  <!-- 高速扫描光带：2.2 秒掠过一次 -->
+                  <DoubleAnimation Storyboard.TargetName="ScanShift" Storyboard.TargetProperty="X"
+                                   From="-1.4" To="1.4" Duration="0:0:2.2" RepeatBehavior="Forever"/>
+                  <!-- 霓虹辉光呼吸 + 青↔品红变色（不同周期叠加，避免机械感） -->
+                  <DoubleAnimation Storyboard.TargetName="NeonGlow" Storyboard.TargetProperty="BlurRadius"
+                                   From="8" To="18" AutoReverse="True" Duration="0:0:1.1" RepeatBehavior="Forever">
                     <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
                   </DoubleAnimation>
-                  <DoubleAnimation Storyboard.TargetName="GlowFrame"
-                                   Storyboard.TargetProperty="(Border.Effect).(DropShadowEffect.Opacity)"
-                                   From="0.42" To="0.85" AutoReverse="True" Duration="0:0:1.4" RepeatBehavior="Forever">
+                  <DoubleAnimation Storyboard.TargetName="NeonGlow" Storyboard.TargetProperty="Opacity"
+                                   From="0.5" To="1" AutoReverse="True" Duration="0:0:1.1" RepeatBehavior="Forever">
                     <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
                   </DoubleAnimation>
+                  <ColorAnimation Storyboard.TargetName="NeonGlow" Storyboard.TargetProperty="Color"
+                                  From="#22D3EE" To="#F472B6" AutoReverse="True" Duration="0:0:1.9" RepeatBehavior="Forever"/>
+                  <!-- 图标脉冲呼吸 -->
+                  <DoubleAnimation Storyboard.TargetName="IconScale" Storyboard.TargetProperty="ScaleX"
+                                   From="1" To="1.16" AutoReverse="True" Duration="0:0:1.3" RepeatBehavior="Forever"/>
+                  <DoubleAnimation Storyboard.TargetName="IconScale" Storyboard.TargetProperty="ScaleY"
+                                   From="1" To="1.16" AutoReverse="True" Duration="0:0:1.3" RepeatBehavior="Forever"/>
                 </Storyboard>
               </BeginStoryboard>
             </EventTrigger>
 
+            <!-- 只改与常驻动画不冲突的属性，避免 Trigger 与 Loaded Storyboard 抢同一属性 -->
             <Trigger Property="IsMouseOver" Value="True">
               <Trigger.EnterActions>
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1.06" Duration="0:0:0.2" FillBehavior="HoldEnd">
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1.05" Duration="0:0:0.18" FillBehavior="HoldEnd">
                       <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1.06" Duration="0:0:0.2" FillBehavior="HoldEnd">
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1.05" Duration="0:0:0.18" FillBehavior="HoldEnd">
                       <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.48" Duration="0:0:0.25" FillBehavior="HoldEnd"/>
+                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.48" Duration="0:0:0.2" FillBehavior="HoldEnd"/>
+                    <DoubleAnimation Storyboard.TargetName="ScanLight" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2" FillBehavior="HoldEnd"/>
                   </Storyboard>
                 </BeginStoryboard>
               </Trigger.EnterActions>
               <Trigger.ExitActions>
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2" FillBehavior="Stop"/>
-                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2" FillBehavior="Stop"/>
-                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.22" Duration="0:0:0.25" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="ScaleTr" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="AuroraLayer" Storyboard.TargetProperty="Opacity" To="0.28" Duration="0:0:0.2" FillBehavior="Stop"/>
+                    <DoubleAnimation Storyboard.TargetName="ScanLight" Storyboard.TargetProperty="Opacity" To="0.85" Duration="0:0:0.2" FillBehavior="Stop"/>
                   </Storyboard>
                 </BeginStoryboard>
               </Trigger.ExitActions>

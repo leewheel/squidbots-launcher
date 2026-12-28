@@ -117,7 +117,16 @@ public static class CliCommandRunner
             File.WriteAllText(target, json, new UTF8Encoding(false));
         }
         catch { }
-        try { Console.Out.WriteLine(json); Console.Out.Flush(); } catch { }
+        //By leewheel 20261228 WPF 单文件包未内嵌 System.Console.dll 时，直接在 Emit 内引用 Console.Out
+        // 会让 JIT 编译 Emit 方法本身抛 FileNotFoundException（内部 try/catch 接不住），导致 --out 报告写不出。
+        // 拆到独立 NoInlining 方法并把调用包在 try/catch 里：控制台写不出绝不影响报告落盘。
+        try { WriteStdoutSafe(json); } catch { }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void WriteStdoutSafe(string text)
+    {
+        try { Console.Out.WriteLine(text); Console.Out.Flush(); } catch { }
     }
 
     private static async Task<JsonObject> DispatchAsync(AppServices app, CliArgs a)
@@ -415,7 +424,8 @@ public static class CliCommandRunner
         foreach (var f in Directory.GetFiles(logDir))
         {
             var fn = Path.GetFileName(f);
-            if (fn.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fn.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
+            //By leewheel 20261228 只排除跨次运行的共享基础设施日志 Auth.log 与 MySQL 日志；主服 launcher-world.log 必须归档并参与扫描
+            if (fn.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fn.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)) continue;
             if (fn.Contains(".log", StringComparison.OrdinalIgnoreCase))
             {
                 Directory.CreateDirectory(archiveDir);
@@ -501,61 +511,62 @@ public static class CliCommandRunner
             try { await app.Server.StopAsync(id).ConfigureAwait(false); } catch { }
         }
 
-        // 日志扫描
+        //By leewheel 20261228 门禁扫描标准升级（老大铁律：所有 log 0 错误 0 警告，不靠删日志/空占位）：
+        // 覆盖 LogsDir 下全部世界服 .log（含 Server.log / Errors.log / world-console.log / Playerbots.log / launcher-world.log 等），
+        // 既查 Errors.log 非空，也严查裸行输出的 ERROR/WARN（如 SpellRank 断链、Missing property、Can't log-in all 等）。
         var logsInfo = new JsonArray();
         var errorLogLines = new List<string>();
         var otherErrorHits = new List<string>();
-        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"([\[]error[\]]|severity[=:\s]+error|\bfatal\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc|Manastorm datastore failed|Config://s*Missing property|Missing property [A-Za-z0-9_.]+ in config file)", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var warnRx = new System.Text.RegularExpressions.Regex(@"(?i)(\[warning\]|\[warn\]|\bwarning\b|\bwarnings\b|警告)");
+        var strictErrorRx = new System.Text.RegularExpressions.Regex(
+            @"(?i)(\berror\b|severity[=:\s]+error|\bfatal\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Duplicate entry|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|requires matching Manastorm\.dbc|Config:\s*Missing property|Missing property [A-Za-z0-9_.]+ in config file|SpellRank\.dbc\s+chain|chain skipped|out of order or does not exist|Can't log-in all|Not enough unassigned|access violation|critical error)");
 
         long errorsLogBytes = -1;
+        long preciseErrorsLogCount = 0;
+        long preciseOtherErrCount = 0;
+        long preciseWarnCount = 0;
+
         foreach (var f in Directory.GetFiles(logDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
         {
             var fi = new FileInfo(f);
             if (!fi.Name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !fi.Name.Contains(".log.", StringComparison.OrdinalIgnoreCase)) continue;
-            if (fi.Name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fi.Name.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
+            // 仅排除共享基础设施进程日志（跨多轮门禁长期写入，非本次世界服输出）
+            if (fi.Name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fi.Name.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)) continue;
             string[] lines;
             try { lines = ReadLinesShared(fi.FullName); } catch (Exception ex) { logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["readError"] = ex.Message }); continue; }
-            int errInFile = 0;
+            long errInFile = 0, warnInFile = 0;
             foreach (var ln in lines)
             {
                 if (string.IsNullOrWhiteSpace(ln)) continue;
                 if (fi.Name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase))
                 {
                     errInFile++;
+                    preciseErrorsLogCount++;
                     if (errorLogLines.Count < 500) errorLogLines.Add(ln.Length > 400 ? ln[..400] : ln);
                 }
                 else if (strictErrorRx.IsMatch(ln))
                 {
                     errInFile++;
+                    preciseOtherErrCount++;
                     if (otherErrorHits.Count < 500) otherErrorHits.Add($"{fi.Name}: {(ln.Length > 400 ? ln[..400] : ln)}");
+                }
+                else if (warnRx.IsMatch(ln))
+                {
+                    warnInFile++;
+                    preciseWarnCount++;
+                    if (otherErrorHits.Count < 500) otherErrorHits.Add($"{fi.Name} [WARN]: {(ln.Length > 400 ? ln[..400] : ln)}");
                 }
             }
             if (fi.Name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase)) errorsLogBytes = fi.Length;
-            logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["size"] = fi.Length, ["lines"] = lines.Length, ["errorHits"] = errInFile });
+            logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["size"] = fi.Length, ["lines"] = lines.Length, ["errorHits"] = errInFile, ["warningHits"] = warnInFile });
         }
 
         var crashNew = Directory.Exists(crashesDir)
             ? Directory.GetFiles(crashesDir, "*", SearchOption.AllDirectories).Where(x => !crashBefore.Contains(x)).ToList()
             : new List<string>();
 
-        var totalErr = errorLogLines.Count + otherErrorHits.Count; // 若超过 500 截断则用下面的真实计数修正
-        // 重新精确计数（不截断）
-        var preciseErrorsLogCount = 0;
-        var preciseOtherErrCount = 0;
-        foreach (var f in Directory.GetFiles(logDir))
-        {
-            var name = Path.GetFileName(f);
-            if (!name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) continue;
-            if (name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || name.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)) continue;
-            foreach (var ln in ReadLinesShared(f))
-            {
-                if (string.IsNullOrWhiteSpace(ln)) continue;
-                if (name.Equals("Errors.log", StringComparison.OrdinalIgnoreCase)) preciseErrorsLogCount++;
-                else if (strictErrorRx.IsMatch(ln)) preciseOtherErrCount++;
-            }
-        }
-        totalErr = preciseErrorsLogCount + preciseOtherErrCount;
-        var pass = startErr.Length == 0 && !exitedEarly && stopOk && !forcedKill && holdSecondsActual >= durationSec - 1.0 && totalErr == 0 && crashNew.Count == 0;
+        var totalIssues = preciseErrorsLogCount + preciseOtherErrCount + preciseWarnCount;
+        var pass = startErr.Length == 0 && !exitedEarly && stopOk && !forcedKill && holdSecondsActual >= durationSec - 1.0 && totalIssues == 0 && crashNew.Count == 0;
 
         return new JsonObject
         {
@@ -581,6 +592,8 @@ public static class CliCommandRunner
             ["errorsLogLines"] = preciseErrorsLogCount,
             ["errorsLogBytes"] = errorsLogBytes,
             ["otherLogErrorHits"] = preciseOtherErrCount,
+            ["otherLogWarningHits"] = preciseWarnCount,
+            ["totalLogIssues"] = totalIssues,
             ["newCrashFiles"] = new JsonArray(crashNew.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
             ["minWorkingSetMB"] = minWorkingSetMb == double.MaxValue ? 0 : Math.Round(minWorkingSetMb),
             ["maxWorkingSetMB"] = Math.Round(maxWorkingSetMb),
