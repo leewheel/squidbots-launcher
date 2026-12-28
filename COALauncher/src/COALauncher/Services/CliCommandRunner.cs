@@ -135,6 +135,7 @@ public static class CliCommandRunner
         {
             case "help": return Help();
             case "status": return await StatusAsync(app).ConfigureAwait(false);
+            case "update-check": return await UpdateCheckAsync(app).ConfigureAwait(false);
             case "start": return await StartStopAsync(app, a, start: true).ConfigureAwait(false);
             case "stop": return await StartStopAsync(app, a, start: false).ConfigureAwait(false);
             case "restart": return await RestartAsync(app, a).ConfigureAwait(false);
@@ -158,6 +159,7 @@ public static class CliCommandRunner
             ["commands"] = new JsonArray
             {
                 "status  --out s.json                                        查主服/数据库/登录服/各状态（含各 conf 的 LogsDir/DataDir）",
+                "update-check --out u.json                                   按 12.27 底包 + 当日包状态机核验待装队列（不安装）",
                 "start   --target <mysql|auth|main|all|国度key[,...]> [--timeout 1200]  启动指定服务或国度（自动确保 mysql/auth 先就绪）",
                 "stop    --target <mysql|auth|main|all|国度key[,...]> [--timeout 360]   优雅停止指定服务或国度",
                 "restart --target <main|国度key>                              先停后起",
@@ -184,6 +186,27 @@ public static class CliCommandRunner
             return true;
         }
         catch { return false; }
+    }
+
+    private static async Task<JsonObject> UpdateCheckAsync(AppServices app)
+    {
+        var status = await app.Update.CheckAsync().ConfigureAwait(false);
+        var pending = new JsonArray();
+        foreach (var item in status.Pending)
+            pending.Add(new JsonObject { ["tag"] = item.Tag, ["version"] = item.Version, ["asset"] = item.AssetName, ["sha256"] = item.AssetDigest });
+        return new JsonObject
+        {
+            ["ok"] = string.IsNullOrEmpty(status.Error),
+            ["command"] = "update-check",
+            ["error"] = status.Error,
+            ["baseVerified"] = app.Update.HasBasePackageVerified(),
+            ["current"] = status.Current,
+            ["latestDaily"] = status.Latest?.Tag ?? "",
+            ["latestDailySha256"] = status.Latest?.AssetDigest ?? "",
+            ["pending"] = pending,
+            ["historyFile"] = app.Update.HistoryFile,
+            ["sqlLogFile"] = app.Update.SqlImportLogFile,
+        };
     }
 
     private static async Task<JsonObject> StatusAsync(AppServices app)
@@ -899,71 +922,108 @@ public static class CliCommandRunner
         }
         finally { try { Directory.Delete(guardDir, true); } catch { } }
 
-        // 2) BuildQueue：大包不被 baseline 假补记 / 同日增量历史 / UTC 跨日吃掉，且永远排第一
+        // 2) 双包状态机：12.27 完整安装凭据 + 当日包成功记录（版本时间 + SHA256 + 资产上传时间）。
         var baseRel = new ReleaseInfo
         {
             Tag = ReleaseUpdate.BaseReleaseTag, Version = ReleaseUpdate.BaseReleaseTag, Name = ReleaseUpdate.BaseReleaseTag,
             AssetName = ReleaseUpdate.BaseAssetName, AssetUrl = "https://example/base.zip", AssetSize = 1586352305,
+            AssetDigest = "sha256:" + ReleaseUpdate.BaseAssetSha256,
             PublishedAt = "2026-12-27T23:09:27Z", AssetUpdatedAt = "2026-12-27T23:12:50Z"
         };
         var incRel = new ReleaseInfo
         {
             Tag = "COA-UPDATE-202612281325", Version = "COA-UPDATE-202612281325", Name = "COA-UPDATE-202612281325",
             AssetName = "CoA-Update-2026.12.28-inc.zip", AssetUrl = "https://example/inc.zip", AssetSize = 90443234,
+            AssetDigest = "sha256:f7c6cadebc7349395e12ac36237acc16c0e8e3d6af490c591ee5d105169e9564",
             PublishedAt = "2026-12-28T05:25:46Z", AssetUpdatedAt = "2026-12-28T05:28:31Z"
         };
         var rels = new List<ReleaseInfo> { incRel, baseRel }; // 故意乱序传入
-
-        // 场景 A：只有 baseline 假补记大包 + 一条同日旧记录
-        var histA = new List<UpdateHistoryEntry>
+        var baseHistory = new UpdateHistoryEntry
         {
-            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, Version = ReleaseUpdate.BaseReleaseTag, Origin = "baseline", At = "2026-12-28T01:00:00Z" },
-            new() { Tag = "local", Asset = "", Version = "2026.12.28", Origin = "zip", At = "2026-12-28T02:00:00Z" }
+            Tag = baseRel.Tag, Asset = baseRel.AssetName, AssetSize = baseRel.AssetSize, AssetKey = baseRel.AssetKey,
+            Version = baseRel.Version, Origin = "update", At = "2026-12-28T03:00:00Z"
         };
-        var qA = UpdateService.BuildQueue(rels, histA, "20261228", "2026.12.28");
-        Check("queue_A_base_not_faked_by_baseline_or_sameday", qA.Count >= 1 && qA[0].Tag == ReleaseUpdate.BaseReleaseTag, "count=" + qA.Count + " first=" + (qA.FirstOrDefault()?.Tag));
-
-        // 场景 B：大包真实装过（Origin=update），只待装 12.28 增量
-        var histB = new List<UpdateHistoryEntry>
+        UpdateHistoryEntry DailyHistory(string digest, string tag = null, string at = "2026-12-28T06:00:00Z") => new()
         {
-            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, AssetSize = 1586352305, Version = ReleaseUpdate.BaseReleaseTag, Origin = "update", At = "2026-12-28T03:00:00Z" }
+            Tag = tag ?? incRel.Tag, Asset = incRel.AssetName, AssetSize = incRel.AssetSize,
+            AssetKey = string.IsNullOrEmpty(digest) ? "" : $"{incRel.AssetName}|{incRel.AssetSize}|sha256:{digest}",
+            Version = incRel.Version, Origin = "update", At = at
         };
-        var qB = UpdateService.BuildQueue(rels, histB, "20261215", "coa-publish-20261215");
-        Check("queue_B_base_done_inc_pending", qB.Count == 1 && qB[0].Tag == incRel.Tag, "count=" + qB.Count + " first=" + (qB.FirstOrDefault()?.Tag));
+        var dailyDigest = "f7c6cadebc7349395e12ac36237acc16c0e8e3d6af490c591ee5d105169e9564";
 
-        // 场景 C：大包没装，但 12.28 增量曾被误装过（有记录）——大包仍必须待装
-        var histC = new List<UpdateHistoryEntry>
+        // A：底包未完成，baseline 假记录和当日包成功记录都不能跳过任何一步。
+        var qA = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry>
         {
-            new() { Tag = incRel.Tag, Asset = incRel.AssetName, AssetSize = incRel.AssetSize, Version = incRel.Version, Origin = "update", At = "2026-12-28T06:00:00Z" }
+            new() { Tag = baseRel.Tag, Asset = baseRel.AssetName, Version = baseRel.Version, Origin = "baseline", At = "2026-12-28T01:00:00Z" },
+            DailyHistory(dailyDigest)
+        }, "20991231", "2099.12.31", basePackageVerified: false);
+        Check("queue_A_base_missing_installs_base_then_daily", qA.Count == 2 && qA[0].Tag == baseRel.Tag && qA[1].Tag == incRel.Tag,
+            string.Join(",", qA.Select(q => q.Tag)));
+
+        // B：底包完整、当日包未装，只装当日包，永不重装底包。
+        var qB = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory }, "20261215", "coa-publish-20261215", basePackageVerified: true);
+        Check("queue_B_base_done_daily_only", qB.Count == 1 && qB[0].Tag == incRel.Tag, string.Join(",", qB.Select(q => q.Tag)));
+
+        // C：底包完整 + 当日包同指纹完成，直接空队列；未来文件时间/旧基线不影响结果。
+        var qC = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory, DailyHistory(dailyDigest) },
+            "20261215", "2099.12.31", basePackageVerified: true);
+        Check("queue_C_daily_fingerprint_done_short_circuits_all", qC.Count == 0, "count=" + qC.Count);
+
+        // D：同日同 Tag 重传但 SHA256 改变，必须重装当日包。
+        var qD = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory, DailyHistory(new string('0', 64)) },
+            "", "", basePackageVerified: true);
+        Check("queue_D_same_tag_different_sha_reinstalls_daily", qD.Count == 1 && qD[0].Tag == incRel.Tag, "count=" + qD.Count);
+
+        // E：Tag 改了但 SHA256 与大小完全一致，内容没变，不重复安装。
+        var qE = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory, DailyHistory(dailyDigest, "COA-UPDATE-202612281200") },
+            "", "", basePackageVerified: true);
+        Check("queue_E_different_tag_same_sha_stays_done", qE.Count == 0, "count=" + qE.Count);
+
+        // F：无指纹老记录仅在 Tag + 资产名 + 大小一致且安装时间晚于最后上传时间时兼容认完成。
+        var legacyDone = DailyHistory("", at: "2026-12-28T05:29:31Z");
+        var legacyStale = DailyHistory("", at: "2026-12-28T05:20:00Z");
+        var qFLegacyDone = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory, legacyDone }, "", "", basePackageVerified: true);
+        var qFLegacyStale = UpdateService.BuildQueue(rels, new List<UpdateHistoryEntry> { baseHistory, legacyStale }, "", "", basePackageVerified: true);
+        Check("queue_F_legacy_time_fallback_exact", qFLegacyDone.Count == 0 && qFLegacyStale.Count == 1,
+            "afterUpload=" + qFLegacyDone.Count + " beforeUpload=" + qFLegacyStale.Count);
+
+        // G：同日多次发布时按 12 位版本时间选最新，不被 GitHub PublishedAt 倒挂误导。
+        var oldDaily = new ReleaseInfo
+        {
+            Tag = "COA-UPDATE-202612280900", Version = "COA-UPDATE-202612280900", AssetName = "old-daily.zip",
+            AssetUrl = "https://example/old.zip", AssetSize = 100, AssetDigest = "sha256:" + new string('1', 64),
+            PublishedAt = "2026-12-28T23:00:00Z", AssetUpdatedAt = "2026-12-28T23:00:00Z"
         };
-        var qC = UpdateService.BuildQueue(rels, histC, "20261215", "coa-publish-20261215");
-        Check("queue_C_inc_recorded_base_still_pending", qC.Count == 1 && qC[0].Tag == ReleaseUpdate.BaseReleaseTag, "count=" + qC.Count);
-
-        // 场景 D：玩家用本地 zip 装过 12.27 大包（历史 Tag=local、资产大小/时间与线上不同，但有 base-package.ok.json 凭据）
-        // 修复前：BuildQueue 不看凭据，仍把 1.58GB 大包列进待装 → 玩家反馈「装过了还要求更新」。
-        var histD = new List<UpdateHistoryEntry>
+        var newDaily = new ReleaseInfo
         {
-            new() { Tag = "local", Asset = ReleaseUpdate.BaseAssetName, AssetSize = 1586350000, Version = "2026.12.27", Origin = "zip", At = "2026-12-27T20:00:00Z" }
+            Tag = "COA-UPDATE-202612281000", Version = "COA-UPDATE-202612281000", AssetName = "new-daily.zip",
+            AssetUrl = "https://example/new.zip", AssetSize = 101, AssetDigest = "sha256:" + new string('2', 64),
+            PublishedAt = "2026-12-28T01:00:00Z", AssetUpdatedAt = "2026-12-28T01:00:00Z"
         };
-        var qD = UpdateService.BuildQueue(rels, histD, "20261228", "coa-publish-20261228", basePackageVerified: true);
-        Check("queue_D_local_base_receipt_no_redownload", qD.Count == 1 && qD[0].Tag == incRel.Tag, "count=" + qD.Count + " first=" + (qD.FirstOrDefault()?.Tag));
-        var qDNoReceipt = UpdateService.BuildQueue(rels, histD, "20261228", "coa-publish-20261228", basePackageVerified: false);
-        Check("queue_D_no_receipt_base_still_pending", qDNoReceipt.Count >= 1 && qDNoReceipt[0].Tag == ReleaseUpdate.BaseReleaseTag,
-            "count=" + qDNoReceipt.Count + " first=" + (qDNoReceipt.FirstOrDefault()?.Tag));
+        var qG = UpdateService.BuildQueue(new List<ReleaseInfo> { oldDaily, baseRel, newDaily },
+            new List<UpdateHistoryEntry> { baseHistory }, "", "", basePackageVerified: true);
+        Check("queue_G_same_day_uses_full_version_not_publish_time", qG.Count == 1 && qG[0].Tag == newDaily.Tag,
+            string.Join(",", qG.Select(q => q.Tag)));
 
-        // 场景 E：跳过 12.27 大包直接装 12.28 增量失败的污染历史：未验证大包时必须撤回非基线记录，
-        // 使大包与 12.28 增量按序重新入队（否则大包装完后 12.28 会被历史误判为已装而漏掉 SQL 与文件）。
-        var histE = UpdateService.PruneUnverifiedNonBaseHistory(new List<UpdateHistoryEntry>
+        // H：底包重装会撤回所有非基线完成状态；当日包重装只撤回当日包，保留底包记录。
+        var mixed = new List<UpdateHistoryEntry>
         {
-            new() { Tag = incRel.Tag, Asset = incRel.AssetName, AssetSize = incRel.AssetSize, Version = incRel.Version, Origin = "update", At = "2026-12-28T06:00:00Z" },
-            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, Version = ReleaseUpdate.BaseReleaseTag, Origin = "baseline", At = "2026-12-28T01:00:00Z" }
-        }, false);
-        var qE = UpdateService.BuildQueue(rels, histE, "20261215", "coa-publish-20261215");
-        Check("queue_E_poisoned_inc_history_pruned", histE.Count == 1 && qE.Count == 2
-            && qE[0].Tag == ReleaseUpdate.BaseReleaseTag && qE[1].Tag == incRel.Tag,
-            "history=" + histE.Count + " queue=" + string.Join(",", qE.Select(q => q.Tag)));
+            new() { Version = "old", Origin = "baseline" }, baseHistory, DailyHistory(dailyDigest)
+        };
+        var afterBase = UpdateService.PruneHistoryForPackageInstall(mixed, true);
+        var afterDaily = UpdateService.PruneHistoryForPackageInstall(mixed, false);
+        Check("history_H_base_reinstall_invalidates_daily", afterBase.Count == 1 && afterBase[0].Origin == "baseline"
+            && afterDaily.Count == 2 && afterDaily.Any(h => h.Tag == baseRel.Tag),
+            "afterBase=" + afterBase.Count + " afterDaily=" + afterDaily.Count);
 
-        // 场景 F：老 .coa-launcher 更新记录自动迁移到 Server\configs；新位置更新时不回退覆盖
+        // I：污染历史撤回后仍严格底包 → 当日包。
+        var histI = UpdateService.PruneUnverifiedNonBaseHistory(mixed, false);
+        var qI = UpdateService.BuildQueue(rels, histI, "", "", basePackageVerified: false);
+        Check("queue_I_poisoned_history_never_skips_daily", histI.Count == 1 && qI.Count == 2
+            && qI[0].Tag == baseRel.Tag && qI[1].Tag == incRel.Tag,
+            "history=" + histI.Count + " queue=" + string.Join(",", qI.Select(q => q.Tag)));
+
+        // 场景 J：老 .coa-launcher 与 configs 旧命名都迁移为 Server\configs\*.dont-delete.*，新位置更新时不回退覆盖。
         var migRoot = Path.Combine(Path.GetTempPath(), "coa-selftest-migrate-" + Guid.NewGuid().ToString("N")[..8]);
         var migServer = Path.Combine(migRoot, "Server");
         var migConfigs = Path.Combine(migServer, "configs");
@@ -978,14 +1038,18 @@ public static class CliCommandRunner
             File.WriteAllText(Path.Combine(migConfigs, "update-history.json"), "[{\"tag\":\"newer\"}]");
             File.SetLastWriteTimeUtc(Path.Combine(migConfigs, "update-history.json"), DateTime.UtcNow.AddMinutes(1));
             UpdateService.MigrateLegacyRecords(migRoot, migServer, null);
-            var okMig = File.Exists(Path.Combine(migConfigs, "update-history.json"))
-                && File.ReadAllText(Path.Combine(migConfigs, "update-history.json")).Contains("newer")
+            var protectedHistory = Path.Combine(migConfigs, UpdateService.HistoryRecordName);
+            var protectedReceipt = Path.Combine(migConfigs, UpdateService.BaseReceiptRecordName);
+            var protectedSqlLog = Path.Combine(migConfigs, UpdateService.SqlImportRecordName);
+            var okMig = File.Exists(protectedHistory)
+                && File.ReadAllText(protectedHistory).Contains("newer")
+                && !File.Exists(Path.Combine(migConfigs, "update-history.json"))
                 && !File.Exists(Path.Combine(migLegacy, "update-history.json"))
-                && File.Exists(Path.Combine(migConfigs, "base-package.ok.json"))
+                && File.Exists(protectedReceipt)
                 && !File.Exists(Path.Combine(migLegacy, "base-package.ok.json"))
-                && File.ReadAllText(Path.Combine(migConfigs, "sql-import.log")) == "OLD_LOG"
+                && File.ReadAllText(protectedSqlLog) == "OLD_LOG"
                 && !File.Exists(Path.Combine(migLegacy, "logs", "sql-import.log"));
-            Check("records_migrate_to_server_configs", okMig,
+            Check("records_migrate_to_dont_delete_in_server_configs", okMig,
                 "configs=" + string.Join(",", Directory.GetFiles(migConfigs).Select(Path.GetFileName)));
         }
         finally { try { Directory.Delete(migRoot, true); } catch { } }

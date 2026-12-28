@@ -17,7 +17,7 @@ namespace COALauncher.Services;
 //  1) EnsureSchemaAsync：MySQL 完全就绪后导入 schema-world / schema-characters / schema-auth（仅 CREATE TABLE IF NOT EXISTS，幂等不改已有数据）；
 //     原版资产漏了核心近期的 21 张新表（含 realid_invite），已在资产里补齐；20261225 再补 schema-world-coa-spec-loot.sql（coa_spec_loot_profile）
 //     并按 Royaumes\<国度>\configs\worldserver.conf 把建表兜底覆盖到所有国度分库（实弹：国度 Malfurion 缺 realid_friend/realid_invite/coa_ptr_character_copy）。
-//  2) RetryPendingSqlAsync：读取 <服务端>\configs\pending-sql.json（兼容老 .coa-launcher 位置），按原版 importSqlTree 规则补导更新遗留 SQL，
+//  2) RetryPendingSqlAsync：读取 <服务端>\configs\pending-sql.dont-delete.json（兼容旧命名），按原版 importSqlTree 规则补导更新遗留 SQL，
 //     使用与原版同一张 coa_launcher_sql_log 表（db_name + sql_file + sha1）防重复执行非幂等脚本；失败立即停导并保留待办下次再试，全部成功才删除文件。
 //  3) KeepRotationOff / QuietPlayerLogger：轮换助手仅在键缺失时写 0（绝不覆盖玩家已设置的值）；玩家日志降噪仅在缺失时插入 Logger.entities.player 行。
 public static class StartupMaintenance
@@ -122,9 +122,12 @@ public static class StartupMaintenance
         try
         {
             var candidates = new List<string>();
-            //By leewheel 20261228 更新记录已迁到 Server\configs，优先从可靠目录读待办标记，老位置作兼容回落
+            //By leewheel 20261228 优先读取 Server\configs 中带 dont-delete 的待办记录，旧命名仅作迁移失败时的兼容回落。
+            candidates.Add(Path.Combine(serverRoot, "configs", "pending-sql.dont-delete.json"));
             candidates.Add(Path.Combine(serverRoot, "configs", "pending-sql.json"));
+            if (!string.IsNullOrWhiteSpace(appDir)) candidates.Add(Path.Combine(appDir, ".coa-launcher", "pending-sql.dont-delete.json"));
             if (!string.IsNullOrWhiteSpace(appDir)) candidates.Add(Path.Combine(appDir, ".coa-launcher", "pending-sql.json"));
+            candidates.Add(Path.Combine(serverRoot, ".coa-launcher", "pending-sql.dont-delete.json"));
             candidates.Add(Path.Combine(serverRoot, ".coa-launcher", "pending-sql.json"));
             var pendingFile = candidates.FirstOrDefault(File.Exists);
             if (pendingFile == null) return;
@@ -134,7 +137,7 @@ public static class StartupMaintenance
             {
                 sqlRoot = doc.RootElement.TryGetProperty("sqlRoot", out var sr) ? sr.GetString() ?? "" : "";
             }
-            if (string.IsNullOrWhiteSpace(sqlRoot)) { warn("待办 SQL 补导：pending-sql.json 未填写 sqlRoot，本次跳过。"); return; }
+            if (string.IsNullOrWhiteSpace(sqlRoot)) { warn("待办 SQL 补导：pending-sql.dont-delete.json 未填写 sqlRoot，本次跳过。"); return; }
             if (!Path.IsPathRooted(sqlRoot))
             {
                 var baseDir = Path.GetDirectoryName(Path.GetDirectoryName(pendingFile)) ?? appDir ?? serverRoot;

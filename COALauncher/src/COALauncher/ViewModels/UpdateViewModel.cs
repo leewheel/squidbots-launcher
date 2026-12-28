@@ -558,8 +558,10 @@ public sealed class UpdateViewModel : PageViewModel
         if (one == null) return;
         var baseOk = App.Update.HasBasePackageVerified();
         var baseNotice = (!baseOk && !ReleaseUpdate.IsBasePackage(one))
-            ? "\n\n【重要】未检测到本机已成功安装 12.27 基础大包：启动器将强制先下载安装 12.27 基础大包（约 1.58 GB），装好后再自动接着安装所选版本，绝不会跳过大包。"
-            : "\n\n（提示：补丁是叠加的，如果跳过了它前面的未装补丁，装完可能不完整；也可用上方「安装全部待装更新」一次补齐。）";
+            ? "\n\n【重要】未检测到 12.27 基础大包完整安装凭据：启动器将先安装 12.27，再自动安装当日累计全量包。"
+            : (ReleaseUpdate.IsBasePackage(one)
+                ? "\n\n【注意】这是 12.27 基础大包修复重装：完成后当日累计全量包需要重新安装。"
+                : "\n\n当日包是累计全量包，只需安装这一份；若同日多次发布，会按完整版本时间、SHA256 与资产更新时间准确判断。");
         if (!Ui.Confirm("安装所选版本", $"目标模拟器目录：{App.Update.ServerTarget}\n\n将安装版本：\n· {one.Version}\n  资产：{one.AssetName}（{one.SizeText}）{baseNotice}\n继续？")) return;
         await RunInstallQueueAsync(new List<ReleaseInfo> { one }, one.Version);
     }
@@ -716,7 +718,7 @@ public sealed class UpdateViewModel : PageViewModel
             {
                 var dir = System.IO.Path.GetDirectoryName(file);
                 Ui.OpenFolder(dir);
-                Ui.Info("还没有 SQL 日志", "还没有执行过数据库脚本导入；日志目录已打开，导入后会生成 sql-import.log（逐条记录 OK / FAIL 与耗时）。");
+                Ui.Info("还没有 SQL 日志", "还没有执行过数据库脚本导入；日志目录已打开，导入后会生成 sql-import.dont-delete.log（逐条记录 OK / FAIL 与耗时）。");
             }
         }
         catch (Exception ex) { Ui.Error("打不开 SQL 日志", ex.Message); }

@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,7 +38,7 @@ public sealed class ReleaseInfo
     private static string DateOf(string text) => ReleaseUpdate.DateOf(text);
 }
 
-//By leewheel 20261214 更新历史里的一条（写 Server\configs\update-history.json，与原版同结构；老 .coa-launcher 记录自动迁移）
+//By leewheel 20261228 更新历史（Server\configs\update-history.dont-delete.json；旧命名与 .coa-launcher 记录自动迁移）
 public sealed class UpdateHistoryEntry
 {
     public string Version { get; set; } = "";
@@ -86,7 +87,7 @@ public sealed class BaselineState
     public string Version { get; set; } = "";
     public int Date { get; set; }                 // yyyyMMdd，0 = 无可信基线
     public string At { get; set; } = "";
-    public string Source { get; set; } = "";      // baseline.json / RELEASE.json / repack.json / 空
+    public string Source { get; set; } = "";      // baseline.dont-delete.json / RELEASE.json / repack.json / 空
     public string Describe => Date > 0 ? $"{Version}（来源：{Source}）" : "无可信基线（按已装记录与当前版本判断，不跳过任何同日或更新补丁）";
 }
 
@@ -126,12 +127,11 @@ public sealed class ForcePolicy
     public bool BlockStart { get; set; } = true;
 }
 
-//By leewheel 20261214 更新服务：完全对齐原版 release-update.cjs 的口径
-//  · 当前版本 = Server\RELEASE.json 的 releaseId（没有才退回历史最后一条非基线记录）
-//  · 远端版本 = GitHub Releases（api.github.com/repos/leewheel/azerothcore-wotlk-coa/releases）
-//  · 待装队列 = 新→旧拉 30 个正式版，去掉已装（历史里有版本/日期/包指纹）、没有 zip 的、早于整合包基线的，
-//    再按累积包（累计基线: 2026xxxx / 资产名带 full）裁掉被覆盖的更早补丁，最后排成【旧 → 新】。
-//  · 安装 = 逐个下载 zip → 解压 → 覆盖 Server（和 Client，如果包里有）→ 逐文件备份 → 记历史
+//By leewheel 20261228 更新服务：GitHub 仅保留 12.27 基础大包与当日累计全量包。
+//  · 12.27 未完整安装：底包 → 当日包；已完整安装：只核对当日包。
+//  · 当日包按完整分钟版本排序；完成身份优先使用 SHA256，老记录才用 Tag + 资产 + 大小 + 时间兼容。
+//  · 当日包文件、SQL、dbcheck 全部成功后直接判定最新，不再判断任何旧更新。
+//  · 安装 = 下载并校验 zip → 解压 → 备份覆盖 Server/Client → SQL/dbcheck → 写成功记录与底包凭据。
 public static class ReleaseUpdate
 {
     public const string DefaultApi = "https://api.github.com/repos/leewheel/azerothcore-wotlk-coa/releases";
@@ -139,7 +139,7 @@ public static class ReleaseUpdate
     //By leewheel 20261228 常驻 GitHub 的 1.58 GB 兜底大包身份（tag 与资产名固定，绝不改名、绝不删 Release、绝不改 zip 字节）
     public const string BaseReleaseTag = "COA-UPDATE-202612280709";
     public const string BaseAssetName = "CoA-Update-2026.12.27-full.zip";
-    public const long BaseCoreExeSize = 97714688L; // 12.27 full zip 内 server/worldserver.exe 精确字节数，用于识别本地 zip 是否为大包
+    public const string BaseAssetSha256 = "c42103cac3c866b8768ba4bb79c7524224a76570b23ec1e6814a330f55dbc1b9";
 
     public static bool IsBasePackage(ReleaseInfo release)
     {
@@ -307,6 +307,13 @@ public sealed class UpdateService
 
     //By leewheel 20261228 更新记录可靠目录：放在 Server\configs（随整合包走、玩家清启动器根目录 .coa-launcher 不会丢），
     //  构造/检查更新时自动把老目录里的历史、基线、大包凭据、SQL 日志与待办标记迁过来（新位置更新则只清理老副本，绝不丢数据）。
+    public const string HistoryRecordName = "update-history.dont-delete.json";
+    public const string BaselineRecordName = "baseline.dont-delete.json";
+    public const string BaseReceiptRecordName = "base-package.ok.dont-delete.json";
+    public const string SqlImportRecordName = "sql-import.dont-delete.log";
+    public const string PendingSqlRecordName = "pending-sql.dont-delete.json";
+    public const string LastUpdateRecordName = "last-update.dont-delete.json";
+
     public static string RecordDir(string launcherRoot, string serverRoot)
     {
         if (!string.IsNullOrEmpty(serverRoot))
@@ -317,6 +324,15 @@ public sealed class UpdateService
         return Path.Combine(launcherRoot, ".coa-launcher");
     }
 
+    /// <summary>迁移被占用时仍可读旧文件；新防误删文件一旦存在就永远优先。</summary>
+    public static string ResolveRecordFile(string directory, string protectedName, string oldName)
+    {
+        var preferred = Path.Combine(directory, protectedName);
+        if (File.Exists(preferred)) return preferred;
+        var old = Path.Combine(directory, oldName);
+        return File.Exists(old) ? old : preferred;
+    }
+
     public static void MigrateLegacyRecords(string launcherRoot, string serverRoot, AppLog log = null)
     {
         try
@@ -324,50 +340,70 @@ public sealed class UpdateService
             if (string.IsNullOrEmpty(launcherRoot)) return;
             var legacy = Path.Combine(launcherRoot, ".coa-launcher");
             var target = RecordDir(launcherRoot, serverRoot);
-            if (string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return;
-            if (!Directory.Exists(legacy)) return;
             Directory.CreateDirectory(target);
-            var pairs = new (string OldRel, string NewName)[]
+
+            void MoveRecord(string src, string dst)
             {
-                ("update-history.json", "update-history.json"),
-                ("baseline.json", "baseline.json"),
-                ("base-package.ok.json", "base-package.ok.json"),
-                (@"logs\sql-import.log", "sql-import.log"),
-                ("sql-import.log", "sql-import.log"),
-                ("pending-sql.json", "pending-sql.json"),
-                ("last-update.json", "last-update.json"),
-            };
-            foreach (var (oldRel, newName) in pairs)
-            {
-                var src = Path.Combine(legacy, oldRel);
-                var dst = Path.Combine(target, newName);
+                if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase) || !File.Exists(src)) return;
                 try
                 {
-                    if (!File.Exists(src)) continue;
                     if (File.Exists(dst))
                     {
                         if (File.GetLastWriteTimeUtc(src) <= File.GetLastWriteTimeUtc(dst))
                         {
-                            File.Delete(src);
-                            continue;
+                            File.Delete(src); // 新位置已有同版或更新记录，只清理旧命名副本
+                            return;
                         }
-                        var bak = dst + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                        var bak = dst + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
                         File.Copy(dst, bak, true);
-                        log?.Info($"更新记录迁移：已备份新位置旧文件 {bak}");
+                        log?.Info($"更新记录迁移：冲突文件已先备份到 {bak}");
                     }
                     File.Move(src, dst, true);
                     log?.Info($"更新记录迁移：{src} → {dst}");
                 }
                 catch (Exception ex) { log?.Warn($"更新记录迁移失败（{src} → {dst}）：{ex.Message}"); }
             }
+
+            // 上一版 configs 内的旧命名也自动升级为带 dont-delete 的文件名。
+            var renames = new (string OldName, string NewName)[]
+            {
+                ("update-history.json", HistoryRecordName),
+                ("baseline.json", BaselineRecordName),
+                ("base-package.ok.json", BaseReceiptRecordName),
+                ("sql-import.log", SqlImportRecordName),
+                ("pending-sql.json", PendingSqlRecordName),
+                ("last-update.json", LastUpdateRecordName),
+            };
+            foreach (var pair in renames) MoveRecord(Path.Combine(target, pair.OldName), Path.Combine(target, pair.NewName));
+
+            if (string.Equals(Path.GetFullPath(legacy), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
+                || !Directory.Exists(legacy)) return;
+            var legacyPairs = new (string OldRel, string NewName)[]
+            {
+                ("update-history.json", HistoryRecordName),
+                (HistoryRecordName, HistoryRecordName),
+                ("baseline.json", BaselineRecordName),
+                (BaselineRecordName, BaselineRecordName),
+                ("base-package.ok.json", BaseReceiptRecordName),
+                (BaseReceiptRecordName, BaseReceiptRecordName),
+                (@"logs\sql-import.log", SqlImportRecordName),
+                (@"logs\" + SqlImportRecordName, SqlImportRecordName),
+                ("sql-import.log", SqlImportRecordName),
+                (SqlImportRecordName, SqlImportRecordName),
+                ("pending-sql.json", PendingSqlRecordName),
+                (PendingSqlRecordName, PendingSqlRecordName),
+                ("last-update.json", LastUpdateRecordName),
+                (LastUpdateRecordName, LastUpdateRecordName),
+            };
+            foreach (var (oldRel, newName) in legacyPairs) MoveRecord(Path.Combine(legacy, oldRel), Path.Combine(target, newName));
         }
         catch (Exception ex) { log?.Warn($"更新记录迁移检查异常：{ex.Message}"); }
     }
 
     public void EnsureRecordsMigrated() => MigrateLegacyRecords(LauncherRoot, ServerTarget, _log);
 
-    //By leewheel 20261227/28 数据库导入日志（已迁到 Server\configs\sql-import.log，与更新记录同目录）
-    public string SqlImportLogFile => Path.Combine(StateDir, "sql-import.log");
+    //By leewheel 20261227/28 数据库导入日志（Server\configs\sql-import.dont-delete.log，与更新记录同目录）
+    public string SqlImportLogFile => ResolveRecordFile(StateDir, SqlImportRecordName, "sql-import.log");
     private int MysqlPortHint => _config.Service("mysql")?.Port > 0 ? _config.Service("mysql").Port : 3396;
 
     public static int ActiveInstallCount;
@@ -536,7 +572,7 @@ public sealed class UpdateService
     /// <summary>下载的 zip 缓存目录（与原版一致放在 exe 根目录 Update\&lt;tag&gt;\ 下，已下好校验通过就复用不重复下载）。</summary>
     public string DownloadCacheRoot => Path.Combine(LauncherRoot, "Update");
 
-    public string HistoryFile => Path.Combine(StateDir, "update-history.json");
+    public string HistoryFile => ResolveRecordFile(StateDir, HistoryRecordName, "update-history.json");
 
     //By leewheel 20261224 更新源固定 GitHub 官方 api.github.com 直连，拒绝任何第三方反代/代理链接（避免被劫持或返回陈旧缓存）
     private string ApiBase
@@ -702,8 +738,8 @@ public sealed class UpdateService
         return new BaselineState();
     }
 
-    private string BaselineFile => Path.Combine(StateDir, "baseline.json");
-    private string BaseReceiptFile => Path.Combine(StateDir, "base-package.ok.json");
+    private string BaselineFile => ResolveRecordFile(StateDir, BaselineRecordName, "baseline.json");
+    private string BaseReceiptFile => ResolveRecordFile(StateDir, BaseReceiptRecordName, "base-package.ok.json");
 
     //By leewheel 20261228 检测旧版启动器错拷：worldserver.exe 落到了 Server\server\ 下而没覆盖 Server\worldserver.exe
     public bool HasMisNestedServerCore()
@@ -713,7 +749,7 @@ public sealed class UpdateService
             || File.Exists(Path.Combine(ServerTarget, "server", "authserver.exe"));
     }
 
-    private void WriteBaseReceipt(string tag, string asset, long size, string source)
+    private void WriteBaseReceipt(string tag, string asset, long size, string source, string digest = "")
     {
         try
         {
@@ -724,6 +760,7 @@ public sealed class UpdateService
                 ["tag"] = tag ?? "",
                 ["asset"] = asset ?? "",
                 ["assetSize"] = size,
+                ["sha256"] = NormalizeDigest(digest),
                 ["source"] = source ?? "",
                 ["at"] = DateTime.UtcNow.ToString("o"),
             });
@@ -731,19 +768,45 @@ public sealed class UpdateService
         catch (Exception ex) { _log.Warn("写大包安装凭据失败：" + ex.Message); }
     }
 
+    //By leewheel 20261228 覆盖文件前撤回旧成功状态：底包重装/回滚会使当日包失效；当日包重装失败也不能沿用旧完成记录。
+    private void PreparePackageInstall(bool isBasePackage)
+    {
+        var history = ReadHistory();
+        var kept = PruneHistoryForPackageInstall(history, isBasePackage);
+        if (kept.Count != history.Count)
+        {
+            WriteHistory(kept);
+            _log.Info(isBasePackage
+                ? "开始覆盖 12.27 基础大包：已撤回旧底包与当日包完成状态，完整成功后才会重新记账。"
+                : "开始覆盖当日累计全量包：已撤回旧当日包完成状态，保留 12.27 底包凭据。 ");
+        }
+        if (!isBasePackage) return;
+        try { if (File.Exists(BaseReceiptFile)) File.Delete(BaseReceiptFile); } catch { }
+        try { if (File.Exists(BaselineFile)) File.Delete(BaselineFile); } catch { }
+    }
+
     // 判定 12.27 兜底大包是否「真实装好过」：绝不认 Origin=baseline 的假补记，也绝不认模糊版本/同日兜底记录
     public bool HasBasePackageVerified()
     {
-        if (string.IsNullOrEmpty(ServerTarget) || HasMisNestedServerCore()) return false;
+        if (string.IsNullOrEmpty(ServerTarget) || HasMisNestedServerCore()
+            || !File.Exists(Path.Combine(ServerTarget, "worldserver.exe"))) return false;
         var receipt = JsonUtil.ReadNode(BaseReceiptFile) as JsonObject;
-        if (receipt != null && receipt["baseOk"]?.GetValue<bool>() == true) return true;
+        if (receipt != null && receipt["baseOk"]?.GetValue<bool>() == true)
+        {
+            var digest = NormalizeDigest(receipt["sha256"]?.GetValue<string>() ?? "");
+            if (digest.Length == 0 || string.Equals(digest, ReleaseUpdate.BaseAssetSha256, StringComparison.Ordinal)) return true;
+        }
 
+        // 兼容旧版在线安装成功记录；本地包若无底包凭据，必须有官方 SHA256 才能补认，不能只凭同名文件。
         var realBase = ReadHistory().FirstOrDefault(h =>
             !string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)
-            && ((!string.IsNullOrWhiteSpace(h.Tag) && string.Equals(h.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase))
-                || (!string.IsNullOrWhiteSpace(h.Asset) && string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase))));
+            && (string.Equals(h.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+                || (!string.Equals(h.Tag, "local", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase))
+                || (string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(HistoryDigest(h), ReleaseUpdate.BaseAssetSha256, StringComparison.Ordinal))));
         if (realBase == null) return false;
-        WriteBaseReceipt(realBase.Tag, realBase.Asset, realBase.AssetSize, "legacy-history-verified");
+        WriteBaseReceipt(realBase.Tag, realBase.Asset, realBase.AssetSize, "legacy-history-verified", HistoryDigest(realBase));
         return true;
     }
 
@@ -832,7 +895,7 @@ public sealed class UpdateService
             var date = int.TryParse(saved["date"]?.ToString(), out var n) ? n : 0;
             if (date == 0) date = IntDate(version);
             if (date > 0 || version.Length > 0)
-                return new BaselineState { Version = version, Date = date, At = saved["at"]?.GetValue<string>() ?? "", Source = "baseline.json" };
+                return new BaselineState { Version = version, Date = date, At = saved["at"]?.GetValue<string>() ?? "", Source = BaselineRecordName };
         }
         return ReadDiskRelease();
     }
@@ -955,39 +1018,6 @@ public sealed class UpdateService
         return entry.At;
     }
 
-    private List<ReleaseInfo> DropIgnored(List<ReleaseInfo> list)
-    {
-        var ignored = new HashSet<string>(IgnoredReleases(), StringComparer.OrdinalIgnoreCase);
-        return ignored.Count == 0 ? list : list.Where(r => !ignored.Contains(r.Version)).ToList();
-    }
-
-    // 原版 baselineCovered：被基线覆盖但 history 还没记的补丁，补记成 origin=baseline（不动正在安装时的并发记录）
-    private void RecordBaselineCovered(List<ReleaseInfo> releases, string baselineVersion)
-    {
-        var baseDate = IntDate(baselineVersion);
-        if (baseDate == 0) return;
-        var history = ReadHistory();
-        var doneKeys = new HashSet<string>(history.Where(h => h.AssetKey.Length > 0).Select(h => h.AssetKey), StringComparer.OrdinalIgnoreCase);
-        var doneVersions = new HashSet<string>(history.Where(h => h.Version.Length > 0).Select(h => h.Version), StringComparer.OrdinalIgnoreCase);
-        var doneDates = new HashSet<string>(history.Select(h => IntDate(h.Version)).Where(d => d > 0).Select(d => d.ToString()), StringComparer.Ordinal);
-        var added = new List<UpdateHistoryEntry>();
-        foreach (var r in releases)
-        {
-            if (!r.HasZip || r.Version.Length == 0 || IsBasePackage(r)) continue; // 大包永不参与基线自带补记
-            var patchDate = IntDate(r.Version) != 0 ? IntDate(r.Version) : IntDate(r.PublishedAt);
-            if (patchDate <= 0 || patchDate >= baseDate) continue;
-            //By leewheel 20261224 基线补记只针对带 tag 或同日且晚于资产上传的记录，不拿粗糙日期吞掉后发的包
-            if (doneKeys.Contains(r.AssetKey) || doneVersions.Contains(r.Version) || doneVersions.Contains(r.Tag)) continue;
-            added.Add(new UpdateHistoryEntry { Version = r.Version, Tag = r.Tag, Asset = r.AssetName, AssetSize = r.AssetSize, AssetKey = r.AssetKey, Origin = "baseline", At = DateTime.UtcNow.ToString("o") });
-        }
-        if (added.Count > 0)
-        {
-            history.AddRange(added);
-            WriteHistory(history);
-            _log.Info($"基线补记：{added.Count} 个早于基线的补丁已记为整合包自带（origin=baseline）。");
-        }
-    }
-
     // ---------------------------------------------------------------- 远端：查 GitHub
     public async Task<List<ReleaseInfo>> ListReleasesAsync(int perPage = 100, CancellationToken token = default)
     {
@@ -1083,23 +1113,23 @@ public sealed class UpdateService
         try
         {
             var releases = await ListReleasesAsync(100, token);
-            //By leewheel 20261227 线上发布按版本日期从新到旧排（同日再按资产上传时间），不再依赖 GitHub 接口返回顺序，
-            // 避免「最新（GitHub）」拿到的不是日期最新的那一版（实弹：当前 12-26，却被更早的 12-16 当成最新来要求更新）
             releases = releases
-                .OrderByDescending(r => IntDate(r.Version) != 0 ? IntDate(r.Version) : IntDate(r.PublishedAt))
-                .ThenByDescending(r => ParseTime(r.PublishedAt) ?? DateTime.MinValue)
+                .OrderByDescending(ReleaseSortKey, StringComparer.Ordinal)
+                .ThenByDescending(r => ParseTime(r.AssetUpdatedAt) ?? DateTime.MinValue)
                 .ToList();
             status.Releases = releases.Take(10).ToList();
-            status.Latest = releases.FirstOrDefault();
-            if (releases.Count > 0 && baseline.Date > 0 && ActiveInstallCount == 0)
-            {
-                RecordBaselineCovered(releases, baseline.Version);
-                status.History = ReadHistory();
-            }
-            // 与原版 pendingReleases 口径：有基线日期传基线版本，没有可信基线传空字符串（退回 current 比较，同日不跳过）
-            status.Pending = DropIgnored(BuildQueue(releases, status.History, baseline.Date > 0 ? baseline.Version : "", status.Current,
-                basePackageVerified: HasBasePackageVerified()));
-            _log.Info($"更新判断：当前 {status.Current}，基线 {baseline.Version}({baseline.Source}/{baseline.Date})，已装记录 {status.History.Count} 条 → "
+            status.Latest = releases.FirstOrDefault(r => !IsBasePackage(r) && r.HasZip);
+            var baseVerified = HasBasePackageVerified();
+            var baseRelease = releases.FirstOrDefault(r => IsBasePackage(r) && r.HasZip);
+            if (!baseVerified && baseRelease == null)
+                status.Error = "本机尚未完整安装 12.27 基础大包，但 GitHub 上未找到官方底包下载资产，已停止更新判断。";
+            else if (status.Latest == null)
+                status.Error = "GitHub 上未找到当日累计全量包下载资产，已停止更新判断。";
+
+            // 双包唯一判定入口：底包未完成 → 底包 + 当日包；底包完成 → 仅当日包；当日包完成 → 空队列。
+            status.Pending = BuildQueue(releases, status.History, "", "", basePackageVerified: baseVerified);
+            var dailyCompleted = baseVerified && status.Latest != null && HasDailyPackageCompleted(status.Latest, status.History);
+            _log.Info($"双包更新判断：12.27完整安装={baseVerified}，当日包完整安装={dailyCompleted} → "
                 + (status.Pending.Count == 0 ? "已是最新" : "待装 " + string.Join("、", status.Pending.Select(r => r.Version))));
 
             //By leewheel 20261224 判定依据透明展示：当前版本读自哪个文件、基线是什么、线上包是哪天几点传的、为什么装过/没装过
@@ -1108,17 +1138,12 @@ public sealed class UpdateService
             {
                 "模拟器目录：" + (HasServer ? ServerTarget : "未找到（只检查启动器 exe 同级的 Server 目录）"),
                 $"当前实际版本：{status.Current}（来源：{versionSource}）",
-                $"整合包声明基线：{status.BaselineText}（仅代表整合包打包时的初始声明，用于计算哪些线上补丁已包含，不代表当前实际版本）；历史安装记录 {status.History.Count} 条，最后一条非基线记录：{(lastRec != null ? $"{lastRec.Version}（{lastRec.When}，{lastRec.Asset}）" : "无")}",
-                $"12.27 基础大包凭据：{(status.Pending.Any(IsBasePackage) ? "未验证（待装队列含 1.58GB 基线大包）" : "已验证（不再要求重装基线大包）")}（{BaseReceiptFile}）",
+                $"整合包声明：{status.BaselineText}（仅用于界面展示，不参与更新队列）；历史安装记录 {status.History.Count} 条，最后一条非基线记录：{(lastRec != null ? $"{lastRec.Version}（{lastRec.When}，{lastRec.Asset}）" : "无")}",
+                $"12.27 基础大包：{(baseVerified ? "已完整安装（永久跳过底包，除非明确修复重装或回滚底包）" : "未完整安装（必须先装底包，再装当日包）")}；凭据：{BaseReceiptFile}",
                 status.Latest != null
-                    ? $"线上最新：{status.Latest.Tag} / 包 {status.Latest.AssetName}（{status.Latest.SizeText}，资产上传时间 {FormatLocalTime(status.Latest.AssetUpdatedAt)}）"
-                    : "线上最新：未能读取",
-                //By leewheel 20261227 明确告知：当前实际版本比线上发布更新时不回退、不进待装队列
-                (status.Latest != null && status.Latest.Version.Length > 0 && status.Current.Length > 0
-                    && ReleaseUpdate.CompareVersions(status.Latest.Version, status.Current) < 0
-                        ? $"版本比较：当前实际版本 {status.Current} 高于线上最新发布 {status.Latest.Version}，不回退、不提示降级更新。"
-                        : ""),
-                "判定规则：只读上面这个模拟器目录的版本声明与 Server\\configs 下的更新记录（历史、基线、大包凭据，老 .coa-launcher 记录会自动迁入）；Tag/版本号/同名包安装时间晚于资产上传时间即判已装；比当前实际版本更旧的线上包一律不进待装队列。",
+                    ? $"当日累计全量包：{status.Latest.Tag} / {status.Latest.AssetName}（{status.Latest.SizeText}，资产上传时间 {FormatLocalTime(status.Latest.AssetUpdatedAt)}）；{(dailyCompleted ? "本机指纹匹配且已完整安装" : "本机未完整安装或指纹已变化")}"
+                    : "当日累计全量包：未能读取",
+                "判定规则：GitHub 只有 12.27 底包与当日包。底包未完成则依次安装两包；底包完成后只核对当日包 Tag、SHA256 与资产更新时间；当日包已完整成功则直接判定已最新，不再判断任何旧更新。核心 exe 时间、baseline 与旧补丁记录均不参与过滤。", 
             }.Where(line => !string.IsNullOrEmpty(line)));
         }
         catch (Exception ex)
@@ -1136,164 +1161,99 @@ public sealed class UpdateService
         return status;
     }
 
-    //By leewheel 20261224 待装队列：旧 → 新。
-    // 判定「装过」铁律（解决老大两条实弹：①已装过的又提示可更新 ②拷到没更新的目录反而报已最新）：
-    //   a) Tag 精确相等（COA-UPDATE-yyyyMMddHHmm 精确到分钟）→ 装过；
-    //   b) Version 规范化后相等或等于远端 Tag → 装过；
-    //   c) 资产文件名相同：大小一致（或历史未记大小但安装时间晚于资产最后上传时间）→ 装过；
-    //   d) 纯老记录（无 tag、资产名也不同）：只有「安装时间晚于远端资产最后上传时间」且同日才兜底算装过，
-    //      绝不再用「同一天日期相等就算装过」把同一天后来新发/重传的包误杀成已最新。
-    //By leewheel 20261228 转发到 ReleaseUpdate 的大包/累积包判定（BuildQueue 在 UpdateService 内）
     private static bool IsBasePackage(ReleaseInfo release) => ReleaseUpdate.IsBasePackage(release);
-    private static bool IsCumulativeSinceBase(ReleaseInfo release) => ReleaseUpdate.IsCumulativeSinceBase(release);
+
+    //By leewheel 20261228 双包最终规则：固定的 12.27 底包 + 可多次更新的当日累计全量包。
+    private static string ReleaseSortKey(ReleaseInfo release)
+    {
+        foreach (var text in new[] { release?.Tag, release?.Version, release?.Name, release?.AssetName })
+        {
+            var match = Regex.Match(text ?? "", @"20\d{10}");
+            if (match.Success) return match.Value;
+        }
+        return (ReleaseUpdate.DateOf(release?.Version) ?? ReleaseUpdate.DateOf(release?.PublishedAt) ?? "00000000") + "0000";
+    }
+
+    private static string NormalizeDigest(string digest)
+    {
+        var value = (digest ?? "").Trim();
+        if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) value = value[7..];
+        return Regex.IsMatch(value, "^[0-9a-fA-F]{64}$") ? value.ToLowerInvariant() : "";
+    }
+
+    private static string HistoryDigest(UpdateHistoryEntry entry)
+    {
+        var parts = (entry?.AssetKey ?? "").Split('|');
+        return parts.Length >= 3 ? NormalizeDigest(parts[^1]) : "";
+    }
+
+    private static bool IsBaseHistory(UpdateHistoryEntry entry) =>
+        entry != null
+        && !string.Equals(entry.Origin, "baseline", StringComparison.OrdinalIgnoreCase)
+        && (string.Equals(entry.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(entry.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>当日包是否完整成功：优先 SHA256；老记录无指纹时才用 Tag + 资产名 + 大小 + 上传/安装时间兼容。</summary>
+    public static bool HasDailyPackageCompleted(ReleaseInfo release, IReadOnlyList<UpdateHistoryEntry> history)
+    {
+        if (release == null || IsBasePackage(release)) return false;
+        var remoteDigest = NormalizeDigest(release.AssetDigest);
+        var uploadedAt = ParseTime(release.AssetUpdatedAt);
+        foreach (var item in history ?? new List<UpdateHistoryEntry>())
+        {
+            if (item == null || string.Equals(item.Origin, "baseline", StringComparison.OrdinalIgnoreCase) || IsBaseHistory(item)) continue;
+            var itemDigest = HistoryDigest(item);
+            var sizeMatches = item.AssetSize <= 0 || release.AssetSize <= 0 || item.AssetSize == release.AssetSize;
+            if (remoteDigest.Length > 0 && itemDigest.Length > 0)
+            {
+                // 同指纹即同一份内容，即使 Tag 改名也不重装；同 Tag 不同指纹则必须重装。
+                if (sizeMatches && string.Equals(remoteDigest, itemDigest, StringComparison.Ordinal)) return true;
+                continue;
+            }
+
+            var tagMatches = !string.IsNullOrWhiteSpace(item.Tag)
+                && !string.Equals(item.Tag, "local", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.Tag, release.Tag, StringComparison.OrdinalIgnoreCase);
+            var assetMatches = !string.IsNullOrWhiteSpace(item.Asset) && !string.IsNullOrWhiteSpace(release.AssetName)
+                && string.Equals(item.Asset.Trim(), release.AssetName.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (!sizeMatches || !tagMatches || !assetMatches) continue;
+
+            var installedAt = ParseTime(item.At);
+            if (uploadedAt == null || installedAt == null || installedAt.Value.AddMinutes(2) < uploadedAt.Value) continue;
+            return true;
+        }
+        return false;
+    }
 
     public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false, bool basePackageVerified = false)
     {
-        static DateTime? ParseIso(string s) =>
-            DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt.ToUniversalTime() : null;
+        _ = baseline;
+        _ = current;
+        _ = respectCoverage;
+        var usable = (releases ?? new List<ReleaseInfo>()).Where(r => r != null && r.HasZip).ToList();
+        var baseRelease = usable.Where(IsBasePackage).OrderByDescending(ReleaseSortKey, StringComparer.Ordinal).FirstOrDefault();
+        var dailyRelease = usable.Where(r => !IsBasePackage(r)).OrderByDescending(ReleaseSortKey, StringComparer.Ordinal).FirstOrDefault();
+        var queue = new List<ReleaseInfo>();
 
-        bool Done(ReleaseInfo release, string patchDate)
+        if (!basePackageVerified)
         {
-            if (ignoreHistory) return false;
-            if (IsBasePackage(release))
-            {
-                //By leewheel 20261228 与 HasBasePackageVerified() 口径统一：
-                // 本地 zip / 在线安装成功后写下的 base-package.ok.json 凭据同样算「大包已装」；
-                // 否则玩家用本地 zip 装完 12.27 大包后，待装队列仍会反复要求重下 1.58GB 基线包。
-                if (basePackageVerified) return true;
-                // 大包只认「非 baseline 补记 + 精确 Tag 或精确资产名」，不走 Version 模糊匹配与同日兜底
-                foreach (var item in history)
-                {
-                    if (string.Equals(item.Origin, "baseline", StringComparison.OrdinalIgnoreCase)) continue;
-                    var tagMatch = !string.IsNullOrWhiteSpace(item.Tag) && string.Equals(item.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase);
-                    var assetMatch = !string.IsNullOrWhiteSpace(item.Asset) && string.Equals(item.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase);
-                    if (!tagMatch && !assetMatch) continue;
-                    var assetUpBase = ParseIso(release.AssetUpdatedAt);
-                    var installedAtBase = ParseIso(item.At);
-                    if (assetUpBase != null && installedAtBase != null && assetUpBase.Value > installedAtBase.Value.AddMinutes(2)
-                        && item.AssetSize > 0 && item.AssetSize != release.AssetSize)
-                        continue;
-                    return true;
-                }
-                return false;
-            }
-            var assetUploadedAt = ParseIso(release.AssetUpdatedAt);
-            foreach (var item in history)
-            {
-                // a) Tag 精确匹配（排除本地包占位 tag）
-                if (!string.IsNullOrWhiteSpace(item.Tag) && !string.Equals(item.Tag, "local", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(item.Tag, release.Tag, StringComparison.OrdinalIgnoreCase))
-                {
-                    // 同 tag 但资产后来覆盖重传（远端资产上传时间晚于安装时间，且大小/指纹明显不同）才提示重装
-                    var installedAt = ParseIso(item.At);
-                    if (assetUploadedAt != null && installedAt != null && assetUploadedAt.Value > installedAt.Value.AddMinutes(2)
-                        && item.AssetSize > 0 && item.AssetSize != release.AssetSize)
-                        continue;
-                    return true;
-                }
-                // b) Version 精确匹配
-                var itemVer = ReleaseUpdate.NormalizeVersion(item.Version);
-                var relVer = ReleaseUpdate.NormalizeVersion(release.Version);
-                if (!string.IsNullOrWhiteSpace(itemVer) && itemVer.Length >= 6
-                    && (string.Equals(itemVer, relVer, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(item.Version?.Trim(), release.Tag, StringComparison.OrdinalIgnoreCase)))
-                    return true;
-
-                // c) 资产文件名相同
-                if (!string.IsNullOrWhiteSpace(item.Asset) && !string.IsNullOrWhiteSpace(release.AssetName)
-                    && string.Equals(item.Asset.Trim(), release.AssetName.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    if (item.AssetSize > 0 && item.AssetSize == release.AssetSize) return true;
-                    var installedAt = ParseIso(item.At);
-                    if (assetUploadedAt == null || installedAt == null) return true;   // 无精确时间信息时同名即视为同一份包
-                    if (installedAt.Value >= assetUploadedAt.Value.AddMinutes(-2)) return true; // 安装时间晚于该资产最后一次上传 → 装的就是这份
-                    // 安装早于资产最后一次上传 → 同名资产之后被覆盖重传过，继续往下让其它条件决定
-                }
-
-                // d) 纯老记录最后兜底（仅限无 tag 且无资产名的纯老记录，且同日 + 安装时间晚于资产最后上传时间；
-                //    有 tag 或资产名的记录绝不走同日猜测，避免同日不同分钟的 tag（如大包 COA-UPDATE-202612280709 与当日增量）互相误吞）
-                if (string.IsNullOrWhiteSpace(item.AssetKey) && string.IsNullOrWhiteSpace(item.Tag) && string.IsNullOrWhiteSpace(item.Asset)
-                    && !string.IsNullOrEmpty(patchDate) && IntDateStr(item.Version) == patchDate)
-                {
-                    var installedAt = ParseIso(item.At);
-                    if (assetUploadedAt == null || (installedAt != null && installedAt.Value >= assetUploadedAt.Value.AddMinutes(-2)))
-                        return true;
-                }
-            }
-            return false;
+            // 底包未完整安装：当日包旧记录一律不可信，必须底包 → 当日包。
+            if (baseRelease != null) queue.Add(baseRelease);
+            if (dailyRelease != null) queue.Add(dailyRelease);
+            return queue;
         }
 
-        static string IntDateStr(string text) => ReleaseUpdate.DateOf(text) ?? "";
-
-        static string DateOfRelease(ReleaseInfo release) =>
-            ReleaseUpdate.DateOf(release.Version) ?? ReleaseUpdate.DateOf(release.AssetName) ?? ReleaseUpdate.DateOf(release.PublishedAt);
-
-        var baseDate = ReleaseUpdate.DateOf(baseline);
-        var currentDate = string.IsNullOrWhiteSpace(current) ? null : ReleaseUpdate.DateOf(current);
-
-        var ordered = releases
-            .Select((release, index) => (release, index))
-            .Where(pair =>
-            {
-                var release = pair.release;
-                var patchDate = DateOfRelease(release);
-                if (string.IsNullOrWhiteSpace(release.Version)) return false;   // 没有版本号无从比较
-                if (Done(release, patchDate)) return false;                     // 装过了
-                if (!release.HasZip) return false;                              // 没有 zip 无从安装
-                //By leewheel 20261228 兜底大包规则（老大定）：没装过大包必先装大包，再装后续增量包。
-                // 大包是否待装只看 Done(装过没有)，不受 baseline/current 日期比较过滤，保证不被“日期较旧”误跳过。
-                if (IsBasePackage(release)) return true;
-                //End By leewheel
-                if (baseDate != null && patchDate != null && string.CompareOrdinal(patchDate, baseDate) < 0) return false; // 整合包已自带
-                //By leewheel 20261227 实弹：当前实际版本已经是 2026.12.26，线上最新发布却是更早的 2026.12.16，旧逻辑只在「没有基线」时才和当前版本比，
-                // 有基线时只按基线过滤，于是把比当前版本更旧的包又塞进待装队列，界面提示「发现 1 个更新包待安装」，等于要求玩家往低版本更新。
-                // 修复：无论有没有基线，只要线上包的日期严格早于当前实际版本日期，一律不进待装队列；同一天发布的仍允许（重传修复包当日可重装）。
-                if (!string.IsNullOrWhiteSpace(current))
-                {
-                    if (currentDate != null && patchDate != null)
-                    {
-                        if (string.CompareOrdinal(patchDate, currentDate) < 0) return false;
-                    }
-                    else if (currentDate == null && patchDate == null && ReleaseUpdate.CompareVersions(release.Version, current) <= 0)
-                    {
-                        return false;
-                    }
-                }
-                //End By leewheel
-                return true;
-            })
-            //By leewheel 20261228 兜底大包永远排最前；其余增量包按发布时间旧 → 新（同刻按 GitHub 返回顺序反排）
-            .OrderByDescending(pair => IsBasePackage(pair.release))
-            .ThenBy(pair => ParseTime(pair.release.PublishedAt) ?? DateTime.MinValue)
-            .ThenByDescending(pair => pair.index)
-            .ToList();
-
-        //By leewheel 20261214 累积包裁剪：取“最靠后”那个带覆盖声明的包，只砍它**前面**、且被它涵盖的补丁；
-        // 它自己必须留在队列里（之前把累积包自己一起砍掉，空目录就误报“已是最新”）。
-        var coverAt = -1;
-        if (respectCoverage)
-            for (var i = ordered.Count - 1; i >= 0; i--)
-                if (ordered[i].release.Coverage > 0 || IsCumulativeSinceBase(ordered[i].release)) { coverAt = i; break; }
-        if (respectCoverage && coverAt > 0)
-        {
-            var cover = ordered[coverAt].release.Coverage;
-            var sinceBase = IsCumulativeSinceBase(ordered[coverAt].release);
-            var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < coverAt; i++)
-            {
-                var release = ordered[i].release;
-                if (IsBasePackage(release)) continue; // 兜底大包永不参与覆盖裁剪
-                if (sinceBase) { drop.Add(release.Version); continue; } // 已包含 12.28 起全部改动的累积包：跳过更早的非大包补丁
-                if (cover == 1) { drop.Add(release.Version); continue; }
-                var patchDate = DateOfRelease(release);
-                if (patchDate != null && string.CompareOrdinal(patchDate, cover.ToString(CultureInfo.InvariantCulture)) >= 0)
-                    drop.Add(release.Version);
-            }
-            if (drop.Count > 0) ordered = ordered.Where(pair => !drop.Contains(pair.release.Version)).ToList();
-        }
-
-        return ordered.Take(30).Select(pair => pair.release).ToList();
+        // 底包已完成：只判断当日包；当日包已完整完成则直接空队列，不再判断任何旧更新。
+        if (dailyRelease != null && (ignoreHistory || !HasDailyPackageCompleted(dailyRelease, history))) queue.Add(dailyRelease);
+        return queue;
     }
+
+    // 安装会改变磁盘内容，先撤回对应成功状态；中途失败就不会留下“装坏了却显示已完成”。
+    public static List<UpdateHistoryEntry> PruneHistoryForPackageInstall(IReadOnlyList<UpdateHistoryEntry> history, bool isBasePackage)
+        => (history ?? new List<UpdateHistoryEntry>())
+            .Where(h => string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)
+                || (!isBasePackage && IsBaseHistory(h)))
+            .ToList();
 
     //By leewheel 20261214 GitHub 的 published_at（ISO8601）→ DateTime，解析失败返回 null
     private static DateTime? ParseTime(string text) =>
@@ -1302,27 +1262,27 @@ public sealed class UpdateService
     private static string FormatLocalTime(string iso) =>
         ParseTime(iso) is { } dt ? dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "未知";
 
-    //By leewheel 20261224 强制更新队列（原版 queueUpTo 语义）：
-    // 目标那一版一定重装；目标之前的只补没装过的；比目标新的不装；不点名目标（装最新）时启用累积包覆盖裁剪
+    //By leewheel 20261228 修复/重装也走双包规则：选底包就只重装底包；选当日包时，底包无效才先补底包。
     public List<ReleaseInfo> BuildForceQueue(List<ReleaseInfo> releases, string targetVersion)
     {
-        var history = ReadHistory();
         targetVersion = (targetVersion ?? "").Trim();
-        var all = BuildQueue(releases, new List<UpdateHistoryEntry>(), "", "", respectCoverage: string.IsNullOrEmpty(targetVersion), ignoreHistory: true)
-            .OrderByDescending(r => IsBasePackage(r))
-            .ThenBy(r => ParseTime(r.PublishedAt) ?? DateTime.MinValue).ToList();
-        if (all.Count == 0) return all;
-        var target = targetVersion.Length > 0 ? all.FirstOrDefault(r => r.Version == targetVersion) : all[all.Count - 1];
+        var usable = (releases ?? new List<ReleaseInfo>()).Where(r => r != null && r.HasZip).ToList();
+        var baseRelease = usable.FirstOrDefault(IsBasePackage);
+        var dailyRelease = usable.Where(r => !IsBasePackage(r)).OrderByDescending(ReleaseSortKey, StringComparer.Ordinal).FirstOrDefault();
+        var target = targetVersion.Length == 0
+            ? dailyRelease
+            : usable.FirstOrDefault(r => string.Equals(r.Version, targetVersion, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.Tag, targetVersion, StringComparison.OrdinalIgnoreCase));
         if (target == null) return new List<ReleaseInfo>();
-        var targetDate = ReleaseUpdate.DateOf(target.PublishedAt) ?? ReleaseUpdate.DateOf(target.Version);
-        var keep = all.Where(r =>
+
+        var queue = new List<ReleaseInfo>();
+        if (IsBasePackage(target)) queue.Add(target);
+        else
         {
-            var date = ReleaseUpdate.DateOf(r.PublishedAt) ?? ReleaseUpdate.DateOf(r.Version);
-            if (targetDate != null && date != null && string.CompareOrdinal(date, targetDate) > 0) return false;
-            if (string.Equals(r.Version, target.Version, StringComparison.Ordinal)) return true;
-            return !BuildQueue(new List<ReleaseInfo> { r }, history, "", "", false).Any(x => x.Version == r.Version);
-        }).ToList();
-        return keep;
+            if (!HasBasePackageVerified() && baseRelease != null) queue.Add(baseRelease);
+            queue.Add(target);
+        }
+        return queue;
     }
 
     private string ReadBotsVersion()
@@ -1362,8 +1322,13 @@ public sealed class UpdateService
             notify?.Invoke("检测到尚未安装 12.27 基础大包，将先自动下载安装基础大包（约 1.58 GB），再接着安装所选更新…");
         }
 
-        // LINQ OrderByDescending 是稳定排序：大包提到最前，其余非大包保持原有先后顺序不变
-        return clean.OrderByDescending(IsBasePackage).ToList();
+        // 最终安装队列最多两个包：12.27 底包（仅未完成或用户明确修复重装时）→ 最新当日累计全量包。
+        var baseItem = clean.FirstOrDefault(IsBasePackage);
+        var dailyItem = clean.Where(r => !IsBasePackage(r)).OrderByDescending(ReleaseSortKey, StringComparer.Ordinal).FirstOrDefault();
+        var result = new List<ReleaseInfo>();
+        if (baseItem != null) result.Add(baseItem);
+        if (dailyItem != null) result.Add(dailyItem);
+        return result;
     }
 
     public async Task<string> InstallQueueAsync(IReadOnlyList<ReleaseInfo> queue,
@@ -1410,6 +1375,7 @@ public sealed class UpdateService
             if (layout.Tasks.Count == 0)
                 throw new InvalidOperationException($"更新包 {release.Version} 里找不到服务端或客户端内容。");
             var backup = Path.Combine(BackupRoot, $"{stamp}-{index}");
+            PreparePackageInstall(IsBasePackage(release));
             var (serverFiles, clientFiles, sqlNote) = await ApplyLayoutAsync(layout, backup, token, progress,
                 basePct + span * 0.45, basePct + span * 0.97, release.Version, "在线更新").ConfigureAwait(false);
 
@@ -1428,7 +1394,7 @@ public sealed class UpdateService
             });
             WriteRollbackStamp(backup, release.Version, release.Tag, release.AssetName, entryAt);
             if (IsBasePackage(release))
-                WriteBaseReceipt(release.Tag, release.AssetName, release.AssetSize, "online-install-verified");
+                WriteBaseReceipt(release.Tag, release.AssetName, release.AssetSize, "online-install-verified", release.AssetDigest);
             installed.Add(release.Version);
             if (!string.IsNullOrEmpty(sqlNote)) sqlNotes.Add($"{release.Version}：{sqlNote}");
             _log.Info($"更新包安装完成：{release.Version}（服务端 {serverFiles} 个 / 客户端 {clientFiles} 个" + (sqlNote.Length > 0 ? $"，{sqlNote}" : "") + $"，备份 {backup}）");
@@ -1463,16 +1429,18 @@ public sealed class UpdateService
         await DownloadAsync(release, target, notify, token);
     }
 
+    private static async Task<string> ComputeSha256Async(string path, CancellationToken token)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, true);
+        var hash = await System.Security.Cryptography.SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
     private static async Task<bool> VerifySha256Async(string path, string expectDigest, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(expectDigest)) return true;
-        try
-        {
-            var expect = expectDigest.Replace("sha256:", "", StringComparison.OrdinalIgnoreCase).Trim();
-            await using var stream = File.OpenRead(path);
-            var hash = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, token));
-            return hash.Equals(expect, StringComparison.OrdinalIgnoreCase);
-        }
+        var expect = NormalizeDigest(expectDigest);
+        if (expect.Length == 0) return true;
+        try { return string.Equals(await ComputeSha256Async(path, token).ConfigureAwait(false), expect, StringComparison.Ordinal); }
         catch { return false; }
     }
 
@@ -2296,19 +2264,18 @@ public sealed class UpdateService
         Interlocked.Increment(ref ActiveInstallCount);
         try
         {
-        //By leewheel 20261228 本地 zip 铁律门禁：非大包 zip 而本机未装好 12.27 大包时，先自动在线下载安装大包，再装本地包
-        bool isLocalBaseZip = false;
-        using (var probe = System.IO.Compression.ZipFile.OpenRead(zipPath))
-        {
-            isLocalBaseZip = string.Equals(Path.GetFileName(zipPath), ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)
-                || probe.Entries.Any(e => (e.FullName.Equals("server/worldserver.exe", StringComparison.OrdinalIgnoreCase)
-                                           || e.FullName.EndsWith("/server/worldserver.exe", StringComparison.OrdinalIgnoreCase))
-                                          && e.Length == ReleaseUpdate.BaseCoreExeSize);
-        }
+        //By leewheel 20261228 本地包身份只认官方 SHA256，不再用文件名或 worldserver.exe 大小冒充 12.27 底包。
+        progress?.Report(("正在计算本地更新包 SHA256，确认包身份…", 1));
+        var zipDigest = await ComputeSha256Async(zipPath, token).ConfigureAwait(false);
+        var namedBase = string.Equals(Path.GetFileName(zipPath), ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase);
+        var isLocalBaseZip = string.Equals(zipDigest, ReleaseUpdate.BaseAssetSha256, StringComparison.OrdinalIgnoreCase);
+        if (namedBase && !isLocalBaseZip)
+            throw new InvalidOperationException("所选文件虽然命名为 12.27 基础大包，但 SHA256 与官方底包不一致，已拒绝写入底包完成凭据。请重新下载官方 12.27 完整包。 ");
+
+        EnsureRecordsMigrated();
+        ReconcileBasePackageState();
         if (!isLocalBaseZip && !HasBasePackageVerified())
         {
-            EnsureRecordsMigrated();
-        ReconcileBasePackageState();
             if (!HasBasePackageVerified())
             {
                 progress?.Report(("本机未装好 12.27 基础大包，先自动下载安装基础大包…", 0));
@@ -2332,6 +2299,7 @@ public sealed class UpdateService
         if (layout.Tasks.Count == 0)
             throw new InvalidOperationException("这个 zip 里找不到服务端（worldserver.exe / configs）或客户端（Data）内容，不是整合包更新包。");
         var version = ReleaseUpdate.NormalizeVersion(Path.GetFileNameWithoutExtension(zipPath));
+        PreparePackageInstall(isLocalBaseZip);
         var (serverFiles, clientFiles, sqlNote) = await ApplyLayoutAsync(layout, backup, token, progress, 45, 97, version, "本地包更新").ConfigureAwait(false);
 
         var zipSize = new FileInfo(zipPath).Length;
@@ -2341,14 +2309,14 @@ public sealed class UpdateService
             Tag = "local",
             Asset = Path.GetFileName(zipPath),
             AssetSize = zipSize,
-            AssetKey = $"{Path.GetFileName(zipPath)}|{zipSize}|",
+            AssetKey = $"{Path.GetFileName(zipPath)}|{zipSize}|sha256:{zipDigest}",
             Origin = "zip",
             ServerFiles = serverFiles,
             ClientFiles = clientFiles,
         });
         WriteRollbackStamp(backup, version, "local", Path.GetFileName(zipPath), entryAt);
         if (isLocalBaseZip)
-            WriteBaseReceipt("local", Path.GetFileName(zipPath), zipSize, "local-zip-verified");
+            WriteBaseReceipt("local", Path.GetFileName(zipPath), zipSize, "local-zip-verified", zipDigest);
         WriteBaselineAdvance(version);
         try { Directory.Delete(temp, true); } catch { }
         _log.Info($"本地更新包已安装：{zipPath}（服务端 {serverFiles} / 客户端 {clientFiles}，备份 {backup}）");
@@ -2363,7 +2331,7 @@ public sealed class UpdateService
 
     //By leewheel 20261227 手动补导数据库 SQL（更新页「补导数据库 SQL」按钮）：
     //  支持选更新包 zip（只抽其中的 SQL 与 dbcheck 清单，不重下、不换其他文件）、SQL 目录本身或含 SQL 的整合包目录；
-    //  同样走 coa_launcher_sql_log 去重、失败立即中止、逐条写 sql-import.log。
+    //  同样走 coa_launcher_sql_log 去重、失败立即中止、逐条写 sql-import.dont-delete.log。
     public async Task<string> ImportSqlStandaloneAsync(string sourcePath, IProgress<(string message, double percent)> progress, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(sourcePath)) throw new InvalidOperationException("没有选择 SQL 来源。");
@@ -2698,11 +2666,25 @@ public sealed class UpdateService
             });
         }
         var undoneText = hit != null ? hit.Version : version;
-        if (hit != null)
+        var stampTag = stamp?["tag"]?.GetValue<string>() ?? "";
+        var stampAsset = stamp?["asset"]?.GetValue<string>() ?? "";
+        var isBaseRollback = IsBaseHistory(hit)
+            || string.Equals(stampTag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(stampAsset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase);
+        if (isBaseRollback)
+        {
+            // 回滚底包后，当日全量包的文件与 SQL 状态也随之失效；底包凭据必须撤销，下次严格按底包 → 当日包重装。
+            var kept = PruneHistoryForPackageInstall(history, true);
+            WriteHistory(kept);
+            try { if (File.Exists(BaseReceiptFile)) File.Delete(BaseReceiptFile); } catch { }
+            try { if (File.Exists(BaselineFile)) File.Delete(BaselineFile); } catch { }
+            _log.Info("回滚对象为 12.27 基础大包：底包凭据与全部当日包完成状态已撤销。 ");
+        }
+        else if (hit != null)
         {
             history.Remove(hit);
             WriteHistory(history);
-            _log.Info($"回滚已撤销更新记录：{hit.Version}（{hit.At}）");
+            _log.Info($"回滚已撤销当日包更新记录：{hit.Version}（{hit.At}）");
         }
         ReconcileBaseline();
 

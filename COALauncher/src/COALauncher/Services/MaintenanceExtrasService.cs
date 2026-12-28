@@ -146,9 +146,14 @@ public sealed class MaintenanceExtrasService
 
         string GetVersionFromLastUpdate()
         {
-            //By leewheel 20261228 更新记录迁到 Server\configs，老 .coa-launcher 位置兼容回落
-            var file = new[] { Path.Combine(Root, "configs", "last-update.json"), Path.Combine(Root, "..", ".coa-launcher", "last-update.json") }
-                .FirstOrDefault(System.IO.File.Exists);
+            //By leewheel 20261228 优先 Server\configs\last-update.dont-delete.json，旧命名兼容回落。
+            var file = new[]
+            {
+                Path.Combine(Root, "configs", "last-update.dont-delete.json"),
+                Path.Combine(Root, "configs", "last-update.json"),
+                Path.Combine(Root, "..", ".coa-launcher", "last-update.dont-delete.json"),
+                Path.Combine(Root, "..", ".coa-launcher", "last-update.json")
+            }.FirstOrDefault(System.IO.File.Exists);
             if (string.IsNullOrEmpty(file)) return "";
             var o = JsonUtil.ReadNode(file) as System.Text.Json.Nodes.JsonObject;
             return o?["version"]?.GetValue<string>() ?? o?["tag"]?.GetValue<string>() ?? "";
