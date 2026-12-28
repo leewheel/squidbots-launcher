@@ -139,6 +139,7 @@ public static class ReleaseUpdate
     //By leewheel 20261228 常驻 GitHub 的 1.58 GB 兜底大包身份（tag 与资产名固定，绝不改名、绝不删 Release、绝不改 zip 字节）
     public const string BaseReleaseTag = "COA-UPDATE-202612280709";
     public const string BaseAssetName = "CoA-Update-2026.12.27-full.zip";
+    public const long BaseCoreExeSize = 97714688L; // 12.27 full zip 内 server/worldserver.exe 精确字节数，用于识别本地 zip 是否为大包
 
     public static bool IsBasePackage(ReleaseInfo release)
     {
@@ -640,6 +641,97 @@ public sealed class UpdateService
     }
 
     private string BaselineFile => Path.Combine(StateDir, "baseline.json");
+    private string BaseReceiptFile => Path.Combine(StateDir, "base-package.ok.json");
+
+    //By leewheel 20261228 检测旧版启动器错拷：worldserver.exe 落到了 Server\server\ 下而没覆盖 Server\worldserver.exe
+    public bool HasMisNestedServerCore()
+    {
+        if (string.IsNullOrEmpty(ServerTarget)) return false;
+        return File.Exists(Path.Combine(ServerTarget, "server", "worldserver.exe"))
+            || File.Exists(Path.Combine(ServerTarget, "server", "authserver.exe"));
+    }
+
+    private void WriteBaseReceipt(string tag, string asset, long size, string source)
+    {
+        try
+        {
+            Directory.CreateDirectory(StateDir);
+            JsonUtil.WriteNode(BaseReceiptFile, new JsonObject
+            {
+                ["baseOk"] = true,
+                ["tag"] = tag ?? "",
+                ["asset"] = asset ?? "",
+                ["assetSize"] = size,
+                ["source"] = source ?? "",
+                ["at"] = DateTime.UtcNow.ToString("o"),
+            });
+        }
+        catch (Exception ex) { _log.Warn("写大包安装凭据失败：" + ex.Message); }
+    }
+
+    // 判定 12.27 兜底大包是否「真实装好过」：绝不认 Origin=baseline 的假补记，也绝不认模糊版本/同日兜底记录
+    public bool HasBasePackageVerified()
+    {
+        if (string.IsNullOrEmpty(ServerTarget) || HasMisNestedServerCore()) return false;
+        var receipt = JsonUtil.ReadNode(BaseReceiptFile) as JsonObject;
+        if (receipt != null && receipt["baseOk"]?.GetValue<bool>() == true) return true;
+
+        var realBase = ReadHistory().FirstOrDefault(h =>
+            !string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)
+            && ((!string.IsNullOrWhiteSpace(h.Tag) && string.Equals(h.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(h.Asset) && string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase))));
+        if (realBase == null) return false;
+        WriteBaseReceipt(realBase.Tag, realBase.Asset, realBase.AssetSize, "legacy-history-verified");
+        return true;
+    }
+
+    // 每次检查更新前自愈：发现错拷 Server\server 或大包只有假补记时，清理假历史并把错拷目录隔离到备份区（不直接删），
+    // 让 BuildQueue 重新把 12.27 大包和受影响的后续增量包按正确顺序排进待装队列。
+    private void ReconcileBasePackageState()
+    {
+        try
+        {
+            var misNested = HasMisNestedServerCore();
+            if (misNested)
+            {
+                var history = ReadHistory();
+                // 错拷发生时之后安装的增量包也可能只拷进了嵌套目录 / 写了假成功历史，一并撤掉非 baseline 更新记录让其重排
+                var kept = history.Where(h => string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (kept.Count != history.Count)
+                {
+                    WriteHistory(kept);
+                    _log.Warn($"大包自愈：检测到 Server\\server\\worldserver.exe 错拷残留，已撤回 {history.Count - kept.Count} 条不可信的非基线安装记录，重排更新队列。");
+                }
+                try { if (File.Exists(BaseReceiptFile)) File.Delete(BaseReceiptFile); } catch { }
+                var bfile = BaselineFile;
+                try { if (File.Exists(bfile)) File.Delete(bfile); } catch { }   // 让 baseline 回到磁盘 RELEASE.json，后续包不被日期误过滤
+
+                // 把错拷的 Server\server 目录挪到 Backups\misnested-quarantine（保留可回滚，绝不直接删玩家文件），否则 HasMisNestedServerCore 永远为真
+                if (File.Exists(Path.Combine(ServerTarget, "worldserver.exe")))
+                {
+                    var badDir = Path.Combine(ServerTarget, "server");
+                    var quarantineRoot = Path.Combine(LauncherRoot, "Backups", "misnested-quarantine", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                    Directory.CreateDirectory(quarantineRoot);
+                    try
+                    {
+                        Directory.Move(badDir, Path.Combine(quarantineRoot, "server"));
+                        _log.Warn("大包自愈：已把错拷目录 Server\\server 挪到备份隔离区 " + quarantineRoot);
+                    }
+                    catch (Exception ex) { _log.Error("移动错拷目录失败：" + ex.Message); }
+                }
+            }
+            else
+            {
+                // 清掉大包 baseline 假记录；若 HasBasePackageVerified 仍 false，顺带清掉大包同名假记录（BuildQueue 大包分支本身已忽略）
+                var history = ReadHistory();
+                var kept = history.Where(h => !(string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase)
+                    && (string.Equals(h.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(h.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)))).ToList();
+                if (kept.Count != history.Count) WriteHistory(kept);
+            }
+        }
+        catch (Exception ex) { _log.Warn("大包状态自愈检查异常（已忽略，不影响继续）：" + ex.Message); }
+    }
 
     public BaselineState ReadBaseline()
     {
@@ -676,6 +768,9 @@ public sealed class UpdateService
         var kept = history.Where(item =>
         {
             if (!string.Equals(item.Origin, "baseline", StringComparison.OrdinalIgnoreCase)) return true;
+            //By leewheel 20261228 兜底大包永不属于「整合包自带」，清掉历史被误补记的 baseline 假记录
+            if (string.Equals(item.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)) return false;
             var stamp = Math.Max(IntDate(item.Version), IntDate(item.At));
             return !(stamp > disk.Date);
         }).ToList();
@@ -787,8 +882,8 @@ public sealed class UpdateService
         var added = new List<UpdateHistoryEntry>();
         foreach (var r in releases)
         {
-            if (!r.HasZip || r.Version.Length == 0) continue;
-            var patchDate = IntDate(r.PublishedAt) != 0 ? IntDate(r.PublishedAt) : IntDate(r.Version);
+            if (!r.HasZip || r.Version.Length == 0 || IsBasePackage(r)) continue; // 大包永不参与基线自带补记
+            var patchDate = IntDate(r.Version) != 0 ? IntDate(r.Version) : IntDate(r.PublishedAt);
             if (patchDate <= 0 || patchDate >= baseDate) continue;
             //By leewheel 20261224 基线补记只针对带 tag 或同日且晚于资产上传的记录，不拿粗糙日期吞掉后发的包
             if (doneKeys.Contains(r.AssetKey) || doneVersions.Contains(r.Version) || doneVersions.Contains(r.Tag)) continue;
@@ -876,6 +971,7 @@ public sealed class UpdateService
     public async Task<ReleaseStatus> CheckAsync(CancellationToken token = default)
     {
         ReconcileBaseline();
+        ReconcileBasePackageState();
         var status = new ReleaseStatus { Repack = ReadRepack() };
         var baseline = ReadBaseline();
         status.InstalledRecorded = LastRecordedVersion();
@@ -965,6 +1061,24 @@ public sealed class UpdateService
         bool Done(ReleaseInfo release, string patchDate)
         {
             if (ignoreHistory) return false;
+            if (IsBasePackage(release))
+            {
+                // 大包只认「非 baseline 补记 + 精确 Tag 或精确资产名」，不走 Version 模糊匹配与同日兜底
+                foreach (var item in history)
+                {
+                    if (string.Equals(item.Origin, "baseline", StringComparison.OrdinalIgnoreCase)) continue;
+                    var tagMatch = !string.IsNullOrWhiteSpace(item.Tag) && string.Equals(item.Tag, ReleaseUpdate.BaseReleaseTag, StringComparison.OrdinalIgnoreCase);
+                    var assetMatch = !string.IsNullOrWhiteSpace(item.Asset) && string.Equals(item.Asset, ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase);
+                    if (!tagMatch && !assetMatch) continue;
+                    var assetUpBase = ParseIso(release.AssetUpdatedAt);
+                    var installedAtBase = ParseIso(item.At);
+                    if (assetUpBase != null && installedAtBase != null && assetUpBase.Value > installedAtBase.Value.AddMinutes(2)
+                        && item.AssetSize > 0 && item.AssetSize != release.AssetSize)
+                        continue;
+                    return true;
+                }
+                return false;
+            }
             var assetUploadedAt = ParseIso(release.AssetUpdatedAt);
             foreach (var item in history)
             {
@@ -1014,7 +1128,7 @@ public sealed class UpdateService
         static string IntDateStr(string text) => ReleaseUpdate.DateOf(text) ?? "";
 
         static string DateOfRelease(ReleaseInfo release) =>
-            ReleaseUpdate.DateOf(release.PublishedAt) ?? ReleaseUpdate.DateOf(release.Version);
+            ReleaseUpdate.DateOf(release.Version) ?? ReleaseUpdate.DateOf(release.AssetName) ?? ReleaseUpdate.DateOf(release.PublishedAt);
 
         var baseDate = ReleaseUpdate.DateOf(baseline);
         var currentDate = string.IsNullOrWhiteSpace(current) ? null : ReleaseUpdate.DateOf(current);
@@ -1128,6 +1242,32 @@ public sealed class UpdateService
     }
 
     // ---------------------------------------------------------------- 安装待装队列
+    //By leewheel 20261228 铁律门禁：任何在线更新入口（全部安装 / 单包「安装所选版本」/ 修复重装）只要含非大包更新，
+    // 而本机没有 12.27 大包真实安装凭据，强制把线上 12.27 大包插到队列第一位；拉不到大包信息直接抛错拒绝装增量。
+    private async Task<List<ReleaseInfo>> EnforceBasePackageFirstAsync(IReadOnlyList<ReleaseInfo> queue, Action<string> notify, CancellationToken token)
+    {
+        var clean = queue.Where(r => r != null && r.HasZip)
+            .GroupBy(r => (r.Tag ?? "") + "|" + (r.AssetName ?? ""), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First()).ToList();
+
+        if (clean.Count(r => !IsBasePackage(r)) > 0 && !HasBasePackageVerified())
+        {
+            var releases = await ListReleasesAsync(100, token).ConfigureAwait(false);
+            var baseRel = releases.FirstOrDefault(IsBasePackage);
+            if (baseRel == null)
+                throw new InvalidOperationException(
+                    "检测到本机尚未成功安装 12.27 基础大包。为防止文件与数据库版本错位，必须先装基础大包再装后续增量包；\n" +
+                    "但当前未能从 GitHub 获取 12.27 基础大包（" + ReleaseUpdate.BaseAssetName + "）的下载信息，已中止本次增量安装。请检查网络后重试。");
+            clean.RemoveAll(IsBasePackage);
+            clean.Insert(0, baseRel);
+            _log.Info("大包门禁：未检测到 12.27 大包真实安装凭据，已强制将基础大包排在队列首位（共 " + clean.Count + " 个包）");
+            notify?.Invoke("检测到尚未安装 12.27 基础大包，将先自动下载安装基础大包（约 1.58 GB），再接着安装所选更新…");
+        }
+
+        // LINQ OrderByDescending 是稳定排序：大包提到最前，其余非大包保持原有先后顺序不变
+        return clean.OrderByDescending(IsBasePackage).ToList();
+    }
+
     public async Task<string> InstallQueueAsync(IReadOnlyList<ReleaseInfo> queue,
         IProgress<(string message, double percent)> progress, CancellationToken token)
     {
@@ -1135,6 +1275,9 @@ public sealed class UpdateService
         //By leewheel 20261214 只往 exe 根目录这棵树里装；别处没有模拟器就直接拒绝，不许乱写外部绝对路径
         if (!HasServer)
             throw new InvalidOperationException("这个目录里只有启动器，没有模拟器（找不到 Server\\worldserver.exe 或 configs），更新包没地方装。请把启动器放到整合包根目录再更新。");
+        //By leewheel 20261228 铁律：安装前先自愈错拷状态；未装好大包的任何增量队列都强制先插 12.27 大包
+        ReconcileBasePackageState();
+        queue = await EnforceBasePackageFirstAsync(queue, msg => progress?.Report((msg, 0)), token).ConfigureAwait(false);
         EnsureServerNotRunning("安装更新");
         Interlocked.Increment(ref ActiveInstallCount);
         try
@@ -1185,6 +1328,8 @@ public sealed class UpdateService
                 ClientFiles = clientFiles,
             });
             WriteRollbackStamp(backup, release.Version, release.Tag, release.AssetName, entryAt);
+            if (IsBasePackage(release))
+                WriteBaseReceipt(release.Tag, release.AssetName, release.AssetSize, "online-install-verified");
             installed.Add(release.Version);
             if (!string.IsNullOrEmpty(sqlNote)) sqlNotes.Add($"{release.Version}：{sqlNote}");
             _log.Info($"更新包安装完成：{release.Version}（服务端 {serverFiles} 个 / 客户端 {clientFiles} 个" + (sqlNote.Length > 0 ? $"，{sqlNote}" : "") + $"，备份 {backup}）");
@@ -1381,6 +1526,7 @@ public sealed class UpdateService
     {
         public readonly List<PackageCopyTask> Tasks = new();
         public long ExpectedCoreSize; // zip 内 worldserver.exe 的字节数，0 表示包里没有核心
+        public long ExpectedAuthSize; // zip 内 authserver.exe 的字节数，0 表示包里没有登录服核心
         public string ClientRootPath; // 客户端内容根（含 data\mpq 条目补丁与普通文件）
         public string WholeMpqDir;    // 包顶层 mpq\*.mpq（整档直接覆盖 Client\Data）
         public string SqlRoot;        //By leewheel 20261227 包内 server\SQL（或顶层 SQL）目录：导入数据库用，绝不照抄到 Server\SQL
@@ -1395,69 +1541,117 @@ public sealed class UpdateService
         File.Exists(Path.Combine(dir, "Ascension.exe")) || File.Exists(Path.Combine(dir, "Wow.exe"))
         || Directory.Exists(Path.Combine(dir, "Data"));
 
+    private static List<string> SafeChildDirs(string dir)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories(dir)
+                .Where(d =>
+                {
+                    var n = Path.GetFileName(d);
+                    return !n.Equals("Backups", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals("logs", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals("Logs", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals("Data", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals("data", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals("mysql", StringComparison.OrdinalIgnoreCase)
+                        && !n.Equals(".git", StringComparison.OrdinalIgnoreCase);
+                }).ToList();
+        }
+        catch { return new List<string>(); }
+    }
+
     private PackageLayout ResolveLayout(string temp, string clientExecutable)
     {
         var layout = new PackageLayout();
-        string serverRoot = null;
-        foreach (var cand in new[] { Path.Combine(temp, "server"), Path.Combine(temp, "Server"), temp })
-            if (HasCoreExe(cand)) { serverRoot = cand; break; }
-        if (serverRoot == null)
-            serverRoot = FindContentRoot(temp, new[] { "worldserver.exe", "authserver.exe" }, new[] { "configs", "Settings" });
+
+        //By leewheel 20261228 彻底修复带外层包裹目录 zip 的错拷致命 Bug（实弹：CoA-Update-2026.12.28-inc.zip）：
+        // 旧逻辑把「含 configs 文件夹的外层目录」当成 serverRoot，结果 worldserver.exe 落进 Server\\server\\，
+        // 真正的 Server\\worldserver.exe 没覆盖，ExpectedCoreSize 又等于 0 跳过校验，最后写了假成功历史。
+        // 新铁律：serverRoot 内必须直接含 worldserver.exe / authserver.exe，且优先找 <内容根>/server 结构（支持 0~3 层包裹）。
+        string FindServerRoot()
+        {
+            for (var depth = 0; depth <= 3; depth++)
+            {
+                var dirs = new List<string> { temp };
+                for (var d = 0; d < depth; d++)
+                    dirs = dirs.SelectMany(SafeChildDirs).ToList();
+                var named = dirs.FirstOrDefault(x => string.Equals(Path.GetFileName(x), "server", StringComparison.OrdinalIgnoreCase) && HasCoreExe(x));
+                if (named != null) return named;
+                var direct = dirs.FirstOrDefault(x => HasCoreExe(x) && !Path.GetFileName(x).Equals("Royaumes", StringComparison.OrdinalIgnoreCase));
+                if (direct != null) return direct;
+            }
+            return null;
+        }
+
+        string serverRoot = FindServerRoot();
+        string contentRoot;
+        if (serverRoot != null)
+        {
+            var parent = Directory.GetParent(serverRoot);
+            contentRoot = parent != null && string.Equals(Path.GetFileName(serverRoot), "server", StringComparison.OrdinalIgnoreCase)
+                ? parent.FullName
+                : serverRoot;
+        }
+        else
+        {
+            // 无核心 exe 的包（纯 SQL / 纯配置 / 纯客户端）：若 temp 下只有一个包裹目录则认该包裹目录为内容根
+            var topDirs = SafeChildDirs(temp);
+            contentRoot = topDirs.Count == 1 && !HasClientMarker(temp) ? topDirs[0] : temp;
+        }
 
         var clientMarkers = new[] { clientExecutable, "Ascension.exe", "Wow.exe" }
             .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        bool IsValidClientDir(string dir) =>
+            !string.IsNullOrEmpty(dir)
+            && !string.Equals(dir, serverRoot, StringComparison.OrdinalIgnoreCase)
+            && (serverRoot == null || !dir.StartsWith(serverRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            && HasClientMarker(dir);
+
         string clientRoot = null;
-        foreach (var cand in new[] { Path.Combine(temp, "client"), Path.Combine(temp, "Client"), temp })
-            if (!string.Equals(cand, serverRoot, StringComparison.OrdinalIgnoreCase) && HasClientMarker(cand))
-            { clientRoot = cand; break; }
-        if (clientRoot == null)
-            clientRoot = FindContentRoot(temp, clientMarkers, new[] { "Data" });
-        if (string.Equals(clientRoot, serverRoot, StringComparison.OrdinalIgnoreCase)) clientRoot = null;
+        foreach (var cand in new[] { Path.Combine(contentRoot, "client"), Path.Combine(contentRoot, "Client"), Path.Combine(temp, "client"), Path.Combine(temp, "Client") })
+            if (IsValidClientDir(cand)) { clientRoot = cand; break; }
+        if (clientRoot == null && IsValidClientDir(contentRoot)
+            && !Directory.Exists(Path.Combine(contentRoot, "server")))
+            clientRoot = contentRoot;
 
         if (serverRoot != null)
         {
             layout.Tasks.Add(new PackageCopyTask { From = serverRoot, To = ServerTarget, Label = "Server", Phase = "服务端" });
             var core = Path.Combine(serverRoot, "worldserver.exe");
             if (File.Exists(core)) layout.ExpectedCoreSize = new FileInfo(core).Length;
+            var auth = Path.Combine(serverRoot, "authserver.exe");
+            if (File.Exists(auth)) layout.ExpectedAuthSize = new FileInfo(auth).Length;
         }
 
-        // zip 顶层散项映射（实弹：Dashboard 版本卡在 v3.4.5，因为 CoA-Bots/Runtime 被错放进 Server\）：
-        //   CoA-Bots（Tools\Dashboard 所在）、Runtime（python 所在）属于整合包根 LauncherRoot；
-        //   configs / dbcheck 等属于 ServerTarget。
-        // 排除 serverRoot 与 clientRoot，避免把整包重复复制或再生成 Server\server、Server\client 嵌套目录。
-        if (!string.Equals(serverRoot, temp, StringComparison.OrdinalIgnoreCase))
+        // 顶层散项映射（从 contentRoot 枚举，兼容有无外层包裹目录；绝不把 serverRoot/clientRoot 再拷一遍）
+        foreach (var dir in SafeChildDirs(contentRoot))
         {
-            foreach (var dir in Directory.EnumerateDirectories(temp))
+            if (string.Equals(dir, serverRoot, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dir, clientRoot, StringComparison.OrdinalIgnoreCase)) continue;
+            var name = Path.GetFileName(dir);
+            if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("logs", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("SQL", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("dbcheck", StringComparison.OrdinalIgnoreCase)) continue;
+            var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
+                                    || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
+            var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
+            layout.Tasks.Add(new PackageCopyTask
             {
-                if (string.Equals(dir, serverRoot, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(dir, clientRoot, StringComparison.OrdinalIgnoreCase)) continue;
-                var name = Path.GetFileName(dir);
-                if (name.Equals("Backups", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("logs", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("SQL", StringComparison.OrdinalIgnoreCase)     //By leewheel 20261227 SQL 走数据库导入，不拷进 Server
-                    || name.Equals("dbcheck", StringComparison.OrdinalIgnoreCase)) continue; // 顶层 mpq\ 是整档分发通道，单独处理；dbcheck 是核对清单
-                var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
-                                        || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
-                var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
-                layout.Tasks.Add(new PackageCopyTask
-                {
-                    From = dir,
-                    To = targetDir,
-                    Label = belongsToPackRoot ? "Root" : "Server",
-                    Phase = "附加 " + name,
-                });
-            }
+                From = dir,
+                To = targetDir,
+                Label = belongsToPackRoot ? "Root" : "Server",
+                Phase = "附加 " + name,
+            });
         }
 
         layout.ClientRootPath = clientRoot;
-        var wholeMpq = Path.Combine(temp, "mpq");
-        layout.WholeMpqDir = Directory.Exists(wholeMpq) ? wholeMpq : null;
-        //By leewheel 20261227 定位包内 SQL 目录与包内容根（兼容外层单文件夹包裹结构）
+        var wholeMpq = Path.Combine(contentRoot, "mpq");
+        layout.WholeMpqDir = Directory.Exists(wholeMpq) ? wholeMpq : (Directory.Exists(Path.Combine(temp, "mpq")) ? Path.Combine(temp, "mpq") : null);
         layout.SqlRoot = SqlUpdateRunner.LocatePackageSqlRoot(temp, serverRoot);
-        layout.PackageContentRoot = serverRoot != null && !string.Equals(serverRoot, temp, StringComparison.OrdinalIgnoreCase)
-            ? Path.GetDirectoryName(serverRoot) ?? temp
-            : temp;
+        layout.PackageContentRoot = contentRoot;
         layout.TempRoot = temp;
         return layout;
     }
@@ -1471,6 +1665,14 @@ public sealed class UpdateService
         if (actual != layout.ExpectedCoreSize)
             throw new InvalidOperationException(
                 $"安装校验失败：{landed} 未覆盖到位（期望 {layout.ExpectedCoreSize} 字节，实际 {(actual < 0 ? "文件不存在" : actual + " 字节")}）。已中止，未写入更新记录。");
+        if (layout.ExpectedAuthSize > 0)
+        {
+            var landedAuth = Path.Combine(ServerTarget, "authserver.exe");
+            var actualAuth = File.Exists(landedAuth) ? new FileInfo(landedAuth).Length : -1;
+            if (actualAuth != layout.ExpectedAuthSize)
+                throw new InvalidOperationException(
+                    $"安装校验失败：{landedAuth} 未覆盖到位（期望 {layout.ExpectedAuthSize} 字节，实际 {(actualAuth < 0 ? "文件不存在" : actualAuth + " 字节")}）。已中止，未写入更新记录。");
+        }
     }
 
     // 逐条目解压并上报进度；在后台线程调用，UI 线程保持响应；带 zip-slip 防护与取消
@@ -1995,6 +2197,30 @@ public sealed class UpdateService
         Interlocked.Increment(ref ActiveInstallCount);
         try
         {
+        //By leewheel 20261228 本地 zip 铁律门禁：非大包 zip 而本机未装好 12.27 大包时，先自动在线下载安装大包，再装本地包
+        bool isLocalBaseZip = false;
+        using (var probe = System.IO.Compression.ZipFile.OpenRead(zipPath))
+        {
+            isLocalBaseZip = string.Equals(Path.GetFileName(zipPath), ReleaseUpdate.BaseAssetName, StringComparison.OrdinalIgnoreCase)
+                || probe.Entries.Any(e => (e.FullName.Equals("server/worldserver.exe", StringComparison.OrdinalIgnoreCase)
+                                           || e.FullName.EndsWith("/server/worldserver.exe", StringComparison.OrdinalIgnoreCase))
+                                          && e.Length == ReleaseUpdate.BaseCoreExeSize);
+        }
+        if (!isLocalBaseZip && !HasBasePackageVerified())
+        {
+            ReconcileBasePackageState();
+            if (!HasBasePackageVerified())
+            {
+                progress?.Report(("本机未装好 12.27 基础大包，先自动下载安装基础大包…", 0));
+                _log.Info("本地包门禁：所选本地 zip 不是基础大包且未检测到 12.27 大包凭据，先在线安装 12.27 基础大包");
+                var releases = await ListReleasesAsync(100, token).ConfigureAwait(false);
+                var baseRel = releases.FirstOrDefault(IsBasePackage);
+                if (baseRel == null)
+                    throw new InvalidOperationException("安装本地增量包前必须先安装 12.27 基础大包，但当前无法从 GitHub 获取大包信息，已中止。请检查网络后重试。");
+                await InstallQueueAsync(new List<ReleaseInfo> { baseRel }, progress, token).ConfigureAwait(false);
+            }
+            EnsureServerNotRunning("安装本地更新包");
+        }
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var backup = Path.Combine(BackupRoot, stamp + "-zip");
         var temp = Path.Combine(WorkRoot, "extract", stamp + "-zip");
@@ -2021,6 +2247,8 @@ public sealed class UpdateService
             ClientFiles = clientFiles,
         });
         WriteRollbackStamp(backup, version, "local", Path.GetFileName(zipPath), entryAt);
+        if (isLocalBaseZip)
+            WriteBaseReceipt("local", Path.GetFileName(zipPath), zipSize, "local-zip-verified");
         WriteBaselineAdvance(version);
         try { Directory.Delete(temp, true); } catch { }
         _log.Info($"本地更新包已安装：{zipPath}（服务端 {serverFiles} / 客户端 {clientFiles}，备份 {backup}）");

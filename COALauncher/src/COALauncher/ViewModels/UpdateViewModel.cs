@@ -486,20 +486,20 @@ public sealed class UpdateViewModel : PageViewModel
         {
             var info = await App.LauncherUpdate.CheckAsync();
             if (!info.FoundRelease || !info.IsNewer) return true;
+            //By leewheel 20261228 实弹：旧启动器存在「未装 12.27 大包却放行装 12.28」与「包裹目录错拷 Server\server」缺陷，
+            // 绝不能再让玩家点「否仍继续」绕过启动器修复。改为强制二选一：先升级启动器（本次不装更新包），或暂不安装。
             var r = System.Windows.MessageBox.Show(
-                $"检测到线上已发布新版启动器 {info.Version}（当前本机 {info.CurrentVersion}）。\n新版启动器才认识最新的更新包格式，先用旧启动器装包容易出问题。\n\n" +
-                "· 是：先更新启动器（本次先不装更新包）\n" +
-                "· 否：我已知晓风险，仍继续安装这批更新包\n" +
-                "· 取消：放弃本次更新",
-                "需要先更新启动器", System.Windows.MessageBoxButton.YesNoCancel, System.Windows.MessageBoxImage.Warning);
-            if (r == System.Windows.MessageBoxResult.Cancel) return false;
+                $"检测到线上已发布新版启动器 {info.Version}（当前本机 {info.CurrentVersion}）。\n" +
+                "旧版启动器缺少基础大包强制门禁与最新目录识别修复，直接安装更新包容易漏装/错拷文件。\n\n" +
+                "· 「是」：先更新启动器（启动器更新后请重新点击安装更新包）\n" +
+                "· 「否」：暂不安装更新包",
+                "需要先更新启动器", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
             if (r == System.Windows.MessageBoxResult.Yes)
             {
                 await CheckLauncherAsync();
                 await InstallLauncherAsync();
-                return false;
             }
-            return true;
+            return false;
         }
         catch { return true; }   // 离线查不到启动器版本时不阻塞更新
     }
@@ -556,7 +556,11 @@ public sealed class UpdateViewModel : PageViewModel
     private async Task InstallOneAsync(ReleaseInfo one)
     {
         if (one == null) return;
-        if (!Ui.Confirm("安装所选版本", $"目标模拟器目录：{App.Update.ServerTarget}\n\n只下载并安装这一个版本：\n· {one.Version}\n  资产：{one.AssetName}（{one.SizeText}）\n\n（提示：补丁是叠加的，如果跳过了它前面的未装补丁，装完可能不完整；也可用上方「安装全部待装更新」一次补齐。）\n继续？")) return;
+        var baseOk = App.Update.HasBasePackageVerified();
+        var baseNotice = (!baseOk && !ReleaseUpdate.IsBasePackage(one))
+            ? "\n\n【重要】未检测到本机已成功安装 12.27 基础大包：启动器将强制先下载安装 12.27 基础大包（约 1.58 GB），装好后再自动接着安装所选版本，绝不会跳过大包。"
+            : "\n\n（提示：补丁是叠加的，如果跳过了它前面的未装补丁，装完可能不完整；也可用上方「安装全部待装更新」一次补齐。）";
+        if (!Ui.Confirm("安装所选版本", $"目标模拟器目录：{App.Update.ServerTarget}\n\n将安装版本：\n· {one.Version}\n  资产：{one.AssetName}（{one.SizeText}）{baseNotice}\n继续？")) return;
         await RunInstallQueueAsync(new List<ReleaseInfo> { one }, one.Version);
     }
 

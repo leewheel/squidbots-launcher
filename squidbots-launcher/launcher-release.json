@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612281630",
-  "title": "COA-LAUNCHER-1.0.202612281630",
-  "asset": "CoA-Launcher-1.0.202612281630.exe",
-  "size": 70101260,
-  "sha256": "de8df31b9658535a45eefd2b059ae0fc5781e86e38f51b1e60f5a65c9deefe6e",
-  "notes": "本次更新（1.0.202612281630）\n\n- 修复部分国度配置文件里写死的绝对路径（LogsDir、DataDir、Manastorm.NativeDBCPath、CoaBots.TalentBuildsPath）：启动器打开或写入国度配置时会自动全部纠偏为整合包内相对路径，整合包拷到任意磁盘/目录都不会再把日志、DBC 或配置串到别的目录。\n- 新增命令行接口（--cli）：支持 status / start / stop / restart / get / set / config-sync / exec / gate，可在无界面模式下直接查询状态、启停指定服务或国度、读写配置、同步相对路径配置，以及执行指定时长的完整门禁测试（自动核查 Errors.log 与崩溃文件）。\n- 保留上一版的 64 位客户端中文兼容配套处理与全部既有功能。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n\nCoA-Launcher-1.0.202612281630.exe sha256=de8df31b9658535a45eefd2b059ae0fc5781e86e38f51b1e60f5a65c9deefe6e\n",
-  "at": "2026-12-28T09:04:29Z"
+  "version": "1.0.202612281856",
+  "title": "COA-LAUNCHER-1.0.202612281856",
+  "asset": "CoA-Launcher-1.0.202612281856.exe",
+  "size": 70106158,
+  "sha256": "df7d507f29ac948c3c77e4c834af9feb517a741945b438da681c7aa6479d31dc",
+  "notes": "本次更新（1.0.202612281856）\n\n【重要修复】杜绝「未装好 12.27 基础大包却先装 12.28 增量包」以及错拷文件问题：\n1. 强制基础大包门禁：任何在线安装入口（安装全部待装、安装所选单包、修复重装）只要包含增量包，而本机未确认装好 12.27 基础大包，启动器会强制先把 12.27 基础大包排到最前安装；拉不到大包信息则直接拒绝安装增量包。手动导入本地增量 zip 也同样先自动补装基础大包。\n2. 修复 zip 外层包裹目录误判：带一层或多层外层文件夹的更新包（如之前的 12.28 增量包）曾被误判目录，导致 worldserver.exe 被拷进 Server\\server\\ 而真正的 Server\\worldserver.exe 未更新、却记录成功。现已彻底修复，并同时严格核对 worldserver.exe 与 authserver.exe 字节数，不一致立即中止且不记成功。\n3. 老玩家自动自愈：大包不再被基线补记或 UTC 跨日日期误判为「已装过」。启动时若检测到旧版曾把完整包错拷进 Server\\server\\（或大包仅有 baseline 假记录），会自动把错拷目录备份隔离到 Backups\\misnested-quarantine、撤回不可信安装记录，重新按正确顺序补装大包及后续增量（原有文件均有备份，可回滚）。\n4. 装更新包前检测到启动器过旧时，改为必须先升级启动器（不允许跳过升级直接用旧版冒险装包）。\n\n⚠ 已经因上述问题更新出错、目录里存在 Server\\server 文件夹的玩家，请直接用本启动器在「更新」页点击安装更新，会自动补齐修复。\n⚠ 本启动器放在整合包根目录（与 Server、Client 同一层）覆盖同名 COALauncher.exe 运行。\n\nCoA-Launcher-1.0.202612281856.exe sha256=df7d507f29ac948c3c77e4c834af9feb517a741945b438da681c7aa6479d31dc\n",
+  "at": "2026-12-28T10:57:53Z"
 }

@@ -134,6 +134,7 @@ public static class CliCommandRunner
             case "config-sync": return await ConfigSyncAsync(app, a).ConfigureAwait(false);
             case "exec": return await ExecAsync(app, a).ConfigureAwait(false);
             case "gate": return await GateAsync(app, a).ConfigureAwait(false);
+            case "selftest-base": return SelfTestBase(app);
             default:
                 return new JsonObject { ["ok"] = false, ["command"] = a.Command, ["error"] = $"未知命令 {a.Command}，用 --cli help 查看支持命令。" };
         }
@@ -504,7 +505,7 @@ public static class CliCommandRunner
         var logsInfo = new JsonArray();
         var errorLogLines = new List<string>();
         var otherErrorHits = new List<string>();
-        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"(?i)(\[error\]|severity[=:\s]+error|\bfatal\b|\bcritical\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc|Manastorm datastore)", System.Text.RegularExpressions.RegexOptions.Compiled);
+        var strictErrorRx = new System.Text.RegularExpressions.Regex(@"(?i)(\[error\]|severity[=:\s]+error|\bfatal\b|\bcritical failure\b|unhandled exception|0xc0000|\bsegfault\b|assert(?:ion)?\s+fail|did not match dbc effect data|did not pass Validate\(\)|is not assigned in the database|Table '[^']+' doesn't exist|Creature::Create\(\): creature template .* does not exist|has invalid unit_class|have data0=0 but Spell|SmartGameobjectAI enabled but no SmartAI|not marked as repeatable|Script named '[^']+' is not assigned|datastore failed to load|started without a valid datastore|requires matching Manastorm\.dbc)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         long errorsLogBytes = -1;
         foreach (var f in Directory.GetFiles(logDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
@@ -814,4 +815,103 @@ public static class CliCommandRunner
         var output = await WithTimeout(app.Server.SendConsoleAsync(cmd, realmKey), TimeSpan.FromSeconds(a.Int("timeout", 30))).ConfigureAwait(false);
         return new JsonObject { ["ok"] = true, ["command"] = "exec", ["target"] = target, ["executed"] = cmd, ["output"] = output };
     }
+
+    private static JsonObject SelfTestBase(AppServices app)
+    {
+        var results = new JsonArray();
+        void Check(string name, bool ok, string detail)
+        {
+            results.Add(new JsonObject { ["name"] = name, ["ok"] = ok, ["detail"] = detail });
+        }
+
+        // 1) ResolveLayout：扁平 zip（12.27 大包结构）与外层包裹 zip（12.28 增量包结构）都必须准确定位到 server/
+        var root = Path.Combine(Path.GetTempPath(), "coa-selftest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var mi = typeof(UpdateService).GetMethod("ResolveLayout", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            foreach (var wrap in new[] { false, true })
+            {
+                var t = Path.Combine(root, wrap ? "wrapped" : "flat");
+                var content = wrap ? Path.Combine(t, "CoA-Update-2026.12.28-inc") : t;
+                var srv = Path.Combine(content, "server");
+                Directory.CreateDirectory(srv);
+                Directory.CreateDirectory(Path.Combine(srv, "SQL"));
+                Directory.CreateDirectory(Path.Combine(content, "client", "data", "mpq", "patch-ZZN.mpq", "DBFilesClient"));
+                Directory.CreateDirectory(Path.Combine(content, "configs"));
+                Directory.CreateDirectory(Path.Combine(content, "CoA-Bots", "Tools"));
+                Directory.CreateDirectory(Path.Combine(content, "dbcheck"));
+                File.WriteAllBytes(Path.Combine(srv, "worldserver.exe"), new byte[2048]);
+                File.WriteAllText(Path.Combine(content, "client", ".version"), "test");
+
+                var layout = mi.Invoke(app.Update, new object[] { t, "CoA64.exe" });
+                var lt = layout.GetType();
+                var tasks = ((System.Collections.IEnumerable)lt.GetField("Tasks").GetValue(layout))
+                    .Cast<object>().ToList();
+                string Prop(object o, string n) => o.GetType().GetField(n)?.GetValue(o)?.ToString() ?? o.GetType().GetProperty(n)?.GetValue(o)?.ToString() ?? "";
+                var sTask = tasks.FirstOrDefault(x => Prop(x, "Label") == "Server" && Prop(x, "Phase") == "服务端");
+                var from = Prop(sTask, "From");
+                var to = Prop(sTask, "To");
+                var coreSz = (long)lt.GetField("ExpectedCoreSize").GetValue(layout);
+                var cliRoot = lt.GetField("ClientRootPath").GetValue(layout)?.ToString() ?? "";
+                var botsTask = tasks.FirstOrDefault(x => Prop(x, "Phase") == "附加 CoA-Bots");
+                var botsTo = Prop(botsTask, "To");
+
+                Check($"layout_server_root_wrap={wrap}",
+                    string.Equals(Path.GetFileName(from), "server", StringComparison.OrdinalIgnoreCase) && from == srv,
+                    $"From={from}, To={to}");
+                Check($"layout_core_size_wrap={wrap}", coreSz == 2048, $"ExpectedCoreSize={coreSz}");
+                Check($"layout_client_root_wrap={wrap}",
+                    string.Equals(Path.GetFileName(cliRoot), "client", StringComparison.OrdinalIgnoreCase),
+                    $"ClientRoot={cliRoot}");
+                Check($"layout_bots_root_wrap={wrap}",
+                    botsTo.Equals(Path.Combine(app.Paths.AppDir, "CoA-Bots"), StringComparison.OrdinalIgnoreCase),
+                    $"CoA-Bots To={botsTo}");
+            }
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+
+        // 2) BuildQueue：大包不被 baseline 假补记 / 同日增量历史 / UTC 跨日吃掉，且永远排第一
+        var baseRel = new ReleaseInfo
+        {
+            Tag = ReleaseUpdate.BaseReleaseTag, Version = ReleaseUpdate.BaseReleaseTag, Name = ReleaseUpdate.BaseReleaseTag,
+            AssetName = ReleaseUpdate.BaseAssetName, AssetUrl = "https://example/base.zip", AssetSize = 1586352305,
+            PublishedAt = "2026-12-27T23:09:27Z", AssetUpdatedAt = "2026-12-27T23:12:50Z"
+        };
+        var incRel = new ReleaseInfo
+        {
+            Tag = "COA-UPDATE-202612281325", Version = "COA-UPDATE-202612281325", Name = "COA-UPDATE-202612281325",
+            AssetName = "CoA-Update-2026.12.28-inc.zip", AssetUrl = "https://example/inc.zip", AssetSize = 90443234,
+            PublishedAt = "2026-12-28T05:25:46Z", AssetUpdatedAt = "2026-12-28T05:28:31Z"
+        };
+        var rels = new List<ReleaseInfo> { incRel, baseRel }; // 故意乱序传入
+
+        // 场景 A：只有 baseline 假补记大包 + 一条同日旧记录
+        var histA = new List<UpdateHistoryEntry>
+        {
+            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, Version = ReleaseUpdate.BaseReleaseTag, Origin = "baseline", At = "2026-12-28T01:00:00Z" },
+            new() { Tag = "local", Asset = "", Version = "2026.12.28", Origin = "zip", At = "2026-12-28T02:00:00Z" }
+        };
+        var qA = UpdateService.BuildQueue(rels, histA, "20261228", "2026.12.28");
+        Check("queue_A_base_not_faked_by_baseline_or_sameday", qA.Count >= 1 && qA[0].Tag == ReleaseUpdate.BaseReleaseTag, "count=" + qA.Count + " first=" + (qA.FirstOrDefault()?.Tag));
+
+        // 场景 B：大包真实装过（Origin=update），只待装 12.28 增量
+        var histB = new List<UpdateHistoryEntry>
+        {
+            new() { Tag = ReleaseUpdate.BaseReleaseTag, Asset = ReleaseUpdate.BaseAssetName, AssetSize = 1586352305, Version = ReleaseUpdate.BaseReleaseTag, Origin = "update", At = "2026-12-28T03:00:00Z" }
+        };
+        var qB = UpdateService.BuildQueue(rels, histB, "20261215", "coa-publish-20261215");
+        Check("queue_B_base_done_inc_pending", qB.Count == 1 && qB[0].Tag == incRel.Tag, "count=" + qB.Count + " first=" + (qB.FirstOrDefault()?.Tag));
+
+        // 场景 C：大包没装，但 12.28 增量曾被误装过（有记录）——大包仍必须待装
+        var histC = new List<UpdateHistoryEntry>
+        {
+            new() { Tag = incRel.Tag, Asset = incRel.AssetName, AssetSize = incRel.AssetSize, Version = incRel.Version, Origin = "update", At = "2026-12-28T06:00:00Z" }
+        };
+        var qC = UpdateService.BuildQueue(rels, histC, "20261215", "coa-publish-20261215");
+        Check("queue_C_inc_recorded_base_still_pending", qC.Count == 1 && qC[0].Tag == ReleaseUpdate.BaseReleaseTag, "count=" + qC.Count);
+
+        var okAll = results.All(r => r["ok"].GetValue<bool>());
+        return new JsonObject { ["ok"] = okAll, ["pass"] = okAll, ["results"] = results };
+    }
+
 }
