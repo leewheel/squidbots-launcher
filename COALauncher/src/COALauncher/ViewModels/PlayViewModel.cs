@@ -84,6 +84,9 @@ public sealed class PlayViewModel : PageViewModel
     private string _realmPill = "国度 未启动";
     public string RealmPill { get => _realmPill; private set => Set(ref _realmPill, value); }
 
+    //By leewheel 20261229 首页状态胶囊：每个运行中的国度一条，随 RealmService 轮询同步增删
+    public System.Collections.ObjectModel.ObservableCollection<RealmPillItem> RealmPills { get; } = new();
+
     private string _coreUpdated = "已就绪";
     public string CoreUpdated { get => _coreUpdated; private set => Set(ref _coreUpdated, value); }
 
@@ -376,6 +379,8 @@ public sealed class PlayViewModel : PageViewModel
         RealmPill = liveRealm == null
             ? "国度 未启动"
             : $"{liveRealm.Name}{(string.IsNullOrWhiteSpace(liveRealm.MemoryText) ? "" : "  " + liveRealm.MemoryText)}";
+        //By leewheel 20261229 同步首页国度胶囊：运行中的国度各一条，停止后自动消失
+        SyncRealmPills();
         OnPropertyChanged(nameof(MySqlPill));
         OnPropertyChanged(nameof(AuthPill));
         OnPropertyChanged(nameof(MySqlState));
@@ -391,6 +396,24 @@ public sealed class PlayViewModel : PageViewModel
         UiCommandRefresh.Request();
     }
     //End By leewheel
+
+    //By leewheel 20261229 同步首页国度胶囊：运行中的国度各一条，停止后自动消失
+    private void SyncRealmPills()
+    {
+        var running = _main.RealmsPage.Items.Where(r => r.State == "running").ToList();
+        foreach (var stale in RealmPills.Where(p => running.All(r => r.Key != p.Key)).ToList())
+            RealmPills.Remove(stale);
+        foreach (var realm in running)
+        {
+            if (RealmPills.Any(p => p.Key == realm.Key)) continue;
+            RealmPills.Add(new RealmPillItem
+            {
+                Key = realm.Key,
+                Text = realm.Name + (string.IsNullOrWhiteSpace(realm.MemoryText) ? "" : "  " + realm.MemoryText),
+                State = "running"
+            });
+        }
+    }
 
     private static string Hint(System.Collections.Generic.IEnumerable<ServiceItemViewModel> rows, string id)
     {
@@ -586,4 +609,12 @@ public sealed class PlayViewModel : PageViewModel
         OnPropertyChanged(nameof(Client));
         _main.SettingsPage.ReloadPaths();
     }
+}
+
+//By leewheel 20261229 首页状态胶囊：每个运行中的国度一条
+public sealed class RealmPillItem
+{
+    public string Key { get; init; } = "";
+    public string Text { get; init; } = "";
+    public string State { get; init; } = "running";
 }

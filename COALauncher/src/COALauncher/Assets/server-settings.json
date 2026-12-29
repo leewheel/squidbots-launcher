@@ -409,6 +409,7 @@
       "file": "worldserver.conf",
       "group": "realm",
       "kind": "bool",
+      "default": "1",
       "when": "reload",
       "label": {
         "en": "Block GM commands",

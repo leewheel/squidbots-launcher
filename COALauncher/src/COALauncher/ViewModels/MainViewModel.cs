@@ -35,6 +35,7 @@ public sealed class MainViewModel : ObservableObject
         //End By leewheel
 
         //By leewheel 20261228 服务卡片各自独立启停锁，完成后回调 RefreshAsync(false) 立即刷新全部卡片状态与底部状态栏
+        //By leewheel 20261229 按 Config.Services 顺序构建（默认 mysql → auth → world，与启动顺序一致），不再硬编码顺序
         foreach (var service in app.Config.Services)
             Services.Add(new ServiceItemViewModel(app, ui, ServerPage, service, w => RefreshAsync(w)));
 
@@ -52,10 +53,9 @@ public sealed class MainViewModel : ObservableObject
         OpenLogsCommand = new RelayCommand(() => ui.OpenFolder(App.Paths.LogDir));
         OpenBackupsCommand = new RelayCommand(() => ui.OpenFolder(App.Backup.Folder));
         NavigateCommand = new RelayCommand(p => SelectedTab = p as string ?? "play");
-        //By leewheel 20261229 提交权限被封：点「问题提交」弹窗告知，不再进入提交表单
-        // 弹窗走 Ui.Notice 自绘深色窗体 + 🖕 手势，和启动器配色统一（老大要求换掉系统 MessageBox 与感叹号）
-        ShowIssueSubmitBlockedCommand = new RelayCommand(() =>
-            ui.Notice("问题提交", "由于我的权限被封，暂时不能提交，抱歉！", true));
+        //By leewheel 20261229 提交服务已恢复：点「问题提交」直接进提交表单页（bug 页）。
+        // 此前权限被封时用 Ui.Notice 弹窗挡一下，现已恢复可提交，弹窗去掉。
+        ShowIssueSubmitBlockedCommand = new RelayCommand(() => SelectedTab = "bug");
         //End By leewheel
         ShowAboutCommand = new RelayCommand(ShowAbout);
         ShowTokenCommand = new RelayCommand(ShowToken);
@@ -159,6 +159,9 @@ public sealed class MainViewModel : ObservableObject
     public Ui Ui { get; }
 
     public ObservableCollection<ServiceItemViewModel> Services { get; } = new();
+
+    //By leewheel 20261229 国度世界服卡片：每个运行中的国度一张，随 RealmService 轮询同步增删
+    public ObservableCollection<RealmWorldCard> RealmCards { get; } = new();
 
     //By leewheel 20261226 15 个页面 ViewModel 懒加载属性（首次访问才实例化，之后复用同一实例）
     private PlayViewModel _play; public PlayViewModel Play => _play ??= new PlayViewModel(App, Ui, this);
@@ -328,6 +331,24 @@ public sealed class MainViewModel : ObservableObject
         Services.Clear();
         foreach (var service in App.Config.Services)
             Services.Add(new ServiceItemViewModel(App, Ui, ServerPage, service, w => RefreshAsync(w)));
+        SyncRealmCards();
+    }
+
+    //By leewheel 20261229 同步国度世界服卡片：按 _realmsPage.Items 中 State=="running" 的国度增删 RealmCards。
+    // 只镜像运行中国度，停止后卡片自动消失；卡片启停回调 RefreshAsync(false) 会触发下一轮同步。
+    private void SyncRealmCards()
+    {
+        if (_realmsPage == null) return;
+        var running = _realmsPage.Items.Where(r => r.State == "running").ToList();
+        // 移除已停止的
+        foreach (var stale in RealmCards.Where(c => running.All(r => r.Key != c.Key)).ToList())
+            RealmCards.Remove(stale);
+        // 新增刚运行的
+        foreach (var realm in running)
+        {
+            if (RealmCards.Any(c => c.Key == realm.Key)) continue;
+            RealmCards.Add(new RealmWorldCard(App, Ui, ServerPage, realm, w => RefreshAsync(w)));
+        }
     }
 
     // ---------------------------------------------------------------- 生命周期
@@ -418,10 +439,19 @@ public sealed class MainViewModel : ObservableObject
         }
         //By leewheel 20261226 服务卡片实时日志只在「服务端」页可见时读盘解码（原来不管在哪个 TAB 每 3 秒都读三张卡日志）
         if (SelectedTab == "server")
+        {
             foreach (var item in Services) item.RefreshLogTail();
+            //By leewheel 20261229 国度世界服卡片日志同样只在服务端页可见时刷新
+            foreach (var card in RealmCards) card.RefreshLogTail();
+        }
         UpdateSummary();
 
-        if (withRealms) await RealmsPage.RefreshAsync(true);
+        if (withRealms)
+        {
+            await RealmsPage.RefreshAsync(true);
+            //By leewheel 20261229 国度列表刷新后同步国度世界服卡片（增删运行中的卡片）
+            SyncRealmCards();
+        }
         Play.UpdateSummary();
         //By leewheel 20261214 控制台页在前台时跟着轮询刷新（20261226 改后台异步读盘，体积没变内部直接跳过）
         if (SelectedTab == "console") await ConsolePage.RefreshAsync();
@@ -452,6 +482,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var mysqlOk = rows.FirstOrDefault(s => s.Id == "mysql")?.State == "running";
             var authOk = rows.FirstOrDefault(s => s.Id == "auth")?.State == "running";
+            //By leewheel 20261229 Services 集合只含主服三卡（mysql/auth/world），不含国度卡片，直接统计即可
             var mainWorldOk = rows.FirstOrDefault(s => s.Id == "world")?.State == "running";
             var runningRealmNames = _realmsPage == null
                 ? new System.Collections.Generic.List<string>()

@@ -134,26 +134,41 @@
 
             <TextBlock Text="{Binding ServerLine}" FontSize="14" Foreground="{DynamicResource TextSoft}" Margin="0,16,0,0" TextWrapping="Wrap"/>
 
-            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-              <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,0">
+            <!--By leewheel 20261229 状态胶囊改 WrapPanel：运行中国度各一条，窗口窄时自动换行，5 个全运行也不溢出-->
+            <WrapPanel Margin="0,16,0,0">
+              <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding MySqlState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                   <TextBlock Text="{Binding MySqlPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,0">
+              <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,8">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding AuthState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                   <TextBlock Text="{Binding AuthPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Chip}" Padding="11,5">
+              <ItemsControl ItemsSource="{Binding RealmPills}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,8">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Fill="{Binding State, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="{Binding Text}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Style="{StaticResource Chip}" Padding="11,5" Margin="0,0,8,8"
+                      Visibility="{Binding RealmPills.Count, Converter={StaticResource CountVis}, ConverterParameter=invert}">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="7" Height="7" Fill="{Binding RealmState, Converter={StaticResource StateBrush}}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                   <TextBlock Text="{Binding RealmPill}" FontSize="11.5" Foreground="{DynamicResource TextSoft}" TextWrapping="NoWrap"/>
                 </StackPanel>
               </Border>
-            </StackPanel>
+            </WrapPanel>
 
             <!--By leewheel 20261226 四格一体化按钮组（对齐原版老大定稿 classic.css .action-group）：
                  外框四角圆角、内部三格无圆角靠 1px 竖分隔线切开，宽度直接拉满左列，任何窗口宽度都不溢出-->

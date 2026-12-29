@@ -808,7 +808,9 @@ public sealed class ServerConfigService
                 string value;
                 bool missing = false;
                 if (values != null && values.TryGetValue(template.Key, out var rawVal)) value = template.Kind == "quoted" ? Unquote(rawVal) : rawVal;
-                else if (template.Living && slotById.ContainsKey(template.File)) { value = template.Default; missing = true; }
+                //By leewheel 20261229 配置文件里缺这个键时按目录默认值显示（原来只有鲜活世界项有兜底，主目录项直接整项跳过，
+                //于是 worldserver.conf 里没有的键在面板上就消失了；补了 default 的项现在照常显示默认值）
+                else if (!string.IsNullOrEmpty(template.Default) && slotById.ContainsKey(template.File)) { value = template.Default; missing = true; }
                 else continue;
 
                 var clone = template.Clone();

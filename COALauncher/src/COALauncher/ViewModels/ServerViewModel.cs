@@ -47,6 +47,9 @@ public sealed class ServerViewModel : PageViewModel
 
     public ObservableCollection<ServiceItemViewModel> Services => _main.Services;
 
+    //By leewheel 20261229 国度世界服卡片（运行中国度才出现），与主服三卡同页展示
+    public ObservableCollection<RealmWorldCard> RealmCards => _main.RealmCards;
+
     private string _subTab = "services";
     public string SubTab
     {

@@ -206,16 +206,18 @@ public sealed class LauncherConfig
             //End By leewheel
             StopExe = "mysql/bin/mysqladmin.exe", StopArgs = { "--defaults-file=mysql/admin-client.ini", "shutdown" },
         },
+        //By leewheel 20261229 老大要求：登录服排到世界服前面。启动顺序本来就是 MySQL → auth → world（见 ServerControl.OrderForStart），
+        // 卡片展示顺序（按 Config.Services 顺序）原来 world 在前，与启动顺序不符；调成与启动顺序一致：先登录服后世界服。
+        new ServiceConfig
+        {
+            Id = "auth", Name = "登录服务器", Port = repack.AuthPort > 0 ? repack.AuthPort : 3724,
+            Cwd = ".", Exe = "authserver.exe", StartTimeout = 120,
+        },
         new ServiceConfig
         {
             Id = "world", Name = "世界服务器", Port = repack.WorldPort > 0 ? repack.WorldPort : 8085,
             Cwd = ".", Exe = "worldserver.exe", Console = true, StartTimeout = 600,
             StopCommand = "server shutdown 1s 0",
-        },
-        new ServiceConfig
-        {
-            Id = "auth", Name = "登录服务器", Port = repack.AuthPort > 0 ? repack.AuthPort : 3724,
-            Cwd = ".", Exe = "authserver.exe", StartTimeout = 120,
         },
     };
 

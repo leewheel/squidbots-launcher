@@ -143,14 +143,10 @@ public sealed class ServerControl : IDisposable
     public Func<IProgress<string>, System.Threading.Tasks.Task<List<(string Key, string Error)>>> StartMarkedRealmsAsync { get; set; }
     //End By leewheel
 
-    private static List<ServiceConfig> OrderForStart(IEnumerable<ServiceConfig> services)
-    {
-        var list = services.ToList();
-        var mysql = list.Where(s => s.Id.Equals("mysql", StringComparison.OrdinalIgnoreCase));
-        var auth = list.Where(s => s.Id.Equals("auth", StringComparison.OrdinalIgnoreCase));
-        var rest = list.Where(s => !s.Id.Equals("mysql", StringComparison.OrdinalIgnoreCase) && !s.Id.Equals("auth", StringComparison.OrdinalIgnoreCase));
-        return mysql.Concat(auth).Concat(rest).ToList();
-    }
+    //By leewheel 20261229 服务卡片/一键开服展示顺序统一按 Config.Services 配置顺序（mysql → auth → world）。
+    // 旧版把 mysql/auth 强制提前、其余保持配置序；配置文件顺序本就与启动顺序一致，强制重排反而会在改配置顺序后
+    // 出现展示顺序与启动顺序不符。这里不再重排，只保序返回，启停顺序与配置顺序天然一致。
+    private static List<ServiceConfig> OrderForStart(IEnumerable<ServiceConfig> services) => services.ToList();
 
     private static List<ServiceConfig> OrderForStop(IEnumerable<ServiceConfig> services) =>
         OrderForStart(services).AsEnumerable().Reverse().ToList();

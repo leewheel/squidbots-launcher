@@ -18,9 +18,9 @@ public sealed class BugReportViewModel : PageViewModel
         _service = new BugReportService(app);
         PickShotsCommand = new RelayCommand(PickShots);
         ClearShotsCommand = new RelayCommand(() => { Screenshots.Clear(); OnPropertyChanged(nameof(ShotText)); });
-        //By leewheel 20261229 提交权限被封：所有提交/打包入口统一弹窗提示，不再上传或打包
-        SubmitCommand = new RelayCommand(ShowBlocked);
-        SaveOnlyCommand = new RelayCommand(ShowBlocked);
+        //By leewheel 20261229 提交服务已恢复：入口接回真实的打包/上传逻辑
+        SubmitCommand = new RelayCommand(() => _ = SubmitCoreAsync(true));
+        SaveOnlyCommand = new RelayCommand(() => _ = SubmitCoreAsync(false));
         //End By leewheel
         EnvPreviewCommand = new RelayCommand(() =>
         {
@@ -78,12 +78,6 @@ public sealed class BugReportViewModel : PageViewModel
         var files = Ui.PickFiles("选择截图（可多选）", "图片|*.png;*.jpg;*.jpeg;*.bmp");
         foreach (var file in files.Where(f => !Screenshots.Contains(f))) Screenshots.Add(file);
         OnPropertyChanged(nameof(ShotText));
-    }
-
-    private void ShowBlocked()
-    {
-        Result = "由于我的权限被封，暂时不能提交，抱歉！";
-        Ui.Notice("问题提交", "由于我的权限被封，暂时不能提交，抱歉！", true);
     }
 
     private Task SubmitCoreAsync(bool upload) => RunAsync(upload ? "正在打包并上传…" : "正在打包…", async () =>

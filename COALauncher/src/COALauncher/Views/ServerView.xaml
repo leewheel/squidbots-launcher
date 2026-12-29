@@ -47,20 +47,22 @@
 
     <Grid Grid.Row="2">
       <!-- 服务卡片 -->
-      <Grid Visibility="{Binding IsServices, Converter={StaticResource BoolVis}}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+      <!--By leewheel 20261229 卡片横向铺满后内容变高（三张主卡+国度卡叠起来超一屏），外层没有滚动容器时
+           世界服/国度卡直接被裁掉看不见。整个服务子页包进 ScrollViewer，窗口多窄都能滚到底。-->
+      <ScrollViewer Visibility="{Binding IsServices, Converter={StaticResource BoolVis}}"
+                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+        <!--By leewheel 20261229 服务卡片横向铺满：单列 StackPanel，每张卡占满整行宽度，日志区也铺满整行，
+             按钮固定宽度靠右，不再用三列挤压（老大：布局不好看，索性每一个都横向铺满）-->
         <ItemsControl ItemsSource="{Binding Services}" VerticalAlignment="Top">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <UniformGrid Columns="3"/>
+              <StackPanel/>
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12" HorizontalAlignment="Stretch">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -76,9 +78,8 @@
                     <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StateHint, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StatusNote, Mode=OneWay}" Foreground="{DynamicResource Accent}"/>
                   </TextBlock>
 
-                  <!--By leewheel 20261214 卡片中间直接显示这个服务的实时日志（原来这里是整片空白）；
-                       高度固定 196，卡片不再被拉伸成一整列空框-->
-                  <Border Grid.Row="2" Height="196" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
+                  <!--By leewheel 20261229 日志区铺满整行卡片宽度，高度自适应内容（不再写死 196）-->
+                  <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
                     <DockPanel>
                       <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
@@ -94,18 +95,12 @@
                     </DockPanel>
                   </Border>
 
-                  <!--By leewheel 20261225 对齐 WPF-UI 按钮设计：不写死高度/内边距，三键等宽（* 列）由样式自然撑高、内容居中，文字完整显示-->
-                  <Grid Grid.Row="3" Margin="0,0,-8,0">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Content="启动" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Command="{Binding StartCommand}"/>
-                    <Button Grid.Column="1" Content="停止" Style="{StaticResource Btn}" Margin="0,0,8,0" Command="{Binding StopCommand}"/>
-                    <Button Grid.Column="2" Content="结束占用" Style="{StaticResource BtnGhost}" Command="{Binding KillCommand}"/>
-                  </Grid>
-                  <!--End By leewheel-->
+                  <!--By leewheel 20261229 按钮固定宽度靠右排列，不再三键等分拉伸（卡片铺满后等分会把按钮拉得很长）-->
+                  <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="启动" Style="{StaticResource BtnPrimary}" Width="120" Margin="0,0,8,0" Command="{Binding StartCommand}"/>
+                    <Button Content="停止" Style="{StaticResource Btn}" Width="120" Margin="0,0,8,0" Command="{Binding StopCommand}"/>
+                    <Button Content="结束占用" Style="{StaticResource BtnGhost}" Width="120" Command="{Binding KillCommand}"/>
+                  </StackPanel>
                 </Grid>
               </Border>
             </DataTemplate>
@@ -113,7 +108,57 @@
         </ItemsControl>
         <!--By leewheel 20261225 删除底部「世界服输出（实时）」整块：世界服日志在服务卡片、控制台 TAB 都能看，
              同一份 worldserver 输出铺三四处纯属重复（老大：要那么多地方显示 log 干嘛，删掉）-->
-      </Grid>
+
+        <!--By leewheel 20261229 国度世界服卡片区：运行中的国度各一张卡，与服务卡片同形（状态/日志/启停），
+             随 RealmService 轮询自动增删；无运行国度时整块收起，不占空间。同样横向铺满。-->
+        <StackPanel Grid.Row="1" Margin="0,4,0,0">
+          <TextBlock Text="国度世界服（跟随国度运行中）" Style="{StaticResource H2}" Margin="0,0,0,10"
+                     Visibility="{Binding RealmCards.Count, Converter={StaticResource CountVis}}"/>
+          <ItemsControl ItemsSource="{Binding RealmCards}" VerticalAlignment="Top">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" HorizontalAlignment="Stretch">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                      <Ellipse Width="10" Height="10" Fill="{Binding State, Converter={StaticResource StateBrush}}" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource H2}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Small}" Margin="0,10,0,0">
+                      <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding StateHint, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
+                    </TextBlock>
+                    <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
+                      <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                          <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                          <Button Content="日志目录" Style="{StaticResource LinkBtn}" FontSize="11" HorizontalAlignment="Right" Command="{Binding OpenLogCommand}"/>
+                        </Grid>
+                        <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding LogTail, Mode=OneWay}" TextChanged="OnLogTailChanged"/>
+                      </DockPanel>
+                    </Border>
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                      <Button Content="启动" Style="{StaticResource BtnPrimary}" Width="120" Margin="0,0,8,0" Command="{Binding StartCommand}"/>
+                      <Button Content="停止" Style="{StaticResource Btn}" Width="120" Command="{Binding StopCommand}"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <!--End By leewheel-->
+        </StackPanel>
+      </ScrollViewer>
 
       <!--By leewheel 20261225 服务端子页「控制台」已删（与顶部「控制台」TAB 重复）-->
 
