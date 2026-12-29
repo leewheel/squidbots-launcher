@@ -9,6 +9,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace COALauncher.Services;
@@ -40,6 +42,9 @@ public sealed class BugReportService
         public string CollectedAt { get; set; } = "";
         public string LauncherVersion { get; set; } = "";
         public string CoreVersion { get; set; } = "";
+        //By leewheel 20261229 问题提交自动带入机器人版本（playerbots.conf 的 AiPlayerbot.Version，回退 CoA-Bots\release.json）
+        public string BotsVersion { get; set; } = "";
+        //End By leewheel
         public string LauncherExe { get; set; } = "";
         public string WorkDir { get; set; } = "";
         public string OSInfo { get; set; } = "";
@@ -56,6 +61,45 @@ public sealed class BugReportService
         public string ClientInfo { get; set; } = "";
         public List<string> RecentCrashes { get; set; } = new();
     }
+
+    //By leewheel 20261229 读取机器人版本：优先主服 playerbots.conf 首行 "# AiPlayerbot.Version = x.y.z"，回退 CoA-Bots\release.json
+    public string ReadBotsVersion()
+    {
+        try
+        {
+            var conf = Path.Combine(_app.Paths.ServerDir ?? "", "configs", "modules", "playerbots.conf");
+            if (File.Exists(conf))
+            {
+                var m = Regex.Match(File.ReadAllText(conf, Encoding.UTF8),
+                    @"^[ \t]*#[ \t]*AiPlayerbot\.Version[ \t]*=[ \t]*([0-9][0-9.]*)", RegexOptions.Multiline);
+                if (m.Success) return m.Groups[1].Value;
+            }
+        }
+        catch { }
+        try
+        {
+            foreach (var root in new[] { _app.Paths.ServerDir ?? "", _app.Paths.PackRoot ?? "" })
+            {
+                var node = JsonUtil.ReadNode(Path.Combine(root, "CoA-Bots", "release.json"));
+                if (node is JsonObject o)
+                {
+                    var v = o["version"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(v)) return v;
+                }
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    //By leewheel 20261229 提交内容里统一附带的三项版本摘要
+    public string AttachSummary()
+    {
+        var core = string.IsNullOrWhiteSpace(_app.Repack?.CoreVersion) ? "未知" : _app.Repack!.CoreVersion;
+        var bots = ReadBotsVersion();
+        return $"启动器版本：{_app.AppVersion}；核心版本：{core}；机器人版本：{(string.IsNullOrWhiteSpace(bots) ? "未知" : bots)}";
+    }
+    //End By leewheel
 
     public sealed class Result
     {
@@ -102,6 +146,7 @@ public sealed class BugReportService
             CollectedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             LauncherVersion = _app.AppVersion,
             CoreVersion = _app.Repack?.CoreVersion ?? "",
+            BotsVersion = ReadBotsVersion(),
             LauncherExe = Environment.ProcessPath ?? "",
             WorkDir = _app.Paths.PackRoot,
             OSInfo = $"{Environment.OSVersion.VersionString}",
@@ -137,8 +182,15 @@ public sealed class BugReportService
             Add("product", DefaultProduct);
             Add("qq", qq);
             Add("title", title);
-            Add("description", description);
+            //By leewheel 20261229 提交内容自动带入：启动器版本 / 核心版本 / 机器人版本（描述正文末尾 + 独立字段双写，服务端任一方式展示都能看到）
+            var autoLine = "【自动附带】" + AttachSummary();
+            var descWithVersions = string.IsNullOrWhiteSpace(description) ? autoLine : description.TrimEnd() + "\n\n" + autoLine;
+            Add("description", descWithVersions);
             Add("launcher_version", env.LauncherVersion);
+            Add("core_version", env.CoreVersion);
+            Add("bots_version", env.BotsVersion);
+            Add("version_info", AttachSummary());
+            //End By leewheel
             Add("server_version", env.WorldServerTime);
             Add("server_build", "文件版本 " + SafeSlice(env.WorldServerMd5, 12) + " / 文件时间 " + env.WorldServerTime);
             Add("server_file", "worldserver.exe");
@@ -253,7 +305,8 @@ public sealed class BugReportService
         sb.AppendLine();
         sb.AppendLine("---------- 运行环境（自动采集，请勿修改） ----------");
         sb.AppendLine($"启动器版本 : {env.LauncherVersion}");
-        sb.AppendLine($"整合包版本 : {(string.IsNullOrWhiteSpace(env.CoreVersion) ? "未知" : env.CoreVersion)}");
+        sb.AppendLine($"核心版本   : {(string.IsNullOrWhiteSpace(env.CoreVersion) ? "未知" : env.CoreVersion)}");
+        sb.AppendLine($"机器人版本 : {(string.IsNullOrWhiteSpace(env.BotsVersion) ? "未知" : env.BotsVersion)}");
         sb.AppendLine($"启动器路径 : {env.LauncherExe}");
         sb.AppendLine($"运行目录   : {env.WorkDir}");
         sb.AppendLine($".NET 版本  : {env.DotNetVersion}");

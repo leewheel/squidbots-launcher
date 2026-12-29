@@ -25,6 +25,10 @@
           <TextBlock Text="BUG 提交" Style="{StaticResource H1}"/>
           <TextBlock Text="带上环境信息和日志，管理员才能定位问题。提交后按 QQ 号联系你。" Style="{StaticResource Small}"
                      FontSize="11.5" Margin="0,5,0,0"/>
+          <!--By leewheel 20261229 展示提交时自动附带的启动器/核心/机器人版本-->
+          <TextBlock Text="{Binding AutoAttachText}" Style="{StaticResource Small}"
+                     FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+          <!--End By leewheel-->
         </StackPanel>
         <Button Grid.Column="1" Content="看看会附上什么环境信息" Style="{StaticResource BtnGhost}" VerticalAlignment="Center" Command="{Binding EnvPreviewCommand}"/>
       </Grid>

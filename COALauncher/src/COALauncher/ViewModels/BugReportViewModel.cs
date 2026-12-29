@@ -25,6 +25,8 @@ public sealed class BugReportViewModel : PageViewModel
             var env = _service.Collect(true);
             Ui.Info("环境信息（会自动附在包里）",
                 $"启动器版本：{env.LauncherVersion}\n" +
+                $"核心版本：{(string.IsNullOrWhiteSpace(env.CoreVersion) ? "未知" : env.CoreVersion)}\n" +
+                $"机器人版本：{(string.IsNullOrWhiteSpace(env.BotsVersion) ? "未知" : env.BotsVersion)}\n" +
                 $"运行目录：{env.WorkDir}\n" +
                 $"系统：{env.OSInfo} ({env.Arch})\n" +
                 $"worldserver.exe：{(env.WorldServerExists ? $"{env.WorldServerSize / 1048576.0:0.0} MB / {env.WorldServerTime}\nMD5：{env.WorldServerMd5}" : "未找到")}\n" +
@@ -59,6 +61,10 @@ public sealed class BugReportViewModel : PageViewModel
     public bool IncludeLogs { get => _includeLogs; set => Set(ref _includeLogs, value); }
 
     public ObservableCollection<string> Screenshots { get; } = new();
+
+    //By leewheel 20261229 提交时自动带入的三项版本（启动器 / 核心 / 机器人），页面直接展示给玩家看
+    public string AutoAttachText => "提交时自动附带：" + _service.AttachSummary();
+    //End By leewheel
 
     public string ShotText => Screenshots.Count == 0 ? "没有截图（建议附一张出问题的画面）" : $"已选 {Screenshots.Count} 张截图";
 
