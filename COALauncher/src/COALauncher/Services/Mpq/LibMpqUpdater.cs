@@ -151,7 +151,10 @@ public static class LibMpqUpdater
         // 实测：update 增量事务在大档上会保留旧块垃圾（patch-I 355MB 膨胀到 2.4GB）且每次拷贝越来越慢；
         // 而流式合并重建经并行预解压优化后既紧凑又够快。因此除极小改动外一律走流式合并重建。
         var snap = ReadSnapshot(archivePath, items.Select(i => i.ArcName));
-        if (items.Count <= 5 && snap.LiveBlocks.Count <= 5000)
+        int unknownBlocks = snap.LiveBlocks.Count(b => !b.Known);
+        if (unknownBlocks > 0)
+            log?.Invoke($"{Path.GetFileName(archivePath)} 含 {unknownBlocks} 个 listfile 未登记块，改用增量事务保留未知条目");
+        if (unknownBlocks > 0 || (items.Count <= 5 && snap.LiveBlocks.Count <= 5000))
         {
             log?.Invoke($"{Path.GetFileName(archivePath)} 选择增量事务（改 {items.Count} 条/原档 {snap.LiveBlocks.Count} 块）");
             DoSmallBatchUpdate(archivePath, items, progress, token, result, log);
@@ -214,6 +217,9 @@ public static class LibMpqUpdater
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var snap = ReadSnapshot(archivePath, items.Select(i => i.ArcName));
+        int unknownBlocks = snap.LiveBlocks.Count(b => !b.Known);
+        if (unknownBlocks > 0)
+            throw new InvalidOperationException($"归档 {Path.GetFileName(archivePath)} 含 {unknownBlocks} 个 listfile 未登记块，拒绝流式重建以免静默丢失条目");
         var incoming = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (arc, disk) in items) incoming[arc] = disk;
 

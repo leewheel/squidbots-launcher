@@ -444,17 +444,29 @@ public static class CliCommandRunner
         Directory.CreateDirectory(logDir);
         // 归档本目录旧的 .log / .log.N，确保本次跑完后 Logs 里每一个 .log 文件都是本次全新产生的
         var archiveDir = Path.Combine(logDir, "_pre_gate_" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+        var archiveErrors = new List<string>();
         foreach (var f in Directory.GetFiles(logDir))
         {
             var fn = Path.GetFileName(f);
-            //By leewheel 20261228 只排除跨次运行的共享基础设施日志 Auth.log 与 MySQL 日志；主服 launcher-world.log 必须归档并参与扫描
-            if (fn.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fn.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)) continue;
+            //By leewheel 20261228 只排除跨次运行的共享基础设施日志 Auth.log / MySQL / 登录服日志；主服 launcher-world.log 必须归档并参与扫描
+            if (fn.Equals("Auth.log", StringComparison.OrdinalIgnoreCase)
+                || fn.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)
+                || fn.Equals("launcher-auth.log", StringComparison.OrdinalIgnoreCase)) continue;
             if (fn.Contains(".log", StringComparison.OrdinalIgnoreCase))
             {
-                Directory.CreateDirectory(archiveDir);
-                File.Move(f, Path.Combine(archiveDir, fn));
+                try
+                {
+                    Directory.CreateDirectory(archiveDir);
+                    File.Move(f, Path.Combine(archiveDir, fn));
+                }
+                catch (Exception ex)
+                {
+                    archiveErrors.Add($"{fn}: {ex.Message}");
+                }
             }
         }
+        if (archiveErrors.Count > 0)
+            throw new InvalidOperationException("归档旧日志失败（请先退出占用日志的启动器/世界服进程后再跑门禁）：" + string.Join("; ", archiveErrors));
 
         var crashesDir = Path.Combine(root, "Crashes");
         var crashBefore = Directory.Exists(crashesDir) ? Directory.GetFiles(crashesDir, "*", SearchOption.AllDirectories).ToHashSet() : new HashSet<string>();
@@ -554,7 +566,9 @@ public static class CliCommandRunner
             var fi = new FileInfo(f);
             if (!fi.Name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !fi.Name.Contains(".log.", StringComparison.OrdinalIgnoreCase)) continue;
             // 仅排除共享基础设施进程日志（跨多轮门禁长期写入，非本次世界服输出）
-            if (fi.Name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase) || fi.Name.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)) continue;
+            if (fi.Name.Equals("Auth.log", StringComparison.OrdinalIgnoreCase)
+                || fi.Name.Equals("launcher-mysql.log", StringComparison.OrdinalIgnoreCase)
+                || fi.Name.Equals("launcher-auth.log", StringComparison.OrdinalIgnoreCase)) continue;
             string[] lines;
             try { lines = ReadLinesShared(fi.FullName); } catch (Exception ex) { logsInfo.Add(new JsonObject { ["file"] = fi.Name, ["readError"] = ex.Message }); continue; }
             long errInFile = 0, warnInFile = 0;
