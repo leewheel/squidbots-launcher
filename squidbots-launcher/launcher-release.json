@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612290919",
-  "title": "COA-LAUNCHER-1.0.202612290919",
-  "asset": "CoA-Launcher-1.0.202612290919.exe",
-  "size": 70119867,
-  "sha256": "4fecc50711b5815847211943867d14bf359def964ec0e4fa9ba512c58ecd7520",
-  "notes": "本次更新（1.0.202612290919）\\n\\n1. 修复任务管理器出现两个 mysqld.exe：MySQL 8.0.12+/9.x Windows 默认在启动命令行解析前 fork 一个 monitor 父进程（用于支持 SQL RESTART），第二个进程根本不该起来。启动器启动 MySQL 时显式加 --no-monitor， 从源头禁止 fork，只产生一个真正的数据库进程（整合包配套 1.MySQL.bat 同步加该参数）。\\n2. 保留上一版 1.0.202612290850：问题提交自动带入启动器/核心/机器人三项版本； 一键开服遵循主服「跟随启动」开关，只勾一个国度时不再同时跑两个 worldserver。\\n\\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\\n\\nCoA-Launcher-1.0.202612290919.exe sha256=4fecc50711b5815847211943867d14bf359def964ec0e4fa9ba512c58ecd7520\\n",
-  "at": "2026-12-29T01:21:23Z"
+  "version": "1.0.202612291115",
+  "title": "COA-LAUNCHER-1.0.202612291115",
+  "asset": "CoA-Launcher-1.0.202612291115.exe",
+  "size": 70124003,
+  "sha256": "930e6363ed5a6ebc5ed101559a8218765c067b82a2f343ec04d7b7b925bff617",
+  "notes": "本次更新（1.0.202612291115）\\n\\n1. 彻底修复同一目录出现两个 mysqld.exe：除启动器内置 MySQL 命令加 --no-monitor 外， 启动器现强制在 MySQL 启动命令行补齐 --no-monitor，且整合包 Server/configs/launcher.config.json  与 1.MySQL.bat 同步补齐；无论配置覆盖还是手动启动，都不会再派生 Windows monitor 父进程。\\n2. 保留上一版 1.0.202612290919 / 1.0.202612290850：问题提交自动带入启动器/核心/机器人三项版本； 一键开服遵循主服「跟随启动」开关，只勾一个国度时不再同时跑两个 worldserver。\\n\\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\\n\\nCoA-Launcher-1.0.202612291115.exe sha256=930e6363ed5a6ebc5ed101559a8218765c067b82a2f343ec04d7b7b925bff617\\n",
+  "at": "2026-12-29T03:38:40Z"
 }

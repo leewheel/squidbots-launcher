@@ -401,6 +401,7 @@ public sealed class ServerControl : IDisposable
         };
         //By leewheel 20261224 参数规范化：{root} 转标准 Windows 路径（避免 my.ini 混合斜杠），MySQL 强制补 --console（对齐 1.MySQL.bat，否则日志文件空白）
         var hasConsoleArg = false;
+        var hasNoMonitorArg = false;
         foreach (var arg in launchArgs)
         {
             var value = arg.Replace("{root}", Path.GetFullPath(Root));
@@ -411,9 +412,14 @@ public sealed class ServerControl : IDisposable
                 value = "--defaults-file=" + Path.GetFullPath(iniPath);
             }
             if (value.Equals("--console", StringComparison.OrdinalIgnoreCase)) hasConsoleArg = true;
+            if (value.Equals("--no-monitor", StringComparison.OrdinalIgnoreCase)) hasNoMonitorArg = true;
             psi.ArgumentList.Add(value);
         }
         if (id == "mysql" && !hasConsoleArg) psi.ArgumentList.Add("--console");
+        //By leewheel 20261229 无论内置默认值还是 launcher.config.json / alternatives 覆盖，MySQL 一律强制 --no-monitor：
+        //  MySQL 9.7.1 Windows 会在解析命令行前 fork 一个 monitor 父进程（支持 SQL RESTART），导致同目录出现两个 mysqld；
+        //  强制加在命令行上从源头禁止该 fork 产生，不靠事后结束进程。
+        if (id == "mysql" && !hasNoMonitorArg) psi.ArgumentList.Add("--no-monitor");
         Log.Info($"{service.Name} 启动命令：{exe} {string.Join(" ", psi.ArgumentList)}（工作目录 {psi.WorkingDirectory}）");
         //End By leewheel
 
