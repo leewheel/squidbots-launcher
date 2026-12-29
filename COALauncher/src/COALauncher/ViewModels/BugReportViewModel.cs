@@ -83,7 +83,7 @@ public sealed class BugReportViewModel : PageViewModel
     private void ShowBlocked()
     {
         Result = "由于我的权限被封，暂时不能提交，抱歉！";
-        Ui.Info("问题提交", "由于我的权限被封，暂时不能提交，抱歉！");
+        Ui.Notice("问题提交", "由于我的权限被封，暂时不能提交，抱歉！", true);
     }
 
     private Task SubmitCoreAsync(bool upload) => RunAsync(upload ? "正在打包并上传…" : "正在打包…", async () =>

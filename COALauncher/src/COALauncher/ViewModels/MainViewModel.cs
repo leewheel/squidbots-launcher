@@ -53,8 +53,9 @@ public sealed class MainViewModel : ObservableObject
         OpenBackupsCommand = new RelayCommand(() => ui.OpenFolder(App.Backup.Folder));
         NavigateCommand = new RelayCommand(p => SelectedTab = p as string ?? "play");
         //By leewheel 20261229 提交权限被封：点「问题提交」弹窗告知，不再进入提交表单
+        // 弹窗走 Ui.Notice 自绘深色窗体 + 🖕 手势，和启动器配色统一（老大要求换掉系统 MessageBox 与感叹号）
         ShowIssueSubmitBlockedCommand = new RelayCommand(() =>
-            ui.Info("问题提交", "由于我的权限被封，暂时不能提交，抱歉！"));
+            ui.Notice("问题提交", "由于我的权限被封，暂时不能提交，抱歉！", true));
         //End By leewheel
         ShowAboutCommand = new RelayCommand(ShowAbout);
         ShowTokenCommand = new RelayCommand(ShowToken);
