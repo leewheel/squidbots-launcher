@@ -169,6 +169,9 @@ public sealed class MainViewModel : ObservableObject
     private RealmsViewModel _realmsPage; public RealmsViewModel RealmsPage => _realmsPage ??= new RealmsViewModel(App, Ui, this);
     private MpqViewModel _mpqPage; public MpqViewModel MpqPage => _mpqPage ??= new MpqViewModel(App, Ui, this);
     private DashboardViewModel _dashboardPage; public DashboardViewModel DashboardPage => _dashboardPage ??= new DashboardViewModel(App, Ui, this);
+    //By leewheel 20261229 COA小助手（作者：吃吃 QQ：445919061）
+    private AssistantViewModel _assistantPage; public AssistantViewModel AssistantPage => _assistantPage ??= new AssistantViewModel(App, Ui, this);
+    //End By leewheel
     private ModulesViewModel _modulesPage; public ModulesViewModel ModulesPage => _modulesPage ??= new ModulesViewModel(App, Ui, this);
     private TransferViewModel _transferPage; public TransferViewModel TransferPage => _transferPage ??= new TransferViewModel(App.Realms, App, Ui);
     private ConsoleViewModel _consolePage; public ConsoleViewModel ConsolePage => _consolePage ??= new ConsoleViewModel(App, Ui, this);
@@ -220,6 +223,9 @@ public sealed class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(IsRealms));
             OnPropertyChanged(nameof(IsMpq));
             OnPropertyChanged(nameof(IsDashboard));
+            //By leewheel 20261229 COA小助手
+            OnPropertyChanged(nameof(IsAssistant));
+            //End By leewheel
             OnPropertyChanged(nameof(IsUpdate));
             OnPropertyChanged(nameof(IsConfig));
             OnPropertyChanged(nameof(IsVerify));
@@ -286,6 +292,9 @@ public sealed class MainViewModel : ObservableObject
     public bool IsRealms => SelectedTab == "realms";
     public bool IsMpq => SelectedTab == "mpq";
     public bool IsDashboard => SelectedTab == "dashboard";
+    //By leewheel 20261229 COA小助手
+    public bool IsAssistant => SelectedTab == "assistant";
+    //End By leewheel
     public bool IsUpdate => SelectedTab == "update";
     public bool IsConfig => SelectedTab == "config";
     public bool IsVerify => SelectedTab == "verify";

@@ -87,6 +87,12 @@
                        IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=dashboard, Mode=TwoWay}">
             <TextBlock Text="&#xF1F9;" FontFamily="{StaticResource IconFont}"/>
           </RadioButton>
+          <!--By leewheel 20261229 COA小助手：魔杖 = 技能循环助手（作者：吃吃 QQ：445919061）-->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="小助手：技能循环助手（作者：吃吃 QQ：445919061）" AutomationProperties.Name="小助手"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=assistant, Mode=TwoWay}">
+            <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!--End By leewheel-->
           <!-- 转服：两个人互换 = 角色跨服转移 -->
           <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="转服：角色跨服转移" AutomationProperties.Name="转服"
                        IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=transfer, Mode=TwoWay}">

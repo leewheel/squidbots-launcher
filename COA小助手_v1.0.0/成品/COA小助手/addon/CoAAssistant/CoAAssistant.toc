@@ -1,0 +1,14 @@
+## Interface: 30300
+## Title: |cff33ff99COA小助手|r · 采样插件
+## Notes: COA 技能循环采样与键位插件（配合桌面端使用）
+## Author: COA小助手
+## Version: 1.0.0
+## SavedVariables: CoAAssistantDB
+LibStub.lua
+LibRangeCheck-2.0.lua
+CoALocalization.lua
+CoASpellID.lua
+CoAKeyData.lua
+CoAAssistant.lua
+CoAKey.lua
+CoADiag.lua

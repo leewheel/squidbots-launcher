@@ -1,0 +1,593 @@
+{
+ "dataVersion": "f1963cf32e2834a2",
+ "classes": [
+  {
+   "id": 12,
+   "name": "Barbarian",
+   "color": "#8a3303",
+   "icon": "classicon_barbarian",
+   "specs": [
+    {
+     "id": 2,
+     "name": "Brutality",
+     "icon": "ability_warrior_bloodfrenzy",
+     "description": "Embrace true barbarism and devastate your enemies with a powerful two-handed weapon."
+    },
+    {
+     "id": 1,
+     "name": "Headhunting",
+     "icon": "5_axe_(3)_border",
+     "description": "Rain a storm of steel upon your prey, pinning foes with bone-crushing spears before finishing them with a flurry of expertly thrown axes."
+    },
+    {
+     "id": 3,
+     "name": "Ancestry",
+     "icon": "achievement_dungeon_utgardekeep_normal",
+     "description": "Invoke the power of the North and your thirst for alcohol to support allies with short boons or powerful auras."
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Witch Doctor",
+   "color": "#f500ff",
+   "icon": "classicon_witchdoctor",
+   "specs": [
+    {
+     "id": 5,
+     "name": "Voodoo",
+     "icon": "inv_misc_idol_02",
+     "description": "Embrace da voodoo, cripple and enfeeble your enemies with powerful manipulation spells."
+    },
+    {
+     "id": 6,
+     "name": "Brewing",
+     "icon": "inv_misc_cauldron_nature",
+     "description": "Harness the shadows of dark alchemy to concoct potent brews and potions, channeling healing energies to empower your allies."
+    },
+    {
+     "id": 4,
+     "name": "Shadowhunting",
+     "icon": "ability_hunter_survivalinstincts",
+     "description": "Embrace the teachings of Bwonsamdi and become the living embodiment of the Loa's wrath with powerful ranged attacks and shadow magic."
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Felsworn",
+   "color": "#75fa00",
+   "icon": "classicon_demonhunter",
+   "specs": [
+    {
+     "id": 8,
+     "name": "Slayer",
+     "icon": "inv_weapon_glave_01",
+     "description": "Empower your weapons with fel magic and engage in close quarters combat with enemies."
+    },
+    {
+     "id": 7,
+     "name": "Infernal",
+     "icon": "spell_shadow_fingerofdeath",
+     "description": "Empower yourself with unbound fel sorcery to rain ruin from afar, incinerating foes with volatile blasts and relentless demonic assault."
+    },
+    {
+     "id": 9,
+     "name": "Tyrant",
+     "icon": "ability_warlock_demonicpower",
+     "description": "Bolster your demon form, heft twin colossal blades, and use your hulking mass to dominate the battlefield as an unbreakable tank."
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "Witch Hunter",
+   "color": "#5433cf",
+   "icon": "classicon_witchhunter",
+   "specs": [
+    {
+     "id": 10,
+     "name": "Boltslinger",
+     "icon": "_d3preparation",
+     "description": "Use crossbows to strike down enemies at a medium distance with unparalleled mobility."
+    },
+    {
+     "id": 11,
+     "name": "Houndmaster",
+     "icon": "ability_warlock_improvedsoulleech",
+     "description": "Use guns and a shadowhound companion to blast enemies into oblivion from across the battlefield."
+    },
+    {
+     "id": 97,
+     "name": "Black Knight",
+     "icon": "inv_helmet_23",
+     "description": "Don your witchmail and wield a two-handed sword to deflect attacks and defend allies."
+    },
+    {
+     "id": 12,
+     "name": "Inquisition",
+     "icon": "ability_rogue_stayofexecution",
+     "description": "Use dual weapons to hunt the evil doers of Azeroth, burning them in searing flames of judgement."
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name": "Stormbringer",
+   "color": "#007ded",
+   "icon": "classicon_stormbringer",
+   "specs": [
+    {
+     "id": 15,
+     "name": "Lightning",
+     "icon": "ability_vehicle_electrocharge",
+     "description": "Obliterate the enemy through the force of lightning itself, unleashing massive bursts of energy and chaining electricity across the battlefield."
+    },
+    {
+     "id": 13,
+     "name": "Wind",
+     "icon": "spell_nature_invisibilitytotem",
+     "description": "Support your allies with powerful boons and control enemies using a wind servant to aid you."
+    },
+    {
+     "id": 14,
+     "name": "Maelstrom",
+     "icon": "achievement_boss_thorim",
+     "description": "Invoke the power of storms, utilizing powerful water and lightning magic in conjunction to electrocute enemies."
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "Knight of Xoroth",
+   "color": "#fc0005",
+   "icon": "classicon_fleshwarden",
+   "specs": [
+    {
+     "id": 18,
+     "name": "War",
+     "icon": "inv_misc_hook_01",
+     "description": "Butcher your enemies with savage slashes and brutal cleaves, tearing through flesh as a relentless, blood-soaked juggernaut."
+    },
+    {
+     "id": 16,
+     "name": "Hellfire",
+     "icon": "spell_shadow_shadowandflame",
+     "description": "Beckon forth hellfire from the distant world of Xoroth to incinerate enemies with powerful burst attacks as an effective melee fire hybrid."
+    },
+    {
+     "id": 17,
+     "name": "Defiance",
+     "icon": "inv_belt_18",
+     "description": "Command an army of Xorothian demons to both augment your own prowess in battle, and defend your allies, as a juggernaut from hell."
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name": "Guardian",
+   "color": "#9c9482",
+   "icon": "classicon_guardian",
+   "specs": [
+    {
+     "id": 21,
+     "name": "Vanguard",
+     "icon": "ability_warrior_swordandboard",
+     "description": "Charge into the fray and protect your allies from harm with a massive shield and heavy defensive capability."
+    },
+    {
+     "id": 20,
+     "name": "Inspiration",
+     "icon": "achievement_bg_winwsg_3-0",
+     "description": "Lead from the front with rousing speeches, war banners, and heroic ballads that embolden allies and shatter enemy resolve."
+    },
+    {
+     "id": 19,
+     "name": "Gladiator",
+     "icon": "achievement_bg_killflagcarriers_grabflag_capit",
+     "description": "Destroy enemies using a shield as a master of the arena, devastating your opponents with powerful kicks and trapping them in nets."
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "Templar",
+   "color": "#fffab3",
+   "icon": "classicon_monk",
+   "specs": [
+    {
+     "id": 23,
+     "name": "Zealot",
+     "icon": "_d3deadlyreach",
+     "description": "Overwhelm enemies in a chain of zealous strikes of growing potency that shatter even the most steadfast defenses."
+    },
+    {
+     "id": 22,
+     "name": "Oathkeeper",
+     "icon": "_d3blindingflash",
+     "description": "Guard allies with disciplined martial mastery, parrying blows and staggering incoming damage before answering with decisive counterattacks."
+    },
+    {
+     "id": 24,
+     "name": "Crusader",
+     "icon": "ability_paladin_blessedhands",
+     "description": "Cleave through enemies in a tempest of righteous steel, unleashing your oaths to crush multiple foes at once."
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "Bloodmage",
+   "color": "#a30000",
+   "icon": "classicon_sonofarugal",
+   "specs": [
+    {
+     "id": 26,
+     "name": "Sanguine",
+     "icon": "spell_shadow_lifedrain",
+     "description": "Embrace the Curse of the Vampyr as a shadow caster, feeding an insatiable thirst that empowers your blood magic at ever-rising cost."
+    },
+    {
+     "id": 27,
+     "name": "Accursed",
+     "icon": "spell_deathknight_gnaw_ghoul",
+     "description": "Utilize an enhanced cursed form to weave in and out of battle as both a melee damage dealer and a caster simultaneously."
+    },
+    {
+     "id": 25,
+     "name": "Fleshweaver",
+     "icon": "custom_t_handsofblood_border",
+     "description": "Weave flesh and blood into empowering rites, bolstering allies with potent boons while mending wounds in critical moments."
+    },
+    {
+     "id": 99,
+     "name": "Eternal",
+     "icon": "achievement_dungeon_jeshowlis",
+     "description": "Transform into a monstrosity that is able to attract the attention of devastingly powerful foes."
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Ranger",
+   "color": "#bff06b",
+   "icon": "classicon_ranger",
+   "specs": [
+    {
+     "id": 28,
+     "name": "Archery",
+     "icon": "ability_hunter_longshots",
+     "description": "Assault enemies from a distance with ranged weapons utilizing various powerful quivers to take down your foes."
+    },
+    {
+     "id": 30,
+     "name": "Brigand",
+     "icon": "ability_rogue_rollthebones02",
+     "description": "Stalk your prey with ruthless precision, assaulting them from close range, opening grievous wounds to bleed them out."
+    },
+    {
+     "id": 29,
+     "name": "Farstrider",
+     "icon": "inv_misc_map02",
+     "description": "Dominate the battlefield with ease with powerful ranged spells and utility, all while supporting your allies with horns and calling falcons into the fray."
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "name": "Chronomancer",
+   "color": "#ffed4a",
+   "icon": "classicon_chronomancer",
+   "specs": [
+    {
+     "id": 32,
+     "name": "Infinite",
+     "icon": "inv_enchant_philostone_lv2",
+     "description": "Rampant chaotic energies flow through you as you channel the power of the Infinite Dragonflight and use them with purpose to unmake your enemies."
+    },
+    {
+     "id": 31,
+     "name": "Time",
+     "icon": "_auracloak_ice",
+     "description": "Bend the flow of aeons to mend wounds, delay incoming damage, and outmaneuver fate itself with elegant temporal mastery."
+    },
+    {
+     "id": 33,
+     "name": "Artificer",
+     "icon": "inv_wand_1h_pvp400_c_01",
+     "description": "Weave fragmented echoes of time into your wand attacks to continually empower them or unleash single bursts of magic damage."
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "name": "Necromancer",
+   "color": "#45db9c",
+   "icon": "classicon_necromancer",
+   "specs": [
+    {
+     "id": 34,
+     "name": "Death",
+     "icon": "achievement_dungeon_naxxramas_25man",
+     "description": "Spread foul plagues upon enemies to wither them over time and rot your foes with devastating diseases."
+    },
+    {
+     "id": 36,
+     "name": "Rime",
+     "icon": "achievement_boss_amnennar_the_coldbringer",
+     "description": "Unleash your inner Lich. Utilize frost magic to damage and control enemies, chilling them to the bone alongside undead giants."
+    },
+    {
+     "id": 35,
+     "name": "Animation",
+     "icon": "_d3wallofzombies",
+     "description": "Raise vast hordes of expendable undead minions, increase the power of your horde, and use their command effects to destroy your enemies."
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "name": "Pyromancer",
+   "color": "#ff6112",
+   "icon": "classicon_pyromancer",
+   "specs": [
+    {
+     "id": 38,
+     "name": "Incineration",
+     "icon": "ability_warlock_backdraft",
+     "description": "Stoke incinerating flames, burning enemies to a crisp, and leaving them writhing in agony."
+    },
+    {
+     "id": 37,
+     "name": "Flameweaving",
+     "icon": "ability_mage_fierypayback",
+     "description": "Find solace in the caress of flames, where healing ignites the spirit and rekindles the hope in the heart of battle."
+    },
+    {
+     "id": 39,
+     "name": "Draconic",
+     "icon": "inv_weapon_hand_06",
+     "description": "Ascend into an empowered state and obliterate enemies with powerful magic granted to you by the Dragon Aspects."
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "name": "Cultist",
+   "color": "#9c45f2",
+   "icon": "classicon_cultist",
+   "specs": [
+    {
+     "id": 42,
+     "name": "Godblade",
+     "icon": "inv_sword_61",
+     "description": "Imbue your weapon with the power of N'Zoth, acting as a forceful herald of his plans."
+    },
+    {
+     "id": 41,
+     "name": "Corruption",
+     "icon": "achievement_boss_cthun",
+     "description": "Channel C'thun's destructive gaze, unleashing devastating void magics upon the battlefield."
+    },
+    {
+     "id": 96,
+     "name": "Dreadnought",
+     "icon": "inv_shield_grimbatolraid_d_02",
+     "description": "Become overtaken by the might of Y'shaarj, transforming into an immovable bulwark of eldritch magic that absorbs incoming attacks."
+    },
+    {
+     "id": 40,
+     "name": "Heretic",
+     "icon": "spell_shadow_rune",
+     "description": "Embrace insanity on the battlefield, healing allies with the power of Yogg-Saron in a crazed melee fervor."
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "name": "Starcaller",
+   "color": "#8fffff",
+   "icon": "classicon_starcaller",
+   "specs": [
+    {
+     "id": 100,
+     "name": "Moon Guard",
+     "icon": "ability_hunter_carve",
+     "description": "Become a mana infused bulwark shielding the secrets of the cosmos from unwelcome influences."
+    },
+    {
+     "id": 44,
+     "name": "Sentinel",
+     "icon": "_diablo3_arrowrain_mage",
+     "description": "Join the Sentinels to unleash enchanted arrows lit by the Moon's everpresent glow."
+    },
+    {
+     "id": 43,
+     "name": "Moon Priest",
+     "icon": "spell_frost_manarecharge",
+     "description": "Embrace the Lunar Cycles, harnessing their power influencing magical waters to heal allies."
+    },
+    {
+     "id": 45,
+     "name": "Warden",
+     "icon": "_liquidstone_water",
+     "description": "Become an avatar of Elune\u2019s wrath, sundering foes with relentless lunar strikes and dispensing indiscriminate justice."
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "name": "Sun Cleric",
+   "color": "#ffb340",
+   "icon": "classicon_suncleric",
+   "specs": [
+    {
+     "id": 46,
+     "name": "Piety",
+     "icon": "ability_racial_finalverdict",
+     "description": "Wield sanctified flame and holy wrath in tandem, searing corruption away and reducing enemies into purified ash."
+    },
+    {
+     "id": 47,
+     "name": "Valkyrie",
+     "icon": "inv_valkiergoldpet",
+     "description": "Become the Light\u2019s wrath made flesh, carving through foes with a greatblade in each hand as a storm of merciless holy steel."
+    },
+    {
+     "id": 98,
+     "name": "Blessings",
+     "icon": "ability_paladin_sacredcleansing",
+     "description": "Bathe your companions in radiant sunlight, mending grievous wounds and empowering them with steadfast hope and divine blessings."
+    },
+    {
+     "id": 48,
+     "name": "Seraphim",
+     "icon": "spell_holy_crusade",
+     "description": "Swear a radiant oath to guard your allies, standing as an unyielding bulwark that turns aside harm beneath the sun."
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "name": "Tinker",
+   "color": "#d9d9d9",
+   "icon": "classicon_tinker",
+   "specs": [
+    {
+     "id": 49,
+     "name": "Demolition",
+     "icon": "inv_musket_04",
+     "description": "Detonate powerful explosives, launch rockets, and build deadly contraptions to sow chaos and destruction amongst your enemies."
+    },
+    {
+     "id": 51,
+     "name": "Invention",
+     "icon": "inv_gizmo_rocketbootextreme",
+     "description": "Heal yourself and allies with a vast array of nanobots and modules, and build powerful beacons to empower your allies."
+    },
+    {
+     "id": 50,
+     "name": "Mechanics",
+     "icon": "inv_misc_enggizmos_06",
+     "description": "Upgrade your turrets and clockwork allies while collecting scrap to build a jet-fueled mechsuit, unlocking enhanced abilities."
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "name": "Venomancer",
+   "color": "#6ba600",
+   "icon": "classicon_prophet",
+   "specs": [
+    {
+     "id": 54,
+     "name": "Rot",
+     "icon": "_liquidstone_poison",
+     "description": "Weave together poisons and fungal blights that rot your enemies from within, leaving behind volatile growths that erupt in their wake."
+    },
+    {
+     "id": 53,
+     "name": "Stalking",
+     "icon": "inv_pet_spiderdemon",
+     "description": "Take on the form of a spider to strike down foes from the shadows with powerful Nature and Shadow magic."
+    },
+    {
+     "id": 52,
+     "name": "Fortitude",
+     "icon": "inv_nerubianbeetlepet_green",
+     "description": "Harden your form with a regenerating chitinous exoskeleton, fortifying your weak points to endure punishing enemy assaults."
+    },
+    {
+     "id": 101,
+     "name": "Vizier",
+     "icon": "rogue_paralytic_poison",
+     "description": "Master the art of rejuvenation through poisons and venom, creating a delicate balance between life and death."
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "Reaper",
+   "color": "#0a876b",
+   "icon": "classicon_reaper",
+   "specs": [
+    {
+     "id": 56,
+     "name": "Harvest",
+     "icon": "ability_rogue_sealfate",
+     "description": "Reap the life essence of your foes to empower crushing two-handed strikes, sustaining your onslaught through stolen vitality."
+    },
+    {
+     "id": 55,
+     "name": "Soul",
+     "icon": "inv_artifact_thalkielsdiscord",
+     "description": "Skulk around in the realm of shadows, bringing the cold chill of death upon enemies."
+    },
+    {
+     "id": 57,
+     "name": "Domination",
+     "icon": "ability_touchofanimus",
+     "description": "Crush your foes with powerful soul magic while parrying their attacks and dominate those who come before you with spectral scythes and spectral wardens."
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name": "Primalist",
+   "color": "#e38c59",
+   "icon": "classicon_wildwalker",
+   "specs": [
+    {
+     "id": 59,
+     "name": "Wildwalker",
+     "icon": "_bearattack_brownfire",
+     "description": "Walk with the animal spirits of Azeroth as a proud totem warrior, mauling foes and invoking the fury of the wild."
+    },
+    {
+     "id": 60,
+     "name": "Mountain King",
+     "icon": "inv_elementalearth2",
+     "description": "Move stone and turn the earth wielding two powerful weapons to defend you and your allies from harm."
+    },
+    {
+     "id": 95,
+     "name": "Geomancy",
+     "icon": "item_earthenmight",
+     "description": "Summon the power of the earth from the depths of Azeroth to unleash devastating magic upon enemies."
+    },
+    {
+     "id": 58,
+     "name": "Grovekeeper",
+     "icon": "spell_shaman_blessingofeternals",
+     "description": "Invoke untamed nature into restorative surges, healing wounds and fortifying allies with bark, bloom, and primal vigor."
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "name": "Runemaster",
+   "color": "#40c7eb",
+   "icon": "classicon_spiritmage",
+   "specs": [
+    {
+     "id": 62,
+     "name": "Glyphic",
+     "icon": "_d3arcanetorrent",
+     "description": "Invoke frost, flame, and arcane glyphs in rapid succession, bombarding foes with layered elemental power and primordial force."
+    },
+    {
+     "id": 61,
+     "name": "Engravement",
+     "icon": "70_inscription_vantus_rune_azure",
+     "description": "Wield two one-handed weapons and use them in conjunction with powerful engravings to pummel your foes with wild primordial magic."
+    },
+    {
+     "id": 63,
+     "name": "Riftblade",
+     "icon": "inv_weapon_shortblade_79",
+     "description": "Bring destruction upon your enemies with grace while wielding a two-handed weapon and powerful devastating magical attacks."
+    }
+   ]
+  }
+ ]
+}

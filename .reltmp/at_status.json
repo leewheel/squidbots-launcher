@@ -1,0 +1,105 @@
+{
+  "ok": true,
+  "command": "status",
+  "serverRoot": "G:\\COA-RECHECK-PACK\\COA-PUBLISH-REPACK\\Server",
+  "mysqlPortListening": false,
+  "authPortListening": false,
+  "mainLogsDir": "logs",
+  "mainDataDir": "ClientData",
+  "services": [
+    {
+      "id": "mysql",
+      "name": "MySQL 数据库",
+      "port": 3396,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "other": ""
+    },
+    {
+      "id": "auth",
+      "name": "登录服务器",
+      "port": 3724,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "other": ""
+    },
+    {
+      "id": "world",
+      "name": "世界服务器",
+      "port": 8085,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "other": ""
+    }
+  ],
+  "realms": [
+    {
+      "key": "dawnrise",
+      "id": 4,
+      "name": "Dawnrise - Free Pick",
+      "worldPort": 8385,
+      "raPort": 3743,
+      "autostart": false,
+      "disabled": false,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "logsDir": "Logs",
+      "dataDir": "../../ClientData",
+      "logsDirRelative": true,
+      "dataDirRelative": true
+    },
+    {
+      "key": "living",
+      "id": 5,
+      "name": "Malfurion",
+      "worldPort": 8485,
+      "raPort": 3843,
+      "autostart": true,
+      "disabled": false,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "logsDir": "Logs",
+      "dataDir": "../../ClientData",
+      "logsDirRelative": true,
+      "dataDirRelative": true
+    },
+    {
+      "key": "reborn",
+      "id": 3,
+      "name": "WCR",
+      "worldPort": 8285,
+      "raPort": 3643,
+      "autostart": false,
+      "disabled": false,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "logsDir": "Logs",
+      "dataDir": "../../ClientData",
+      "logsDirRelative": true,
+      "dataDirRelative": true
+    },
+    {
+      "key": "wildcard",
+      "id": 2,
+      "name": "Darkmoon",
+      "worldPort": 8185,
+      "raPort": 3543,
+      "autostart": false,
+      "disabled": false,
+      "state": "stopped",
+      "pid": 0,
+      "memoryMB": 0,
+      "logsDir": "Logs",
+      "dataDir": "../../ClientData",
+      "logsDirRelative": true,
+      "dataDirRelative": true
+    }
+  ],
+  "elapsedMs": 2664
+}

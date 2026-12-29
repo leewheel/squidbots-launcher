@@ -1,0 +1,1356 @@
+{
+ "classes": [
+  {
+   "id": 12,
+   "name_en": "Barbarian",
+   "name_zh": "野蛮人",
+   "token": "BARBARIAN",
+   "color": "#8a3303",
+   "specs": [
+    {
+     "id": 2,
+     "name_en": "Brutality",
+     "name_zh": "残暴"
+    },
+    {
+     "id": 1,
+     "name_en": "Headhunting",
+     "name_zh": "猎首"
+    },
+    {
+     "id": 3,
+     "name_en": "Ancestry",
+     "name_zh": "先祖"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "野蛮人-残暴.INI",
+     "path": "rotations_coa\\野蛮人\\野蛮人-残暴.INI",
+     "name": "野蛮人-残暴",
+     "cn": "野蛮人",
+     "class": "BARBARIAN",
+     "class_index": 12,
+     "spec_id": 2,
+     "spec_en": "Brutality",
+     "steps": 17
+    },
+    {
+     "file": "野蛮人-猎首.INI",
+     "path": "rotations_coa\\野蛮人\\野蛮人-猎首.INI",
+     "name": "野蛮人-猎首",
+     "cn": "野蛮人",
+     "class": "BARBARIAN",
+     "class_index": 12,
+     "spec_id": 1,
+     "spec_en": "Headhunting",
+     "steps": 23
+    },
+    {
+     "file": "野蛮人-先祖.INI",
+     "path": "rotations_coa\\野蛮人\\野蛮人-先祖.INI",
+     "name": "野蛮人-先祖",
+     "cn": "野蛮人",
+     "class": "BARBARIAN",
+     "class_index": 12,
+     "spec_id": 3,
+     "spec_en": "Ancestry",
+     "steps": 19
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name_en": "Witch Doctor",
+   "name_zh": "巫医",
+   "token": "WITCHDOCTOR",
+   "color": "#f500ff",
+   "specs": [
+    {
+     "id": 5,
+     "name_en": "Voodoo",
+     "name_zh": "巫毒"
+    },
+    {
+     "id": 6,
+     "name_en": "Brewing",
+     "name_zh": "酿造"
+    },
+    {
+     "id": 4,
+     "name_en": "Shadowhunting",
+     "name_zh": "暗影狩猎"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "巫医-巫毒.INI",
+     "path": "rotations_coa\\巫医\\巫医-巫毒.INI",
+     "name": "巫医-巫毒",
+     "cn": "巫医",
+     "class": "WITCHDOCTOR",
+     "class_index": 13,
+     "spec_id": 5,
+     "spec_en": "Voodoo",
+     "steps": 11
+    },
+    {
+     "file": "巫医-酿造.INI",
+     "path": "rotations_coa\\巫医\\巫医-酿造.INI",
+     "name": "巫医-酿造",
+     "cn": "巫医",
+     "class": "WITCHDOCTOR",
+     "class_index": 13,
+     "spec_id": 6,
+     "spec_en": "Brewing",
+     "steps": 9
+    },
+    {
+     "file": "巫医-暗影狩猎.INI",
+     "path": "rotations_coa\\巫医\\巫医-暗影狩猎.INI",
+     "name": "巫医-暗影狩猎",
+     "cn": "巫医",
+     "class": "WITCHDOCTOR",
+     "class_index": 13,
+     "spec_id": 4,
+     "spec_en": "Shadowhunting",
+     "steps": 11
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name_en": "Felsworn",
+   "name_zh": "恶魔猎手",
+   "token": "FELSWORN",
+   "color": "#75fa00",
+   "specs": [
+    {
+     "id": 8,
+     "name_en": "Slayer",
+     "name_zh": "屠戮"
+    },
+    {
+     "id": 7,
+     "name_en": "Infernal",
+     "name_zh": "地狱火"
+    },
+    {
+     "id": 9,
+     "name_en": "Tyrant",
+     "name_zh": "暴君"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "恶魔猎手-屠戮.INI",
+     "path": "rotations_coa\\恶魔猎手\\恶魔猎手-屠戮.INI",
+     "name": "恶魔猎手-屠戮",
+     "cn": "恶魔猎手",
+     "class": "FELSWORN",
+     "class_index": 14,
+     "spec_id": 8,
+     "spec_en": "Slayer",
+     "steps": 13
+    },
+    {
+     "file": "恶魔猎手-地狱火.INI",
+     "path": "rotations_coa\\恶魔猎手\\恶魔猎手-地狱火.INI",
+     "name": "恶魔猎手-地狱火",
+     "cn": "恶魔猎手",
+     "class": "FELSWORN",
+     "class_index": 14,
+     "spec_id": 7,
+     "spec_en": "Infernal",
+     "steps": 14
+    },
+    {
+     "file": "恶魔猎手-暴君.INI",
+     "path": "rotations_coa\\恶魔猎手\\恶魔猎手-暴君.INI",
+     "name": "恶魔猎手-暴君",
+     "cn": "恶魔猎手",
+     "class": "FELSWORN",
+     "class_index": 14,
+     "spec_id": 9,
+     "spec_en": "Tyrant",
+     "steps": 16
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name_en": "Witch Hunter",
+   "name_zh": "猎魔人",
+   "token": "WITCHHUNTER",
+   "color": "#5433cf",
+   "specs": [
+    {
+     "id": 10,
+     "name_en": "Boltslinger",
+     "name_zh": "疾弩手"
+    },
+    {
+     "id": 11,
+     "name_en": "Houndmaster",
+     "name_zh": "驯犬者"
+    },
+    {
+     "id": 97,
+     "name_en": "Black Knight",
+     "name_zh": "黑骑士"
+    },
+    {
+     "id": 12,
+     "name_en": "Inquisition",
+     "name_zh": "异端审判"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "猎魔人-疾弩手.INI",
+     "path": "rotations_coa\\猎魔人\\猎魔人-疾弩手.INI",
+     "name": "猎魔人-疾弩手",
+     "cn": "猎魔人",
+     "class": "WITCHHUNTER",
+     "class_index": 15,
+     "spec_id": 10,
+     "spec_en": "Boltslinger",
+     "steps": 16
+    },
+    {
+     "file": "猎魔人-驯犬者.INI",
+     "path": "rotations_coa\\猎魔人\\猎魔人-驯犬者.INI",
+     "name": "猎魔人-驯犬者",
+     "cn": "猎魔人",
+     "class": "WITCHHUNTER",
+     "class_index": 15,
+     "spec_id": 11,
+     "spec_en": "Houndmaster",
+     "steps": 17
+    },
+    {
+     "file": "猎魔人-黑骑士.INI",
+     "path": "rotations_coa\\猎魔人\\猎魔人-黑骑士.INI",
+     "name": "猎魔人-黑骑士",
+     "cn": "猎魔人",
+     "class": "WITCHHUNTER",
+     "class_index": 15,
+     "spec_id": 97,
+     "spec_en": "Black Knight",
+     "steps": 19
+    },
+    {
+     "file": "猎魔人-异端审判.INI",
+     "path": "rotations_coa\\猎魔人\\猎魔人-异端审判.INI",
+     "name": "猎魔人-异端审判",
+     "cn": "猎魔人",
+     "class": "WITCHHUNTER",
+     "class_index": 15,
+     "spec_id": 12,
+     "spec_en": "Inquisition",
+     "steps": 22
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name_en": "Stormbringer",
+   "name_zh": "风暴使者",
+   "token": "STORMBRINGER",
+   "color": "#007ded",
+   "specs": [
+    {
+     "id": 15,
+     "name_en": "Lightning",
+     "name_zh": "闪电"
+    },
+    {
+     "id": 13,
+     "name_en": "Wind",
+     "name_zh": "疾风"
+    },
+    {
+     "id": 14,
+     "name_en": "Maelstrom",
+     "name_zh": "漩涡"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "风暴使者-闪电.INI",
+     "path": "rotations_coa\\风暴使者\\风暴使者-闪电.INI",
+     "name": "风暴使者-闪电",
+     "cn": "风暴使者",
+     "class": "STORMBRINGER",
+     "class_index": 16,
+     "spec_id": 15,
+     "spec_en": "Lightning",
+     "steps": 12
+    },
+    {
+     "file": "风暴使者-疾风.INI",
+     "path": "rotations_coa\\风暴使者\\风暴使者-疾风.INI",
+     "name": "风暴使者-疾风",
+     "cn": "风暴使者",
+     "class": "STORMBRINGER",
+     "class_index": 16,
+     "spec_id": 13,
+     "spec_en": "Wind",
+     "steps": 14
+    },
+    {
+     "file": "风暴使者-漩涡.INI",
+     "path": "rotations_coa\\风暴使者\\风暴使者-漩涡.INI",
+     "name": "风暴使者-漩涡",
+     "cn": "风暴使者",
+     "class": "STORMBRINGER",
+     "class_index": 16,
+     "spec_id": 14,
+     "spec_en": "Maelstrom",
+     "steps": 15
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name_en": "Knight of Xoroth",
+   "name_zh": "克索诺斯骑士",
+   "token": "KNIGHTOFXOROTH",
+   "color": "#fc0005",
+   "specs": [
+    {
+     "id": 18,
+     "name_en": "War",
+     "name_zh": "战争"
+    },
+    {
+     "id": 16,
+     "name_en": "Hellfire",
+     "name_zh": "地狱烈焰"
+    },
+    {
+     "id": 17,
+     "name_en": "Defiance",
+     "name_zh": "抗争"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "克索诺斯骑士-战争.INI",
+     "path": "rotations_coa\\克索诺斯骑士\\克索诺斯骑士-战争.INI",
+     "name": "克索诺斯骑士-战争",
+     "cn": "克索诺斯骑士",
+     "class": "KNIGHTOFXOROTH",
+     "class_index": 17,
+     "spec_id": 18,
+     "spec_en": "War",
+     "steps": 15
+    },
+    {
+     "file": "克索诺斯骑士-地狱烈焰.INI",
+     "path": "rotations_coa\\克索诺斯骑士\\克索诺斯骑士-地狱烈焰.INI",
+     "name": "克索诺斯骑士-地狱烈焰",
+     "cn": "克索诺斯骑士",
+     "class": "KNIGHTOFXOROTH",
+     "class_index": 17,
+     "spec_id": 16,
+     "spec_en": "Hellfire",
+     "steps": 16
+    },
+    {
+     "file": "克索诺斯骑士-抗争.INI",
+     "path": "rotations_coa\\克索诺斯骑士\\克索诺斯骑士-抗争.INI",
+     "name": "克索诺斯骑士-抗争",
+     "cn": "克索诺斯骑士",
+     "class": "KNIGHTOFXOROTH",
+     "class_index": 17,
+     "spec_id": 17,
+     "spec_en": "Defiance",
+     "steps": 15
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name_en": "Guardian",
+   "name_zh": "守护者",
+   "token": "GUARDIAN",
+   "color": "#9c9482",
+   "specs": [
+    {
+     "id": 21,
+     "name_en": "Vanguard",
+     "name_zh": "先锋"
+    },
+    {
+     "id": 20,
+     "name_en": "Inspiration",
+     "name_zh": "激励"
+    },
+    {
+     "id": 19,
+     "name_en": "Gladiator",
+     "name_zh": "角斗士"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "守护者-先锋.INI",
+     "path": "rotations_coa\\守护者\\守护者-先锋.INI",
+     "name": "守护者-先锋",
+     "cn": "守护者",
+     "class": "GUARDIAN",
+     "class_index": 18,
+     "spec_id": 21,
+     "spec_en": "Vanguard",
+     "steps": 11
+    },
+    {
+     "file": "守护者-激励.INI",
+     "path": "rotations_coa\\守护者\\守护者-激励.INI",
+     "name": "守护者-激励",
+     "cn": "守护者",
+     "class": "GUARDIAN",
+     "class_index": 18,
+     "spec_id": 20,
+     "spec_en": "Inspiration",
+     "steps": 13
+    },
+    {
+     "file": "守护者-角斗士.INI",
+     "path": "rotations_coa\\守护者\\守护者-角斗士.INI",
+     "name": "守护者-角斗士",
+     "cn": "守护者",
+     "class": "GUARDIAN",
+     "class_index": 18,
+     "spec_id": 19,
+     "spec_en": "Gladiator",
+     "steps": 9
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name_en": "Templar",
+   "name_zh": "圣殿骑士",
+   "token": "TEMPLAR",
+   "color": "#fffab3",
+   "specs": [
+    {
+     "id": 23,
+     "name_en": "Zealot",
+     "name_zh": "狂热者"
+    },
+    {
+     "id": 22,
+     "name_en": "Oathkeeper",
+     "name_zh": "守誓者"
+    },
+    {
+     "id": 24,
+     "name_en": "Crusader",
+     "name_zh": "十字军"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "圣殿骑士-狂热者.INI",
+     "path": "rotations_coa\\圣殿骑士\\圣殿骑士-狂热者.INI",
+     "name": "圣殿骑士-狂热者",
+     "cn": "圣殿骑士",
+     "class": "TEMPLAR",
+     "class_index": 19,
+     "spec_id": 23,
+     "spec_en": "Zealot",
+     "steps": 18
+    },
+    {
+     "file": "圣殿骑士-守誓者.INI",
+     "path": "rotations_coa\\圣殿骑士\\圣殿骑士-守誓者.INI",
+     "name": "圣殿骑士-守誓者",
+     "cn": "圣殿骑士",
+     "class": "TEMPLAR",
+     "class_index": 19,
+     "spec_id": 22,
+     "spec_en": "Oathkeeper",
+     "steps": 12
+    },
+    {
+     "file": "圣殿骑士-十字军.INI",
+     "path": "rotations_coa\\圣殿骑士\\圣殿骑士-十字军.INI",
+     "name": "圣殿骑士-十字军",
+     "cn": "圣殿骑士",
+     "class": "TEMPLAR",
+     "class_index": 19,
+     "spec_id": 24,
+     "spec_en": "Crusader",
+     "steps": 11
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name_en": "Bloodmage",
+   "name_zh": "血法师",
+   "token": "BLOODMAGE",
+   "color": "#a30000",
+   "specs": [
+    {
+     "id": 26,
+     "name_en": "Sanguine",
+     "name_zh": "鲜血"
+    },
+    {
+     "id": 27,
+     "name_en": "Accursed",
+     "name_zh": "诅咒"
+    },
+    {
+     "id": 25,
+     "name_en": "Fleshweaver",
+     "name_zh": "血肉编织"
+    },
+    {
+     "id": 99,
+     "name_en": "Eternal",
+     "name_zh": "永生"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "血法师-鲜血.INI",
+     "path": "rotations_coa\\血法师\\血法师-鲜血.INI",
+     "name": "血法师-鲜血",
+     "cn": "血法师",
+     "class": "BLOODMAGE",
+     "class_index": 20,
+     "spec_id": 26,
+     "spec_en": "Sanguine",
+     "steps": 18
+    },
+    {
+     "file": "血法师-诅咒.INI",
+     "path": "rotations_coa\\血法师\\血法师-诅咒.INI",
+     "name": "血法师-诅咒",
+     "cn": "血法师",
+     "class": "BLOODMAGE",
+     "class_index": 20,
+     "spec_id": 27,
+     "spec_en": "Accursed",
+     "steps": 16
+    },
+    {
+     "file": "血法师-血肉编织.INI",
+     "path": "rotations_coa\\血法师\\血法师-血肉编织.INI",
+     "name": "血法师-血肉编织",
+     "cn": "血法师",
+     "class": "BLOODMAGE",
+     "class_index": 20,
+     "spec_id": 25,
+     "spec_en": "Fleshweaver",
+     "steps": 18
+    },
+    {
+     "file": "血法师-永生.INI",
+     "path": "rotations_coa\\血法师\\血法师-永生.INI",
+     "name": "血法师-永生",
+     "cn": "血法师",
+     "class": "BLOODMAGE",
+     "class_index": 20,
+     "spec_id": 99,
+     "spec_en": "Eternal",
+     "steps": 17
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name_en": "Ranger",
+   "name_zh": "游侠",
+   "token": "RANGER",
+   "color": "#bff06b",
+   "specs": [
+    {
+     "id": 28,
+     "name_en": "Archery",
+     "name_zh": "箭术"
+    },
+    {
+     "id": 30,
+     "name_en": "Brigand",
+     "name_zh": "劫掠者"
+    },
+    {
+     "id": 29,
+     "name_en": "Farstrider",
+     "name_zh": "远行者"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "游侠-箭术.INI",
+     "path": "rotations_coa\\游侠\\游侠-箭术.INI",
+     "name": "游侠-箭术",
+     "cn": "游侠",
+     "class": "RANGER",
+     "class_index": 21,
+     "spec_id": 28,
+     "spec_en": "Archery",
+     "steps": 18
+    },
+    {
+     "file": "游侠-劫掠者.INI",
+     "path": "rotations_coa\\游侠\\游侠-劫掠者.INI",
+     "name": "游侠-劫掠者",
+     "cn": "游侠",
+     "class": "RANGER",
+     "class_index": 21,
+     "spec_id": 30,
+     "spec_en": "Brigand",
+     "steps": 18
+    },
+    {
+     "file": "游侠-远行者.INI",
+     "path": "rotations_coa\\游侠\\游侠-远行者.INI",
+     "name": "游侠-远行者",
+     "cn": "游侠",
+     "class": "RANGER",
+     "class_index": 21,
+     "spec_id": 29,
+     "spec_en": "Farstrider",
+     "steps": 23
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "name_en": "Chronomancer",
+   "name_zh": "时光术师",
+   "token": "CHRONOMANCER",
+   "color": "#ffed4a",
+   "specs": [
+    {
+     "id": 32,
+     "name_en": "Infinite",
+     "name_zh": "永恒"
+    },
+    {
+     "id": 31,
+     "name_en": "Time",
+     "name_zh": "时光"
+    },
+    {
+     "id": 33,
+     "name_en": "Artificer",
+     "name_zh": "工艺师"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "时光术师-永恒.INI",
+     "path": "rotations_coa\\时光术师\\时光术师-永恒.INI",
+     "name": "时光术师-永恒",
+     "cn": "时光术师",
+     "class": "CHRONOMANCER",
+     "class_index": 22,
+     "spec_id": 32,
+     "spec_en": "Infinite",
+     "steps": 10
+    },
+    {
+     "file": "时光术师-时光.INI",
+     "path": "rotations_coa\\时光术师\\时光术师-时光.INI",
+     "name": "时光术师-时光",
+     "cn": "时光术师",
+     "class": "CHRONOMANCER",
+     "class_index": 22,
+     "spec_id": 31,
+     "spec_en": "Time",
+     "steps": 7
+    },
+    {
+     "file": "时光术师-工艺师.INI",
+     "path": "rotations_coa\\时光术师\\时光术师-工艺师.INI",
+     "name": "时光术师-工艺师",
+     "cn": "时光术师",
+     "class": "CHRONOMANCER",
+     "class_index": 22,
+     "spec_id": 33,
+     "spec_en": "Artificer",
+     "steps": 7
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "name_en": "Necromancer",
+   "name_zh": "亡灵巫师",
+   "token": "NECROMANCER",
+   "color": "#45db9c",
+   "specs": [
+    {
+     "id": 34,
+     "name_en": "Death",
+     "name_zh": "死亡"
+    },
+    {
+     "id": 36,
+     "name_en": "Rime",
+     "name_zh": "霜寒"
+    },
+    {
+     "id": 35,
+     "name_en": "Animation",
+     "name_zh": "亡灵复生"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "亡灵巫师-死亡.INI",
+     "path": "rotations_coa\\亡灵巫师\\亡灵巫师-死亡.INI",
+     "name": "亡灵巫师-死亡",
+     "cn": "亡灵巫师",
+     "class": "NECROMANCER",
+     "class_index": 23,
+     "spec_id": 34,
+     "spec_en": "Death",
+     "steps": 10
+    },
+    {
+     "file": "亡灵巫师-霜寒.INI",
+     "path": "rotations_coa\\亡灵巫师\\亡灵巫师-霜寒.INI",
+     "name": "亡灵巫师-霜寒",
+     "cn": "亡灵巫师",
+     "class": "NECROMANCER",
+     "class_index": 23,
+     "spec_id": 36,
+     "spec_en": "Rime",
+     "steps": 9
+    },
+    {
+     "file": "亡灵巫师-亡灵复生.INI",
+     "path": "rotations_coa\\亡灵巫师\\亡灵巫师-亡灵复生.INI",
+     "name": "亡灵巫师-亡灵复生",
+     "cn": "亡灵巫师",
+     "class": "NECROMANCER",
+     "class_index": 23,
+     "spec_id": 35,
+     "spec_en": "Animation",
+     "steps": 10
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "name_en": "Pyromancer",
+   "name_zh": "炎术师",
+   "token": "PYROMANCER",
+   "color": "#ff6112",
+   "specs": [
+    {
+     "id": 38,
+     "name_en": "Incineration",
+     "name_zh": "焚烧"
+    },
+    {
+     "id": 37,
+     "name_en": "Flameweaving",
+     "name_zh": "织焰"
+    },
+    {
+     "id": 39,
+     "name_en": "Draconic",
+     "name_zh": "龙焰"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "炎术师-焚烧.INI",
+     "path": "rotations_coa\\炎术师\\炎术师-焚烧.INI",
+     "name": "炎术师-焚烧",
+     "cn": "炎术师",
+     "class": "PYROMANCER",
+     "class_index": 24,
+     "spec_id": 38,
+     "spec_en": "Incineration",
+     "steps": 14
+    },
+    {
+     "file": "炎术师-织焰.INI",
+     "path": "rotations_coa\\炎术师\\炎术师-织焰.INI",
+     "name": "炎术师-织焰",
+     "cn": "炎术师",
+     "class": "PYROMANCER",
+     "class_index": 24,
+     "spec_id": 37,
+     "spec_en": "Flameweaving",
+     "steps": 10
+    },
+    {
+     "file": "炎术师-龙焰.INI",
+     "path": "rotations_coa\\炎术师\\炎术师-龙焰.INI",
+     "name": "炎术师-龙焰",
+     "cn": "炎术师",
+     "class": "PYROMANCER",
+     "class_index": 24,
+     "spec_id": 39,
+     "spec_en": "Draconic",
+     "steps": 18
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "name_en": "Cultist",
+   "name_zh": "教徒",
+   "token": "CULTIST",
+   "color": "#9c45f2",
+   "specs": [
+    {
+     "id": 42,
+     "name_en": "Godblade",
+     "name_zh": "神刃"
+    },
+    {
+     "id": 41,
+     "name_en": "Corruption",
+     "name_zh": "腐蚀"
+    },
+    {
+     "id": 96,
+     "name_en": "Dreadnought",
+     "name_zh": "无畏"
+    },
+    {
+     "id": 40,
+     "name_en": "Heretic",
+     "name_zh": "异端"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "教徒-神刃.INI",
+     "path": "rotations_coa\\教徒\\教徒-神刃.INI",
+     "name": "教徒-神刃",
+     "cn": "教徒",
+     "class": "CULTIST",
+     "class_index": 25,
+     "spec_id": 42,
+     "spec_en": "Godblade",
+     "steps": 16
+    },
+    {
+     "file": "教徒-腐蚀.INI",
+     "path": "rotations_coa\\教徒\\教徒-腐蚀.INI",
+     "name": "教徒-腐蚀",
+     "cn": "教徒",
+     "class": "CULTIST",
+     "class_index": 25,
+     "spec_id": 41,
+     "spec_en": "Corruption",
+     "steps": 17
+    },
+    {
+     "file": "教徒-无畏.INI",
+     "path": "rotations_coa\\教徒\\教徒-无畏.INI",
+     "name": "教徒-无畏",
+     "cn": "教徒",
+     "class": "CULTIST",
+     "class_index": 25,
+     "spec_id": 96,
+     "spec_en": "Dreadnought",
+     "steps": 15
+    },
+    {
+     "file": "教徒-异端.INI",
+     "path": "rotations_coa\\教徒\\教徒-异端.INI",
+     "name": "教徒-异端",
+     "cn": "教徒",
+     "class": "CULTIST",
+     "class_index": 25,
+     "spec_id": 40,
+     "spec_en": "Heretic",
+     "steps": 18
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "name_en": "Starcaller",
+   "name_zh": "唤星者",
+   "token": "STARCALLER",
+   "color": "#8fffff",
+   "specs": [
+    {
+     "id": 100,
+     "name_en": "Moon Guard",
+     "name_zh": "月守卫"
+    },
+    {
+     "id": 44,
+     "name_en": "Sentinel",
+     "name_zh": "哨兵"
+    },
+    {
+     "id": 43,
+     "name_en": "Moon Priest",
+     "name_zh": "月之祭司"
+    },
+    {
+     "id": 45,
+     "name_en": "Warden",
+     "name_zh": "守望者"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "唤星者-月守卫.INI",
+     "path": "rotations_coa\\唤星者\\唤星者-月守卫.INI",
+     "name": "唤星者-月守卫",
+     "cn": "唤星者",
+     "class": "STARCALLER",
+     "class_index": 26,
+     "spec_id": 100,
+     "spec_en": "Moon Guard",
+     "steps": 11
+    },
+    {
+     "file": "唤星者-哨兵.INI",
+     "path": "rotations_coa\\唤星者\\唤星者-哨兵.INI",
+     "name": "唤星者-哨兵",
+     "cn": "唤星者",
+     "class": "STARCALLER",
+     "class_index": 26,
+     "spec_id": 44,
+     "spec_en": "Sentinel",
+     "steps": 10
+    },
+    {
+     "file": "唤星者-月之祭司.INI",
+     "path": "rotations_coa\\唤星者\\唤星者-月之祭司.INI",
+     "name": "唤星者-月之祭司",
+     "cn": "唤星者",
+     "class": "STARCALLER",
+     "class_index": 26,
+     "spec_id": 43,
+     "spec_en": "Moon Priest",
+     "steps": 9
+    },
+    {
+     "file": "唤星者-守望者.INI",
+     "path": "rotations_coa\\唤星者\\唤星者-守望者.INI",
+     "name": "唤星者-守望者",
+     "cn": "唤星者",
+     "class": "STARCALLER",
+     "class_index": 26,
+     "spec_id": 45,
+     "spec_en": "Warden",
+     "steps": 11
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "name_en": "Sun Cleric",
+   "name_zh": "太阳祭司",
+   "token": "SUNCLERIC",
+   "color": "#ffb340",
+   "specs": [
+    {
+     "id": 46,
+     "name_en": "Piety",
+     "name_zh": "虔诚"
+    },
+    {
+     "id": 47,
+     "name_en": "Valkyrie",
+     "name_zh": "女武神"
+    },
+    {
+     "id": 98,
+     "name_en": "Blessings",
+     "name_zh": "祝福"
+    },
+    {
+     "id": 48,
+     "name_en": "Seraphim",
+     "name_zh": "炽天使"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "太阳祭司-虔诚.INI",
+     "path": "rotations_coa\\太阳祭司\\太阳祭司-虔诚.INI",
+     "name": "太阳祭司-虔诚",
+     "cn": "太阳祭司",
+     "class": "SUNCLERIC",
+     "class_index": 27,
+     "spec_id": 46,
+     "spec_en": "Piety",
+     "steps": 20
+    },
+    {
+     "file": "太阳祭司-女武神.INI",
+     "path": "rotations_coa\\太阳祭司\\太阳祭司-女武神.INI",
+     "name": "太阳祭司-女武神",
+     "cn": "太阳祭司",
+     "class": "SUNCLERIC",
+     "class_index": 27,
+     "spec_id": 47,
+     "spec_en": "Valkyrie",
+     "steps": 18
+    },
+    {
+     "file": "太阳祭司-祝福.INI",
+     "path": "rotations_coa\\太阳祭司\\太阳祭司-祝福.INI",
+     "name": "太阳祭司-祝福",
+     "cn": "太阳祭司",
+     "class": "SUNCLERIC",
+     "class_index": 27,
+     "spec_id": 98,
+     "spec_en": "Blessings",
+     "steps": 11
+    },
+    {
+     "file": "太阳祭司-炽天使.INI",
+     "path": "rotations_coa\\太阳祭司\\太阳祭司-炽天使.INI",
+     "name": "太阳祭司-炽天使",
+     "cn": "太阳祭司",
+     "class": "SUNCLERIC",
+     "class_index": 27,
+     "spec_id": 48,
+     "spec_en": "Seraphim",
+     "steps": 16
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "name_en": "Tinker",
+   "name_zh": "工匠",
+   "token": "TINKER",
+   "color": "#d9d9d9",
+   "specs": [
+    {
+     "id": 49,
+     "name_en": "Demolition",
+     "name_zh": "爆破"
+    },
+    {
+     "id": 51,
+     "name_en": "Invention",
+     "name_zh": "发明"
+    },
+    {
+     "id": 50,
+     "name_en": "Mechanics",
+     "name_zh": "机械学"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "工匠-爆破.INI",
+     "path": "rotations_coa\\工匠\\工匠-爆破.INI",
+     "name": "工匠-爆破",
+     "cn": "工匠",
+     "class": "TINKER",
+     "class_index": 28,
+     "spec_id": 49,
+     "spec_en": "Demolition",
+     "steps": 10
+    },
+    {
+     "file": "工匠-发明.INI",
+     "path": "rotations_coa\\工匠\\工匠-发明.INI",
+     "name": "工匠-发明",
+     "cn": "工匠",
+     "class": "TINKER",
+     "class_index": 28,
+     "spec_id": 51,
+     "spec_en": "Invention",
+     "steps": 9
+    },
+    {
+     "file": "工匠-机械学.INI",
+     "path": "rotations_coa\\工匠\\工匠-机械学.INI",
+     "name": "工匠-机械学",
+     "cn": "工匠",
+     "class": "TINKER",
+     "class_index": 28,
+     "spec_id": 50,
+     "spec_en": "Mechanics",
+     "steps": 11
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "name_en": "Venomancer",
+   "name_zh": "剧毒术士",
+   "token": "VENOMANCER",
+   "color": "#6ba600",
+   "specs": [
+    {
+     "id": 54,
+     "name_en": "Rot",
+     "name_zh": "腐毒"
+    },
+    {
+     "id": 53,
+     "name_en": "Stalking",
+     "name_zh": "潜猎"
+    },
+    {
+     "id": 52,
+     "name_en": "Fortitude",
+     "name_zh": "坚韧"
+    },
+    {
+     "id": 101,
+     "name_en": "Vizier",
+     "name_zh": "维齐尔"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "剧毒术士-腐毒.INI",
+     "path": "rotations_coa\\剧毒术士\\剧毒术士-腐毒.INI",
+     "name": "剧毒术士-腐毒",
+     "cn": "剧毒术士",
+     "class": "VENOMANCER",
+     "class_index": 29,
+     "spec_id": 54,
+     "spec_en": "Rot",
+     "steps": 17
+    },
+    {
+     "file": "剧毒术士-潜猎.INI",
+     "path": "rotations_coa\\剧毒术士\\剧毒术士-潜猎.INI",
+     "name": "剧毒术士-潜猎",
+     "cn": "剧毒术士",
+     "class": "VENOMANCER",
+     "class_index": 29,
+     "spec_id": 53,
+     "spec_en": "Stalking",
+     "steps": 18
+    },
+    {
+     "file": "剧毒术士-坚韧.INI",
+     "path": "rotations_coa\\剧毒术士\\剧毒术士-坚韧.INI",
+     "name": "剧毒术士-坚韧",
+     "cn": "剧毒术士",
+     "class": "VENOMANCER",
+     "class_index": 29,
+     "spec_id": 52,
+     "spec_en": "Fortitude",
+     "steps": 18
+    },
+    {
+     "file": "剧毒术士-维齐尔.INI",
+     "path": "rotations_coa\\剧毒术士\\剧毒术士-维齐尔.INI",
+     "name": "剧毒术士-维齐尔",
+     "cn": "剧毒术士",
+     "class": "VENOMANCER",
+     "class_index": 29,
+     "spec_id": 101,
+     "spec_en": "Vizier",
+     "steps": 16
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name_en": "Reaper",
+   "name_zh": "死神",
+   "token": "REAPER",
+   "color": "#0a876b",
+   "specs": [
+    {
+     "id": 56,
+     "name_en": "Harvest",
+     "name_zh": "收割"
+    },
+    {
+     "id": 55,
+     "name_en": "Soul",
+     "name_zh": "噬魂"
+    },
+    {
+     "id": 57,
+     "name_en": "Domination",
+     "name_zh": "魂驭"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "死神-收割.INI",
+     "path": "rotations_coa\\死神\\死神-收割.INI",
+     "name": "死神-收割",
+     "cn": "死神",
+     "class": "REAPER",
+     "class_index": 30,
+     "spec_id": 56,
+     "spec_en": "Harvest",
+     "steps": 13
+    },
+    {
+     "file": "死神-噬魂.INI",
+     "path": "rotations_coa\\死神\\死神-噬魂.INI",
+     "name": "死神-噬魂",
+     "cn": "死神",
+     "class": "REAPER",
+     "class_index": 30,
+     "spec_id": 55,
+     "spec_en": "Soul",
+     "steps": 12
+    },
+    {
+     "file": "死神-魂驭.INI",
+     "path": "rotations_coa\\死神\\死神-魂驭.INI",
+     "name": "死神-魂驭",
+     "cn": "死神",
+     "class": "REAPER",
+     "class_index": 30,
+     "spec_id": 57,
+     "spec_en": "Domination",
+     "steps": 13
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name_en": "Primalist",
+   "name_zh": "仪祭师",
+   "token": "PRIMALIST",
+   "color": "#e38c59",
+   "specs": [
+    {
+     "id": 59,
+     "name_en": "Wildwalker",
+     "name_zh": "原初"
+    },
+    {
+     "id": 60,
+     "name_en": "Mountain King",
+     "name_zh": "山丘之王"
+    },
+    {
+     "id": 95,
+     "name_en": "Geomancy",
+     "name_zh": "地卜术"
+    },
+    {
+     "id": 58,
+     "name_en": "Grovekeeper",
+     "name_zh": "林地守护"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "仪祭师-原初.INI",
+     "path": "rotations_coa\\仪祭师\\仪祭师-原初.INI",
+     "name": "仪祭师-原初",
+     "cn": "仪祭师",
+     "class": "PRIMALIST",
+     "class_index": 31,
+     "spec_id": 59,
+     "spec_en": "Wildwalker",
+     "steps": 12
+    },
+    {
+     "file": "仪祭师-山丘之王.INI",
+     "path": "rotations_coa\\仪祭师\\仪祭师-山丘之王.INI",
+     "name": "仪祭师-山丘之王",
+     "cn": "仪祭师",
+     "class": "PRIMALIST",
+     "class_index": 31,
+     "spec_id": 60,
+     "spec_en": "Mountain King",
+     "steps": 13
+    },
+    {
+     "file": "仪祭师-地卜术.INI",
+     "path": "rotations_coa\\仪祭师\\仪祭师-地卜术.INI",
+     "name": "仪祭师-地卜术",
+     "cn": "仪祭师",
+     "class": "PRIMALIST",
+     "class_index": 31,
+     "spec_id": 95,
+     "spec_en": "Geomancy",
+     "steps": 13
+    },
+    {
+     "file": "仪祭师-林地守护.INI",
+     "path": "rotations_coa\\仪祭师\\仪祭师-林地守护.INI",
+     "name": "仪祭师-林地守护",
+     "cn": "仪祭师",
+     "class": "PRIMALIST",
+     "class_index": 31,
+     "spec_id": 58,
+     "spec_en": "Grovekeeper",
+     "steps": 15
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "name_en": "Runemaster",
+   "name_zh": "符文大师",
+   "token": "RUNEMASTER",
+   "color": "#40c7eb",
+   "specs": [
+    {
+     "id": 62,
+     "name_en": "Glyphic",
+     "name_zh": "符印"
+    },
+    {
+     "id": 61,
+     "name_en": "Engravement",
+     "name_zh": "铭刻"
+    },
+    {
+     "id": 63,
+     "name_en": "Riftblade",
+     "name_zh": "裂隙之刃"
+    }
+   ],
+   "cycles": [
+    {
+     "file": "符文大师-符印.INI",
+     "path": "rotations_coa\\符文大师\\符文大师-符印.INI",
+     "name": "符文大师-符印",
+     "cn": "符文大师",
+     "class": "RUNEMASTER",
+     "class_index": 32,
+     "spec_id": 62,
+     "spec_en": "Glyphic",
+     "steps": 22
+    },
+    {
+     "file": "符文大师-铭刻.INI",
+     "path": "rotations_coa\\符文大师\\符文大师-铭刻.INI",
+     "name": "符文大师-铭刻",
+     "cn": "符文大师",
+     "class": "RUNEMASTER",
+     "class_index": 32,
+     "spec_id": 61,
+     "spec_en": "Engravement",
+     "steps": 16
+    },
+    {
+     "file": "符文大师-裂隙之刃.INI",
+     "path": "rotations_coa\\符文大师\\符文大师-裂隙之刃.INI",
+     "name": "符文大师-裂隙之刃",
+     "cn": "符文大师",
+     "class": "RUNEMASTER",
+     "class_index": 32,
+     "spec_id": 63,
+     "spec_en": "Riftblade",
+     "steps": 18
+    }
+   ]
+  }
+ ],
+ "generated": "2026-12-29 15:18:16"
+}

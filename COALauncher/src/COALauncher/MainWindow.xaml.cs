@@ -93,6 +93,9 @@ public partial class MainWindow : Window
         "realms" => new Views.RealmsView { DataContext = _vm.RealmsPage },
         "mpq" => new Views.MpqView { DataContext = _vm.MpqPage },
         "dashboard" => new Views.DashboardView { DataContext = _vm.DashboardPage },
+        //By leewheel 20261229 COA小助手（作者：吃吃 QQ：445919061）
+        "assistant" => new Views.AssistantView { DataContext = _vm.AssistantPage },
+        //End By leewheel
         "modules" => new Views.ModulesView { DataContext = _vm.ModulesPage },
         "coadata" => new Views.CoaDataView { DataContext = _vm.CoaDataPage },
         "bug" => new Views.BugReportView { DataContext = _vm.BugPage },

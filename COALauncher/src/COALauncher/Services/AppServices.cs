@@ -23,6 +23,9 @@ public sealed class AppServices
     public UpdateService Update { get; private set; }
     public MpqService Mpq { get; private set; }
     public DashboardService Dashboard { get; private set; }
+    //By leewheel 20261229 COA小助手（作者：吃吃）：整合包 Tools\COAAssistant 下的第三方桌面工具
+    public AssistantService Assistant { get; private set; }
+    //End By leewheel
     public PdumpService Pdump { get; private set; }
     public ClockService Clock { get; private set; }
     public LiveService Live { get; private set; }
@@ -84,6 +87,9 @@ public sealed class AppServices
         Diagnostics = new DiagnosticsService(Paths, Config, Repack, Server, Client, Log);
         Update = new UpdateService(Paths, Config, Settings, Log, s => SettingsStore.Save(s), Server);
         Dashboard = new DashboardService(Paths, Log);
+        //By leewheel 20261229 COA小助手集成（作者：吃吃 QQ：445919061）
+        Assistant = new AssistantService(Paths, Log);
+        //End By leewheel
         Pdump = new PdumpService(Paths, Server, Realms, Repack, Log);
         Clock = new ClockService(Paths, Log);
         //By leewheel 20261224 时钟国度的读写改走 settings.json 持久化，必须关联配置服务
