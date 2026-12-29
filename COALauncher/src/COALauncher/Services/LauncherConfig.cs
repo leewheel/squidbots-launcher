@@ -197,9 +197,12 @@ public sealed class LauncherConfig
         new ServiceConfig
         {
             //By leewheel 20261224 MySQL 启动参数对齐官方 1.MySQL.bat（标准 my.ini 绝对路径 + 默认超时对齐原版 960 秒）
+            //By leewheel 20261229 加 --no-monitor：MySQL 8.0.12+/9.x Windows 默认在命令行解析前 fork 一个
+            //  monitor 父进程（用于支持 SQL RESTART），导致任务管理器出现两个 mysqld.exe。该 fork 发生在读 my.ini
+            //  之前，写进 my.ini 无效，必须在启动命令行上禁止，让第二个进程根本不产生。整合包不需要 RESTART。
             Id = "mysql", Name = "MySQL 数据库", Port = repack.MysqlPort > 0 ? repack.MysqlPort : 3396,
             Cwd = ".", Exe = "mysql/bin/mysqld.exe", StartTimeout = 960,
-            Args = { "--defaults-file={root}\\my.ini", $"--port={(repack.MysqlPort > 0 ? repack.MysqlPort : 3396)}" },
+            Args = { "--defaults-file={root}\\my.ini", $"--port={(repack.MysqlPort > 0 ? repack.MysqlPort : 3396)}", "--no-monitor" },
             //End By leewheel
             StopExe = "mysql/bin/mysqladmin.exe", StopArgs = { "--defaults-file=mysql/admin-client.ini", "shutdown" },
         },
