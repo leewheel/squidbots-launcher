@@ -215,18 +215,20 @@ public sealed class ServerControl : IDisposable
             // 老大 20261226 实弹：只选了鲜活国度（living，唯一 autostart=true），旧代码无视 coa.json 硬起主服 + 跟随国度 = 两个 worldserver。
             //By leewheel 20261228 老大要求「开服改成一键启动服务器」：玩家显式点「一键启动服务器」时 includeMainWorld=true，
             // 必须真正把主服世界服也拉起来（MySQL → 登录服 → 主服世界服），不再因主服「跟随启动」开关被关而只起登录服不起世界服。
+            //By leewheel 20261229 修复：只开了「鲜活世界」却出现两个 worldserver。
+            //  原因：一键开服 includeMainWorld=true 硬起主服，主服端口一开，后台 FollowWorldTick 又看到
+            //  Malfurion 勾着「跟随启动」，于是再自动拉起 Malfurion → 同目录两个 worldserver 同时吃 CPU/内存。
+            //  一键开服同样必须尊重「主服跟随启动」开关：主服关了跟随启动且存在勾了跟随启动的国度时，
+            //  只起 MySQL → 登录服 → 那些国度；主服要起就显式点主服自己的启动，或把主服跟随启动打开。
             bool skipCoa = false;
-            if (!includeMainWorld)
+            try
             {
-                try
+                if (SkipMainWorldAtStartAsync != null)
                 {
-                    if (SkipMainWorldAtStartAsync != null)
-                    {
-                        skipCoa = await SkipMainWorldAtStartAsync().ConfigureAwait(false);
-                    }
+                    skipCoa = await SkipMainWorldAtStartAsync().ConfigureAwait(false);
                 }
-                catch (Exception ex) { Log.Warn("读取主服跟随启动设置失败，按默认启动主服：" + ex.Message); }
             }
+            catch (Exception ex) { Log.Warn("读取主服跟随启动设置失败，按默认启动主服：" + ex.Message); }
             //End By leewheel
             Log.Info("一键开服开始：严格按 MySQL 完全启动 → authserver → " + (skipCoa ? "勾选了「跟随启动」的国度（主服已关闭跟随启动，跳过主服 worldserver）" : "worldserver") + " 顺序执行。");
             progress?.Report("正在做开服前准备（省电唤醒 / 国度卡片配置）…");

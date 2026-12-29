@@ -1,9 +1,9 @@
 {
-  "version": "1.0.202612282120",
-  "title": "COA-LAUNCHER-1.0.202612282120",
-  "asset": "CoA-Launcher-1.0.202612282120.exe",
-  "size": 70117790,
-  "sha256": "62724c57b54ce226d92722c6c8e685c7365aeadffdfe65d08d90dbcb61047588",
-  "notes": "本次更新（1.0.202612282120）\n\n- 启动器自更新新增第三通道（兜底）：官方 raw 清单与 api.github.com 都不可用时，自动改走 jsDelivr 镜像清单；\n  · 优先取 @latest 别名（即时解析到最新 Release 标签，实测不会拿到滞后的旧清单），@main 分支路径仅作最后兜底；\n  · 多个镜像全部请求后取版本最高者，避免被滞后的 @main 缓存误导；\n  · 镜像只传清单正文，下载仍走 github.com 官方地址并校验大小、PE 头与 SHA256；\n  · 检查结果日志标注来源（raw 清单 / GitHub API / jsDelivr@latest 镜像清单）。\n- 保留双包严谨状态机（12.27 底包 + 当日累计全量包）、Server\\configs 防误删更新记录、文件指纹补认已完整安装的 12.27 底包与霓虹动态「问题提交」按钮。\n\n⚠ 使用提示\n- 本启动器为单个 exe 文件，放在整合包根目录（与 Server、Client 文件夹同一层）运行，覆盖同名 COALauncher.exe 即可。\n- 请勿删除 Server\\configs 下带 dont-delete 的更新记录文件。\n\nCoA-Launcher-1.0.202612282120.exe sha256=62724c57b54ce226d92722c6c8e685c7365aeadffdfe65d08d90dbcb61047588\n",
-  "at": "2026-12-28T13:20:40Z"
+  "version": "1.0.202612290845",
+  "title": "COA-LAUNCHER-1.0.202612290845",
+  "asset": "CoA-Launcher-1.0.202612290845.exe",
+  "size": 70119252,
+  "sha256": "2e099e730bfe57e4f9355f6a0bc456f2166f6f461272b72949b93f11956bc4ef",
+  "notes": "本次更新（1.0.202612290845）\n\n1. 修复「只勾了一个国度（例如鲜活世界 Malfurion），点一键开服却跑出两个 worldserver、CPU 飙高」的问题：\n   · 原因：一键开服原先无视主服的「跟随启动」开关，硬起主服 worldserver；主服端口一开，后台跟随检测又把勾了「跟随启动」的国度（Malfurion）自动拉起，于是同一目录里两个 worldserver 同时吃 CPU 和内存。\n   · 现在：一键开服同样尊重「主服跟随启动」开关 —— 主服关了跟随启动、且有国度勾了跟随启动时，只启动 MySQL → 登录服 → 那些勾选的国度；要开主服请显式点主服自己的启动，或把主服的「跟随启动」打开。\n2. 附带说明：另一个占了 3395 端口的 mysqld 是旧编译目录 bin\\RelWithDebInfo\\1.MySQL.bat 手动起的，不是启动器双开；关掉它只保留整合包自己的 3396 MySQL 即可。\n3. 其余沿用 1.0.202612282120：启动器自更新三通道（raw 清单 / GitHub API / jsDelivr@latest 兜底）、双包严谨状态机、文件指纹补认 12.27 底包。\n\n⚠ 本启动器放在整合包根目录（与 Server、Client 同一层）覆盖同名 COALauncher.exe 运行；请先完全退出正在运行的旧启动器再启动新版。\n\nCoA-Launcher-1.0.202612290845.exe sha256=2e099e730bfe57e4f9355f6a0bc456f2166f6f461272b72949b93f11956bc4ef\n",
+  "at": "2026-12-29T00:39:50Z"
 }
