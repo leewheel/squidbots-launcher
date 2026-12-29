@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202612291921",
-  "title": "COA-LAUNCHER-1.0.202612291921",
-  "tag": "v1.0.202612291921",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612291921/CoA-Launcher-1.0.202612291921.exe",
-  "asset": "CoA-Launcher-1.0.202612291921.exe",
-  "size": 70128906,
-  "sha256": "1bbbccf6a63b565b3a7b2cfcf8e554a7c90bfe96ae520ac9c95f970d6a35112b",
-  "notes": "本次更新（1.0.202612291921）\\n\\n1. 问题提交：提交服务已恢复，顶栏「问题提交」不再弹「权限被封」提示，直接进提交表单页；页内「提交 BUG」「只打包」恢复真实打包/上传。\\n2. 「GM权限禁止」（DisableGm.Command）：配置文件里缺这个键时，按目录默认值 1 显示（原先整项跳过，面板上看不到）；文件里写了值就照实显示。\\n3. 修复 CoA_QuitDiag 插件导致「玩家无法装备物品」：插件 hook 了 StaticPopup_Show 却漏了返回值，非退出类弹窗一律拿到 nil，StaticPopup 框体复用失效（拖拽被吞）。已改为原样返回。\\n4. 保留上一版 1.0.202612291332 全部改动。\\n\\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\\n\\nCoA-Launcher-1.0.202612291921.exe sha256=1bbbccf6a63b565b3a7b2cfcf8e554a7c90bfe96ae520ac9c95f970d6a35112b\\n",
-  "at": "2026-12-29T12:05:00Z"
+  "version": "1.0.202612292013",
+  "title": "COA-LAUNCHER-1.0.202612292013",
+  "tag": "v1.0.202612292013",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612292013/CoA-Launcher-1.0.202612292013.exe",
+  "asset": "CoA-Launcher-1.0.202612292013.exe",
+  "size": 70129450,
+  "sha256": "562a1bf16e29a31f511dc09591010d7766e42081e480173ab4b5e14ae444b1da",
+  "notes": "本次更新（1.0.202612292013）\\n\\n1. 更新判定：读取本地 Server\\worldserver.exe 的 PE 编译时间；本地核心已比线上最新当日包新时（如本地核心 12.29 15:16、线上当日包 12.29 08:42），直接判定已最新，不再提示安装之前的 tag 包，避免把已更新的服务端核心覆盖回旧版。\\n2. 启动器自更新修复：清单 sha256 补齐 64 位；下载地址改用清单 tag/url（tag 优先、title 兜底）；sha256 非 64 位不再误禁镜像通道。\\n3. 问题提交：提交服务已恢复，顶栏「问题提交」不再弹「权限被封」提示，直接进提交表单页；页内「提交 BUG」「只打包」恢复真实打包/上传。\\n4. 「GM权限禁止」（DisableGm.Command）：配置文件里缺这个键时，按目录默认值 1 显示（原先整项跳过，面板上看不到）；文件里写了值就照实显示。\\n5. 修复 CoA_QuitDiag 插件导致「玩家无法装备物品」：插件 hook 了 StaticPopup_Show 却漏了返回值，非退出类弹窗一律拿到 nil，StaticPopup 框体复用失效（拖拽被吞）。已改为原样返回。\\n6. 保留上一版 1.0.202612291332 全部改动。\\n\\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\\n\\nCoA-Launcher-1.0.202612292013.exe sha256=562a1bf16e29a31f511dc09591010d7766e42081e480173ab4b5e14ae444b1da\\n",
+  "at": "2026-12-29T12:14:00Z"
 }

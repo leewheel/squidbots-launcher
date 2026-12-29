@@ -1181,24 +1181,29 @@ public sealed class UpdateService
             else if (status.Latest == null)
                 status.Error = "GitHub 上未找到当日累计全量包下载资产，已停止更新判断。";
 
-            // 双包唯一判定入口：底包未完成 → 底包 + 当日包；底包完成 → 仅当日包；当日包完成 → 空队列。
-            status.Pending = BuildQueue(releases, status.History, "", "", basePackageVerified: baseVerified);
-            var dailyCompleted = baseVerified && status.Latest != null && HasDailyPackageCompleted(status.Latest, status.History);
-            _log.Info($"双包更新判断：12.27完整安装={baseVerified}，当日包完整安装={dailyCompleted} → "
-                + (status.Pending.Count == 0 ? "已是最新" : "待装 " + string.Join("、", status.Pending.Select(r => r.Version))));
+            // 双包唯一判定入口：底包未完成 → 底包 + 当日包；底包完成 → 仅当日包；当日包完成（或本地核心已比当日包新）→ 空队列。
+            var localCoreAt = LocalCoreTime();
+            var coreCoversLatest = IsLocalCoreAhead(status.Latest, localCoreAt);
+            status.Pending = BuildQueue(releases, status.History, "", "", basePackageVerified: baseVerified, localCoreTime: localCoreAt);
+            var dailyCompleted = baseVerified && status.Latest != null && (coreCoversLatest || HasDailyPackageCompleted(status.Latest, status.History));
+            _log.Info($"双包更新判断：12.27完整安装={baseVerified}，当日包完整安装={dailyCompleted}"
+                + (coreCoversLatest ? $"（本地核心 {localCoreAt:yyyy-MM-dd HH:mm} 晚于当日包 {ReleaseMoment(status.Latest):yyyy-MM-dd HH:mm}，按已最新处理）" : "")
+                + " → " + (status.Pending.Count == 0 ? "已是最新" : "待装 " + string.Join("、", status.Pending.Select(r => r.Version))));
 
             //By leewheel 20261224 判定依据透明展示：当前版本读自哪个文件、基线是什么、线上包是哪天几点传的、为什么装过/没装过
             var lastRec = status.History.LastOrDefault(h => !string.Equals(h.Origin, "baseline", StringComparison.OrdinalIgnoreCase));
+            var coreText = localCoreAt is { } coreAt ? coreAt.ToString("yyyy-MM-dd HH:mm") : "未找到 worldserver.exe";
             status.BasisText = string.Join("\n", new[]
             {
                 "模拟器目录：" + (HasServer ? ServerTarget : "未找到（只检查启动器 exe 同级的 Server 目录）"),
                 $"当前实际版本：{status.Current}（来源：{versionSource}）",
+                $"本地核心：worldserver.exe 编译时间 {coreText}" + (coreCoversLatest ? $"（不早于当日包 {ReleaseMoment(status.Latest):yyyy-MM-dd HH:mm} → 视为已最新，不再提示装这个旧包）" : ""),
                 $"整合包声明：{status.BaselineText}（仅用于界面展示，不参与更新队列）；历史安装记录 {status.History.Count} 条，最后一条非基线记录：{(lastRec != null ? $"{lastRec.Version}（{lastRec.When}，{lastRec.Asset}）" : "无")}",
                 $"12.27 基础大包：{(baseVerified ? "已完整安装（永久跳过底包，除非明确修复重装或回滚底包）" : "未完整安装（必须先装底包，再装当日包）")}；凭据：{BaseReceiptFile}",
                 status.Latest != null
-                    ? $"当日累计全量包：{status.Latest.Tag} / {status.Latest.AssetName}（{status.Latest.SizeText}，资产上传时间 {FormatLocalTime(status.Latest.AssetUpdatedAt)}）；{(dailyCompleted ? "本机指纹匹配且已完整安装" : "本机未完整安装或指纹已变化")}"
+                    ? $"当日累计全量包：{status.Latest.Tag} / {status.Latest.AssetName}（{status.Latest.SizeText}，资产上传时间 {FormatLocalTime(status.Latest.AssetUpdatedAt)}）；{(dailyCompleted ? (coreCoversLatest ? "本地核心已比它新" : "本机指纹匹配且已完整安装") : "本机未完整安装或指纹已变化")}"
                     : "当日累计全量包：未能读取",
-                "判定规则：GitHub 只有 12.27 底包与当日包。底包未完成则依次安装两包；底包完成后只核对当日包 Tag、SHA256 与资产更新时间；当日包已完整成功则直接判定已最新，不再判断任何旧更新。核心 exe 时间、baseline 与旧补丁记录均不参与过滤。", 
+                "判定规则：GitHub 只有 12.27 底包与当日包。底包未完成则依次安装两包；底包完成后只核对当日包 Tag、SHA256 与资产更新时间；当日包已完整成功，或本地 Server\\worldserver.exe 已经是更新的核心（不早于当日包时间）则直接判定已最新，不再提示装旧包。baseline 与旧补丁记录不参与过滤。", 
             }.Where(line => !string.IsNullOrEmpty(line)));
         }
         catch (Exception ex)
@@ -1280,7 +1285,57 @@ public sealed class UpdateService
         return false;
     }
 
-    public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false, bool basePackageVerified = false)
+    //By leewheel 20261229 老大定规：本地 Server\worldserver.exe 已经是 12.29 的（更新过的核心），
+    // 就不要再提示/安装那之前的 tag 包，否则会把本地更新的服务端又覆盖回旧版。
+    // 核心时间优先读 PE 头编译时间（拷文件/解压都不改它），PE 读不到再回退文件修改时间。
+    public DateTime? LocalCoreTime()
+    {
+        if (ServerTarget.Length == 0) return null;
+        var path = Path.Combine(ServerTarget, "worldserver.exe");
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var fs = File.OpenRead(path);
+            var dos = new byte[64];
+            if (fs.Read(dos, 0, 64) >= 64)
+            {
+                var pe = BitConverter.ToInt32(dos, 0x3C);
+                if (pe > 0 && pe < 0x4000000)
+                {
+                    fs.Position = pe;
+                    var head = new byte[12];
+                    if (fs.Read(head, 0, 12) >= 12 && head[0] == 'P' && head[1] == 'E')
+                    {
+                        var stamp = BitConverter.ToUInt32(head, 8);
+                        if (stamp > 0) return DateTimeOffset.FromUnixTimeSeconds(stamp).LocalDateTime;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { _log.Warn("读核心编译时间失败，回退文件修改时间：" + ex.Message); }
+        try { return File.GetLastWriteTime(path); } catch { return null; }
+    }
+
+    /// <summary>发布包的时间点：优先 Tag 里的 yyyyMMddHHmm（本地时间），回退资产上传时间 / 发布时间。</summary>
+    public static DateTime? ReleaseMoment(ReleaseInfo release)
+    {
+        if (release == null) return null;
+        foreach (var text in new[] { release.Tag, release.Version, release.Name, release.AssetName })
+        {
+            var m = Regex.Match(text ?? "", @"20\d{10}");
+            if (m.Success && DateTime.TryParseExact(m.Value, "yyyyMMddHHmm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeLocal, out var at)) return at;
+        }
+        if (ParseTime(release.AssetUpdatedAt) is { } updated) return updated.ToLocalTime();
+        if (ParseTime(release.PublishedAt) is { } pub) return pub.ToLocalTime();
+        return null;
+    }
+
+    /// <summary>本地 worldserver.exe 的编译时间不早于该包时间 ⇒ 这个包是本机核心之前的旧包，不必再装。</summary>
+    public static bool IsLocalCoreAhead(ReleaseInfo release, DateTime? coreTime)
+        => coreTime != null && ReleaseMoment(release) is { } moment && coreTime.Value >= moment;
+
+    public static List<ReleaseInfo> BuildQueue(List<ReleaseInfo> releases, List<UpdateHistoryEntry> history, string baseline, string current, bool respectCoverage = true, bool ignoreHistory = false, bool basePackageVerified = false, DateTime? localCoreTime = null)
     {
         _ = baseline;
         _ = current;
@@ -1298,8 +1353,9 @@ public sealed class UpdateService
             return queue;
         }
 
-        // 底包已完成：只判断当日包；当日包已完整完成则直接空队列，不再判断任何旧更新。
-        if (dailyRelease != null && (ignoreHistory || !HasDailyPackageCompleted(dailyRelease, history))) queue.Add(dailyRelease);
+        // 底包已完成：只判断当日包；当日包已完整完成、或本地核心已比当日包新（12.29 的核心不该再套 12.29 早上的旧包）→ 空队列，不再判断任何旧更新。
+        if (dailyRelease != null && !IsLocalCoreAhead(dailyRelease, localCoreTime)
+            && (ignoreHistory || !HasDailyPackageCompleted(dailyRelease, history))) queue.Add(dailyRelease);
         return queue;
     }
 
