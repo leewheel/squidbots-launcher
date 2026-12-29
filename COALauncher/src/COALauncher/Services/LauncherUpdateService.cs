@@ -223,8 +223,14 @@ public sealed class LauncherUpdateService
         var version = CleanVersion(o["version"]?.GetValue<string>() ?? o["title"]?.GetValue<string>() ?? "");
         var asset = o["asset"]?.GetValue<string>() ?? "";
         if (version.Length == 0 || asset.Length == 0 || !asset.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
-        var tag = o["title"]?.GetValue<string>() ?? o["tag"]?.GetValue<string>() ?? "";
+        //By leewheel 20261229 修正：清单 title 是 Release「标题」（COA-LAUNCHER-<版本>），不是 tag；
+        //  实际 Release tag 从 1332 起带 v 前缀（v1.0.xxx）。原来 title 优先会把下载地址拼成
+        //  releases/download/COA-LAUNCHER-1.0.xxx/... → HTTP 404。改为 tag 优先、title 仅作旧清单兜底。
+        var tag = o["tag"]?.GetValue<string>() ?? o["title"]?.GetValue<string>() ?? "";
         var sha = (o["sha256"]?.GetValue<string>() ?? "").Trim().ToLowerInvariant();
+        //By leewheel 20261229 清单 sha256 长度不是 64（漏抄字符）时按「无校验值」处理：
+        //  否则 BuildCandidates 会因长度!=64 禁用全部镜像，且下载完也必然 SHA256 不一致。
+        if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) sha = "";
         var size = long.TryParse(o["size"]?.ToString(), out var s) ? s : 0;
 
         // 清单没直接给 url 时按官方 Release tag/title 规则拼官方下载地址，绝不拼镜像前缀
