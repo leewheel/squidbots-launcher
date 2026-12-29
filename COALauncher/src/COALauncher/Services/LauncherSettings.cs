@@ -14,8 +14,11 @@ public sealed class LauncherSettings
     public string Realmlist { get; set; } = "";
     public bool MinimizeOnLaunch { get; set; } = true;
     public bool ReduceMotion { get; set; }
-    //By leewheel 20261226 界面主题色 ID（默认 cyan = 科幻青），预设见 ThemeService.Presets
-    public string ThemeId { get; set; } = "cyan";
+    //By leewheel 20261229 固定配色和两种自动模式的进度分开保存，旧配置缺少模式时保持原配色
+    public string ThemeId { get; set; } = ThemeService.DefaultId;
+    public string ThemeMode { get; set; } = ThemeService.FixedMode;
+    public string ThemeLastRandomId { get; set; } = "";
+    public int ThemeCycleIndex { get; set; } // 下次启动时在预设列表中的位置
     //End By leewheel
     //By leewheel 20261228 「开始游戏」启动的客户端位数：32 = Ascension.exe，64 = CoA64.exe（二选一）
     public string ClientBits { get; set; } = "32";
@@ -81,13 +84,35 @@ public sealed class SettingsStore
         Save(Current);
     }
 
+    /// <summary>窗口打开后记录本次自动换色结果：随机记下本次 ID 供下次避开，循环把序号推进到下一套。</summary>
+    public void RememberStartupTheme(string appliedId)
+    {
+        var mode = ThemeService.NormalizeMode(Current.ThemeMode);
+        var id = ThemeService.NormalizeId(appliedId);
+        if (mode == ThemeService.RandomMode)
+        {
+            Current.ThemeLastRandomId = id;
+            Save(Current);
+        }
+        else if (mode == ThemeService.CycleMode)
+        {
+            var used = ThemeService.Presets.FindIndex(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            Current.ThemeCycleIndex = used < 0 ? 0 : (used + 1) % ThemeService.Presets.Count;
+            Save(Current);
+        }
+    }
+
     private static LauncherSettings Sanitize(LauncherSettings s)
     {
         var langs = new[] { "zh", "en", "ru", "fr" };
         if (!langs.Contains(s.Language)) s.Language = "zh";
         if (s.StartPage != "play" && s.StartPage != "server") s.StartPage = "play";
         if (s.Channel != "stable" && s.Channel != "test") s.Channel = "stable";
-        s.ThemeId = ThemeService.NormalizeId(s.ThemeId); //By leewheel 20261226 非法/未知主题 ID 回退默认科幻青
+        //By leewheel 20261226 非法/未知主题 ID 回退默认科幻青；自动模式与循环序号均做规范化
+        s.ThemeId = ThemeService.NormalizeId(s.ThemeId);
+        s.ThemeMode = ThemeService.NormalizeMode(s.ThemeMode);
+        s.ThemeLastRandomId = ThemeService.IsValidId(s.ThemeLastRandomId) ? ThemeService.NormalizeId(s.ThemeLastRandomId) : "";
+        s.ThemeCycleIndex = ((s.ThemeCycleIndex % ThemeService.Presets.Count) + ThemeService.Presets.Count) % ThemeService.Presets.Count;
         //By leewheel 20261228 客户端位数只认 32 / 64，非法值回退 32 位 Ascension.exe
         if (s.ClientBits != "32" && s.ClientBits != "64") s.ClientBits = "32";
         //End By leewheel

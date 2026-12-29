@@ -78,7 +78,7 @@
         <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" Margin="14,8,0,0" VerticalAlignment="Center"/>
       </StackPanel>
 
-      <!--By leewheel 20261226 界面主题色预设卡：6 套配色（默认科幻青），点击立即换肤并自动保存-->
+      <!--By leewheel 20261229 12 套主题配色 + 固定 / 随机 / 依次循环三种模式-->
       <Border Style="{StaticResource Card}" Margin="0,16,0,0">
         <StackPanel>
           <Grid>
@@ -88,12 +88,20 @@
                 <TextBlock Text="{Binding CurrentThemeBadge}" FontSize="11.5" Foreground="{DynamicResource Accent}" TextWrapping="NoWrap"/>
               </Border>
             </StackPanel>
-            <TextBlock Text="点选立即生效并自动保存，重启启动器也会保持。" Style="{StaticResource Small}" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="12 套配色 · 固定 / 随机 / 依次循环" Style="{StaticResource Small}" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
           </Grid>
+          <TextBlock Text="切换模式" Style="{StaticResource Small}" FontSize="12" Margin="0,12,0,6"/>
+          <ListBox Style="{StaticResource ChipList}" SelectedValuePath="Tag" SelectedValue="{Binding ThemeMode, Mode=TwoWay}"
+                   AutomationProperties.AutomationId="ThemeModeList">
+            <ListBoxItem Content="固定" Tag="fixed" Style="{StaticResource ChipItem}" IsSelected="True"/>
+            <ListBoxItem Content="随机" Tag="random" Style="{StaticResource ChipItem}"/>
+            <ListBoxItem Content="依次循环" Tag="cycle" Style="{StaticResource ChipItem}"/>
+          </ListBox>
+          <TextBlock Text="{Binding ThemeModeHint}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap"/>
           <ItemsControl ItemsSource="{Binding ThemeOptions}" Margin="-2,12,-12,-12">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <UniformGrid Columns="3"/>
+                <UniformGrid Columns="4"/>
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>

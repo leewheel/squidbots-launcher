@@ -42,10 +42,8 @@ public sealed class SettingsViewModel : PageViewModel
         }
         _clockTarget = "主服";
 
-        //By leewheel 20261226 界面主题色预设（默认科幻青 + 5 套配色，共 6 套）
-        var currentThemeId = ThemeService.NormalizeId(App.Settings.ThemeId);
-        foreach (var p in ThemeService.Presets)
-            ThemeOptions.Add(new ThemeOption(p) { IsSelected = string.Equals(p.Id, currentThemeId, StringComparison.OrdinalIgnoreCase) });
+        //By leewheel 20261229 12 套主题配色 + 固定 / 随机 / 依次循环三种模式
+        RefreshThemeSelection();
         SelectThemeCommand = new RelayCommand(param => SelectTheme(param as ThemeOption));
         //End By leewheel
 
@@ -53,18 +51,76 @@ public sealed class SettingsViewModel : PageViewModel
         LoadClock();
     }
 
-    //By leewheel 20261226 主题色选择
+    //By leewheel 20261229 主题色与切换模式
     public System.Collections.ObjectModel.ObservableCollection<ThemeOption> ThemeOptions { get; } = new();
     public ICommand SelectThemeCommand { get; private set; }
+
+    public string ThemeMode
+    {
+        get => ThemeService.NormalizeMode(App.Settings.ThemeMode);
+        set
+        {
+            var mode = ThemeService.NormalizeMode(value);
+            if (mode == ThemeService.NormalizeMode(App.Settings.ThemeMode)) return;
+            try
+            {
+                App.Settings.ThemeMode = mode;
+                App.SettingsStore.Save(App.Settings);
+                // 切到自动模式时立即选出新配色，窗口运行期间保持；重启再按模式继续选色
+                if (mode != ThemeService.FixedMode)
+                {
+                    var id = ThemeService.GetStartupId(App.Settings);
+                    ThemeService.Apply(id);
+                    App.SettingsStore.RememberStartupTheme(id);
+                }
+                else
+                {
+                    var id = ThemeService.NormalizeId(App.Settings.ThemeId);
+                    ThemeService.Apply(id);
+                }
+                RefreshThemeSelection();
+                Ui.Toast($"主题模式已切换：{ThemeModeText}", "ok");
+            }
+            catch (Exception ex)
+            {
+                Ui.Error("切换主题模式失败", ex.Message);
+            }
+        }
+    }
+
+    public string ThemeModeText => ThemeMode switch
+    {
+        ThemeService.RandomMode => "随机",
+        ThemeService.CycleMode => "依次循环",
+        _ => "固定",
+    };
+
+    public string ThemeModeHint => ThemeMode == ThemeService.FixedMode
+        ? "固定：点选下方任意配色立即生效并保存，重启后保持。"
+        : ThemeMode == ThemeService.RandomMode
+            ? "随机：每次新开启动器随机换一套（尽量不连续重复），窗口运行期间保持不变。"
+            : "依次循环：每次新开启动器按下方顺序换下一套，从第 12 套回到第 1 套。";
 
     public string CurrentThemeBadge
     {
         get
         {
-            var name = ThemeService.Presets.FirstOrDefault(p => p.Id.Equals(App.Settings.ThemeId, StringComparison.OrdinalIgnoreCase))?.Name
+            var name = ThemeService.Presets.FirstOrDefault(p => p.Id.Equals(ThemeService.ActiveId, StringComparison.OrdinalIgnoreCase))?.Name
                        ?? ThemeService.Presets[0].Name;
-            return "当前：" + name;
+            return "实际显示：" + name;
         }
+    }
+
+    private void RefreshThemeSelection()
+    {
+        if (ThemeOptions.Count == 0)
+            foreach (var p in ThemeService.Presets) ThemeOptions.Add(new ThemeOption(p));
+        foreach (var item in ThemeOptions)
+            item.IsSelected = string.Equals(item.Palette.Id, ThemeService.ActiveId, StringComparison.OrdinalIgnoreCase);
+        OnPropertyChanged(nameof(ThemeMode));
+        OnPropertyChanged(nameof(ThemeModeText));
+        OnPropertyChanged(nameof(ThemeModeHint));
+        OnPropertyChanged(nameof(CurrentThemeBadge));
     }
 
     private void SelectTheme(ThemeOption option)
@@ -72,12 +128,13 @@ public sealed class SettingsViewModel : PageViewModel
         if (option == null) return;
         try
         {
-            ThemeService.Apply(option.Palette.Id);
-            foreach (var item in ThemeOptions) item.IsSelected = ReferenceEquals(item, option);
+            // 玩家手动点某一套配色，即回到固定模式并记住该选色
+            App.Settings.ThemeMode = ThemeService.FixedMode;
             App.Settings.ThemeId = option.Palette.Id;
+            ThemeService.Apply(option.Palette.Id);
             App.SettingsStore.Save(App.Settings);
-            OnPropertyChanged(nameof(CurrentThemeBadge));
-            Ui.Toast($"已切换主题：{option.Palette.Name}（已自动保存）", "ok");
+            RefreshThemeSelection();
+            Ui.Toast($"已切换主题：{option.Palette.Name}（固定，已自动保存）", "ok");
         }
         catch (Exception ex)
         {

@@ -1,4 +1,4 @@
-//By leewheel 20261226 界面主题色服务：6 套预设配色（默认「科幻青」严格等于原配色），点选立即热切换并写入 launcher-settings.json。
+//By leewheel 20261226 界面主题色服务：12 套预设配色（默认「科幻青」严格等于原配色），支持固定 / 随机 / 依次循环三种模式，点选立即热切换并写入 launcher-settings.json。
 // 原理：WPF 密封 Style 时会冻结其中的共享画刷，因此热换肤走「在 SciFi.xaml 所在字典里替换画刷/渐变实例 + 各样式与页面使用 {DynamicResource} 引用」，
 // 所有引用处随 DynamicResource 资源变更通知立即刷新，无需重启启动器（未冻结的实例兼容原地改色）。
 using System;
@@ -81,9 +81,9 @@ public sealed class ThemePalette
     public string AccentTrack { get; init; } = "";
     public string AccentSelection { get; init; } = "";
 
-    // ===== 语义派生令牌：由 6 套主题的基础色确定性派生，彻底消除 XAML 里的硬编码青蓝/低对比文字 =====
+    // ===== 语义派生令牌：由 12 套主题的基础色确定性派生，彻底消除 XAML 里的硬编码青蓝/低对比文字 =====
     // 文本层级借鉴 WPF-UI（Fluent 2）：Primary/Secondary/Tertiary 用「中性白 + 与主题底色轻微调和」，
-    // 不用带色相的 Muted 承托正文，保证 6 套主题下文字干净统一，只由 Accent 承担色彩点缀。
+    // 不用带色相的 Muted 承托正文，保证 12 套主题下文字干净统一，只由 Accent 承担色彩点缀。
     public string TextPrimary { get; private set; } = "";
     public string TextSecondary { get; private set; } = "";
     public string TextTertiary { get; private set; } = "";
@@ -284,6 +284,11 @@ public sealed class ThemeOption : COALauncher.Core.ObservableObject
 public static class ThemeService
 {
     public const string DefaultId = "cyan";
+    /// <summary>当前实际生效的配色 ID（自动模式下与固定选色分开，设置页徽标和卡片勾标据此显示）。</summary>
+    public static string ActiveId { get; private set; } = DefaultId;
+    public const string FixedMode = "fixed";
+    public const string RandomMode = "random";
+    public const string CycleMode = "cycle";
 
     // 在 Presets 初始化完成后立即派生全部语义令牌，确保设置页预览与 Apply 都能读到完整色板
     static ThemeService() { foreach (var preset in Presets) preset.Derive(); }
@@ -410,15 +415,158 @@ public static class ThemeService
             AccentSoft = "#336CB8FF", AccentHoverBg = "#1A6CB8FF", AccentSelectedBg = "#166CB8FF",
             RowSelectedBg = "#2A6CB8FF", RowSelectedBorder = "#666CB8FF", AccentTrack = "#556CB8FF", AccentSelection = "#806CB8FF",
         },
+        // 7. 玫瑰星云
+        new ThemePalette
+        {
+            Id = "rose", Name = "玫瑰星云", Desc = "柔粉霓虹 · 星云柔光",
+            Accent = "#FFFF8FBE", AccentDim = "#FFC2548C", Line = "#FF6B3550", LineSoft = "#FF3F1E2F",
+            AccentGradTop = "#FFFFA6CC", AccentGradBottom = "#FFE65E9C",
+            CtaTop = "#FFFFB8D6", CtaBottom = "#FFF16FA8", CtaHoverTop = "#FFFFCCE2", CtaHoverBottom = "#FFFA8BBB",
+            CtaPressedTop = "#FFEFA4C7", CtaPressedBottom = "#FFD85694", CtaBorder = "#FFFFD6E7", CtaInk = "#FF2A0818",
+            BgDeep = "#FF0D050A", BgBase = "#FF150911", WindowMid = "#FF1B0B16", WindowBottom = "#FF10060D",
+            Panel = "#FF1E0D18", PanelAlt = "#FF291322", PanelGradTop = "#F226111E", PanelGradBottom = "#F21B0C15",
+            HeaderBg = "#F2190B14", NavBarBg = "#F2160912",
+            CardGradTop = "#F228121F", CardGradBottom = "#F21C0D16", CardBorder = "#FF5E2F47", SubBorder = "#FF4C263A", StatBg = "#CC251019",
+            StripBg = "#E6210F18", StripBorder = "#FF4F273C", ChipBg = "#337A3A5A",
+            BtnBg = "#FF281220", BtnBorder = "#FF703A56", BtnHoverBg = "#FF3D1C30", BtnPressedBg = "#FF1C0C16",
+            BtnSolidFg = "#FFFFC3DA", BtnSolidBg = "#FF321725", BtnSolidBorder = "#FF984C72", BtnSolidHoverBg = "#FF462136",
+            InputBg = "#FF17090F", ComboHighlightBg = "#FF4B2238", QuickCardBg = "#CC201018", AccentIconBg = "#33642C49", RowHoverBg = "#182D1724",
+            Text = "#FFFFEDF5", Muted = "#FFC69DB4", MonoFg = "#FFFFD0E3",
+            AccentSoft = "#33FF8FBE", AccentHoverBg = "#1AFF8FBE", AccentSelectedBg = "#16FF8FBE",
+            RowSelectedBg = "#2EFF8FBE", RowSelectedBorder = "#66FF8FBE", AccentTrack = "#55FF8FBE", AccentSelection = "#80FF8FBE",
+        },
+        // 8. 曜金熔岩
+        new ThemePalette
+        {
+            Id = "gold", Name = "曜金熔岩", Desc = "鎏金火光 · 暗曜熔岩",
+            Accent = "#FFFFD166", AccentDim = "#FFC18B2D", Line = "#FF63491B", LineSoft = "#FF3A2A0F",
+            AccentGradTop = "#FFFFDC80", AccentGradBottom = "#FFE89A2A",
+            CtaTop = "#FFFFE499", CtaBottom = "#FFF0A934", CtaHoverTop = "#FFFFF0B5", CtaHoverBottom = "#FFFFC04F",
+            CtaPressedTop = "#FFEDC672", CtaPressedBottom = "#FFD18C22", CtaBorder = "#FFFFF0C0", CtaInk = "#FF221600",
+            BgDeep = "#FF0A0803", BgBase = "#FF120E05", WindowMid = "#FF171106", WindowBottom = "#FF0C0904",
+            Panel = "#FF1A1408", PanelAlt = "#FF241C0C", PanelGradTop = "#F2251C0C", PanelGradBottom = "#F2181208",
+            HeaderBg = "#F2151007", NavBarBg = "#F2120D06",
+            CardGradTop = "#F2271E0D", CardGradBottom = "#F21A1409", CardBorder = "#FF503B18", SubBorder = "#FF402F14", StatBg = "#CC21190A",
+            StripBg = "#E61E160A", StripBorder = "#FF4A3616", ChipBg = "#33C49230",
+            BtnBg = "#FF241B0B", BtnBorder = "#FF62471E", BtnHoverBg = "#FF3A2A12", BtnPressedBg = "#FF1A1307",
+            BtnSolidFg = "#FFFFE2A0", BtnSolidBg = "#FF2E220F", BtnSolidBorder = "#FF855F2A", BtnSolidHoverBg = "#FF402F16",
+            InputBg = "#FF140F06", ComboHighlightBg = "#FF3F2E13", QuickCardBg = "#CC1C1509", AccentIconBg = "#3351361B", RowHoverBg = "#182E1F10",
+            Text = "#FFFFF7E6", Muted = "#FFC2AE85", MonoFg = "#FFFFE8B5",
+            AccentSoft = "#33FFD166", AccentHoverBg = "#1AFFD166", AccentSelectedBg = "#16FFD166",
+            RowSelectedBg = "#2EFFD166", RowSelectedBorder = "#66FFD166", AccentTrack = "#55FFD166", AccentSelection = "#80FFD166",
+        },
+        // 9. 极光青绿
+        new ThemePalette
+        {
+            Id = "aurora", Name = "极光青绿", Desc = "极光碧波 · 冷暖交汇",
+            Accent = "#FF52E8D4", AccentDim = "#FF21998C", Line = "#FF1A5C56", LineSoft = "#FF0F3734",
+            AccentGradTop = "#FF68F0DE", AccentGradBottom = "#FF1FBCA9",
+            CtaTop = "#FF82F4E3", CtaBottom = "#FF2CD2BC", CtaHoverTop = "#FFA6F8EA", CtaHoverBottom = "#FF47E0CC",
+            CtaPressedTop = "#FF60DFCD", CtaPressedBottom = "#FF1AA391", CtaBorder = "#FFC2FFF4", CtaInk = "#FF031F1D",
+            BgDeep = "#FF030C0B", BgBase = "#FF061613", WindowMid = "#FF081C19", WindowBottom = "#FF040F0E",
+            Panel = "#FF0A201D", PanelAlt = "#FF0F2C28", PanelGradTop = "#F20D2925", PanelGradBottom = "#F2091C19",
+            HeaderBg = "#F2091A17", NavBarBg = "#F2071614",
+            CardGradTop = "#F20E2C27", CardGradBottom = "#F20A1E1B", CardBorder = "#FF1B514B", SubBorder = "#FF16433E", StatBg = "#CC0B231F",
+            StripBg = "#E6091F1B", StripBorder = "#FF194C46", ChipBg = "#331E7067",
+            BtnBg = "#FF0F2A26", BtnBorder = "#FF22635B", BtnHoverBg = "#FF19433D", BtnPressedBg = "#FF0A1C19",
+            BtnSolidFg = "#FF9AF5E7", BtnSolidBg = "#FF10332E", BtnSolidBorder = "#FF2A857A", BtnSolidHoverBg = "#FF184740",
+            InputBg = "#FF071612", ComboHighlightBg = "#FF174B44", QuickCardBg = "#CC0B211D", AccentIconBg = "#331B5C54", RowHoverBg = "#141C332F",
+            Text = "#FFE8FFFB", Muted = "#FF81B8B0", MonoFg = "#FFC6F5EE",
+            AccentSoft = "#3352E8D4", AccentHoverBg = "#1A52E8D4", AccentSelectedBg = "#1652E8D4",
+            RowSelectedBg = "#2A52E8D4", RowSelectedBorder = "#6652E8D4", AccentTrack = "#5552E8D4", AccentSelection = "#8052E8D4",
+        },
+        // 10. 深空银灰
+        new ThemePalette
+        {
+            Id = "silver", Name = "深空银灰", Desc = "月银冷调 · 极简金属",
+            Accent = "#FFD8E6F2", AccentDim = "#FF8096A8", Line = "#FF3C4B57", LineSoft = "#FF232D35",
+            AccentGradTop = "#FFE4EFF8", AccentGradBottom = "#FF9BB2C4",
+            CtaTop = "#FFEDF5FB", CtaBottom = "#FFAEC4D5", CtaHoverTop = "#FFFFFFFF", CtaHoverBottom = "#FFC2D6E5",
+            CtaPressedTop = "#FFD5E4EF", CtaPressedBottom = "#FF8EA7BA", CtaBorder = "#FFFFFFFF", CtaInk = "#FF101A22",
+            BgDeep = "#FF070A0D", BgBase = "#FF0C1116", WindowMid = "#FF10171E", WindowBottom = "#FF080C10",
+            Panel = "#FF131B23", PanelAlt = "#FF1A252F", PanelGradTop = "#F218222B", PanelGradBottom = "#F2111920",
+            HeaderBg = "#F2111820", NavBarBg = "#F20F151C",
+            CardGradTop = "#F219232D", CardGradBottom = "#F2131B23", CardBorder = "#FF374653", SubBorder = "#FF2C3842", StatBg = "#CC161F28",
+            StripBg = "#E6131B23", StripBorder = "#FF30404C", ChipBg = "#33425261",
+            BtnBg = "#FF1A242E", BtnBorder = "#FF3E4E5C", BtnHoverBg = "#FF283542", BtnPressedBg = "#FF131B23",
+            BtnSolidFg = "#FFE6F0F8", BtnSolidBg = "#FF1F2B36", BtnSolidBorder = "#FF61788B", BtnSolidHoverBg = "#FF2C3B49",
+            InputBg = "#FF0E141A", ComboHighlightBg = "#FF2B3A48", QuickCardBg = "#CC141C24", AccentIconBg = "#333B4D5E", RowHoverBg = "#1824302E",
+            Text = "#FFF4F9FD", Muted = "#FFA3B4C2", MonoFg = "#FFD9E6F0",
+            AccentSoft = "#33D8E6F2", AccentHoverBg = "#1AD8E6F2", AccentSelectedBg = "#16D8E6F2",
+            RowSelectedBg = "#2ED8E6F2", RowSelectedBorder = "#66D8E6F2", AccentTrack = "#55D8E6F2", AccentSelection = "#80D8E6F2",
+        },
+        // 11. 薄荷冰霜
+        new ThemePalette
+        {
+            Id = "mint", Name = "薄荷冰霜", Desc = "冰薄青绿 · 清透冷光",
+            Accent = "#FF8CF7C8", AccentDim = "#FF3EA87B", Line = "#FF266048", LineSoft = "#FF163A2B",
+            AccentGradTop = "#FFA2FAD5", AccentGradBottom = "#FF4CC997",
+            CtaTop = "#FFB6FBE0", CtaBottom = "#FF5ED6A5", CtaHoverTop = "#FFCCFCE9", CtaHoverBottom = "#FF7CE4B8",
+            CtaPressedTop = "#FF95EBCA", CtaPressedBottom = "#FF3FB489", CtaBorder = "#FFD8FFF0", CtaInk = "#FF062417",
+            BgDeep = "#FF040B09", BgBase = "#FF081510", WindowMid = "#FF0A1B14", WindowBottom = "#FF050F0B",
+            Panel = "#FF0C2018", PanelAlt = "#FF112B20", PanelGradTop = "#F20F271C", PanelGradBottom = "#F20A1B14",
+            HeaderBg = "#F20A1912", NavBarBg = "#F2081610",
+            CardGradTop = "#F2102A1F", CardGradBottom = "#F20C1D15", CardBorder = "#FF1F5741", SubBorder = "#FF194635", StatBg = "#CC0D241A",
+            StripBg = "#E60B2118", StripBorder = "#FF1D5140", ChipBg = "#33217052",
+            BtnBg = "#FF10291E", BtnBorder = "#FF296E52", BtnHoverBg = "#FF1B4231", BtnPressedBg = "#FF0B1D15",
+            BtnSolidFg = "#FFAEFAD9", BtnSolidBg = "#FF133224", BtnSolidBorder = "#FF3C9973", BtnSolidHoverBg = "#FF1C4533",
+            InputBg = "#FF08170F", ComboHighlightBg = "#FF1A4B36", QuickCardBg = "#CC0C2218", AccentIconBg = "#33225C42", RowHoverBg = "#141F3627",
+            Text = "#FFEEFFF6", Muted = "#FF8EBBA5", MonoFg = "#FFCDF5E2",
+            AccentSoft = "#338CF7C8", AccentHoverBg = "#1A8CF7C8", AccentSelectedBg = "#168CF7C8",
+            RowSelectedBg = "#2E8CF7C8", RowSelectedBorder = "#668CF7C8", AccentTrack = "#558CF7C8", AccentSelection = "#808CF7C8",
+        },
+        // 12. 霓虹橙焰
+        new ThemePalette
+        {
+            Id = "tangerine", Name = "霓虹橙焰", Desc = "烈焰橙光 · 霓虹脉冲",
+            Accent = "#FFFF9C5C", AccentDim = "#FFC9682C", Line = "#FF6B3818", LineSoft = "#FF3F210D",
+            AccentGradTop = "#FFFFB074", AccentGradBottom = "#FFE86A24",
+            CtaTop = "#FFFFC38F", CtaBottom = "#FFF47F38", CtaHoverTop = "#FFFFD4AC", CtaHoverBottom = "#FFFF9952",
+            CtaPressedTop = "#FFECA677", CtaPressedBottom = "#FFD65E26", CtaBorder = "#FFFFE0C4", CtaInk = "#FF240D02",
+            BgDeep = "#FF0C0603", BgBase = "#FF140B05", WindowMid = "#FF1A0E06", WindowBottom = "#FF0F0704",
+            Panel = "#FF1D1008", PanelAlt = "#FF28160B", PanelGradTop = "#F226150A", PanelGradBottom = "#F2190E07",
+            HeaderBg = "#F2180D06", NavBarBg = "#F2150B05",
+            CardGradTop = "#F228160B", CardGradBottom = "#F21B1008", CardBorder = "#FF5E3217", SubBorder = "#FF4C2913", StatBg = "#CC241309",
+            StripBg = "#E6201108", StripBorder = "#FF522C15", ChipBg = "#337A4524",
+            BtnBg = "#FF27150A", BtnBorder = "#FF6E3B1B", BtnHoverBg = "#FF3C2110", BtnPressedBg = "#FF1B0E07",
+            BtnSolidFg = "#FFFFC79E", BtnSolidBg = "#FF311A0D", BtnSolidBorder = "#FF924F26", BtnSolidHoverBg = "#FF452614",
+            InputBg = "#FF160B05", ComboHighlightBg = "#FF482612", QuickCardBg = "#CC1E1108", AccentIconBg = "#3360341C", RowHoverBg = "#182D190E",
+            Text = "#FFFFF1E6", Muted = "#FFC4A38B", MonoFg = "#FFFFD7BC",
+            AccentSoft = "#33FF9C5C", AccentHoverBg = "#1AFF9C5C", AccentSelectedBg = "#16FF9C5C",
+            RowSelectedBg = "#2EFF9C5C", RowSelectedBorder = "#66FF9C5C", AccentTrack = "#55FF9C5C", AccentSelection = "#80FF9C5C",
+        },
     };
 
     public static bool IsValidId(string id) => Presets.Any(p => p.Id.Equals(id ?? "", StringComparison.OrdinalIgnoreCase));
 
     public static string NormalizeId(string id) => Presets.FirstOrDefault(p => p.Id.Equals(id ?? "", StringComparison.OrdinalIgnoreCase))?.Id ?? DefaultId;
 
+    public static string NormalizeMode(string mode) =>
+        string.Equals(mode, RandomMode, StringComparison.OrdinalIgnoreCase) ? RandomMode :
+        string.Equals(mode, CycleMode, StringComparison.OrdinalIgnoreCase) ? CycleMode : FixedMode;
+
+    /// <summary>按模式选出本次图形启动要用的主题。固定模式读玩家选色；随机避开上次随机结果；循环按序号推进。</summary>
+    public static string GetStartupId(LauncherSettings settings)
+    {
+        if (settings == null) return DefaultId;
+        switch (NormalizeMode(settings.ThemeMode))
+        {
+            case RandomMode:
+                var pool = Presets.Where(p => !string.Equals(p.Id, settings.ThemeLastRandomId, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (pool.Count == 0) pool = Presets;
+                return pool[Random.Shared.Next(pool.Count)].Id;
+            case CycleMode:
+                var idx = ((settings.ThemeCycleIndex % Presets.Count) + Presets.Count) % Presets.Count;
+                return Presets[idx].Id;
+            default:
+                return NormalizeId(settings.ThemeId);
+        }
+    }
+
     public static void Apply(string id)
     {
         var p = Presets.FirstOrDefault(x => x.Id == NormalizeId(id)) ?? Presets[0];
+        ActiveId = p.Id;
         var res = Application.Current?.Resources;
         if (res == null) return;
 

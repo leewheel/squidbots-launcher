@@ -52,6 +52,10 @@ public sealed class MainViewModel : ObservableObject
         OpenLogsCommand = new RelayCommand(() => ui.OpenFolder(App.Paths.LogDir));
         OpenBackupsCommand = new RelayCommand(() => ui.OpenFolder(App.Backup.Folder));
         NavigateCommand = new RelayCommand(p => SelectedTab = p as string ?? "play");
+        //By leewheel 20261229 提交权限被封：点「问题提交」弹窗告知，不再进入提交表单
+        ShowIssueSubmitBlockedCommand = new RelayCommand(() =>
+            ui.Info("问题提交", "由于我的权限被封，暂时不能提交，抱歉！"));
+        //End By leewheel
         ShowAboutCommand = new RelayCommand(ShowAbout);
         ShowTokenCommand = new RelayCommand(ShowToken);
         //By leewheel 20261225 服务端子页「控制台」已删（与顶部「控制台」TAB 重复），这里指向顶部控制台页
@@ -179,6 +183,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand OpenLogsCommand { get; }
     public ICommand OpenBackupsCommand { get; }
     public ICommand NavigateCommand { get; }
+    public ICommand ShowIssueSubmitBlockedCommand { get; }
     public ICommand ShowAboutCommand { get; }
     public ICommand ShowTokenCommand { get; }
     public ICommand OpenConsoleTabCommand { get; }

@@ -69,14 +69,18 @@ public partial class App : Application
             //By leewheel 20261227 启动即清理上一版自更新换手留下的 .old.exe / .new.json 残留
             LauncherUpdateService.CleanupSwapLeftovers(services.Log);
             //End By leewheel
-            //By leewheel 20261226 在构建主窗口/页面之前先应用保存的主题色，避免首帧先出青色再闪成所选主题
-            ThemeService.Apply(services.Settings.ThemeId);
-            //End By leewheel
+            //By leewheel 20261229 只有取得单实例锁的图形启动才选色，主窗口在第一帧就使用该配色
+            var startupThemeId = ThemeService.GetStartupId(services.Settings);
+            ThemeService.Apply(startupThemeId);
             var ui = new Ui();
             var vm = new MainViewModel(services, ui);
             var window = new MainWindow(vm);
             MainWindow = window;
             window.Show();
+            // 窗口成功打开后才记录随机结果或推进循环；无法写设置时不影响启动
+            try { services.SettingsStore.RememberStartupTheme(startupThemeId); }
+            catch (Exception ex) { services.Log.Warn("主题已应用，但未能保存下次启动的换色进度：" + ex.Message); }
+            //End By leewheel
             _ = vm.InitializeAsync();
         }
         catch (Exception ex)
