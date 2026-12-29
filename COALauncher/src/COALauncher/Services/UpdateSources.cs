@@ -129,33 +129,11 @@ internal static class UpdateSources
         && (u.Scheme == Uri.UriSchemeHttps)
         && AllowedMirrorHosts.Contains(u.Host);
 
-    //By leewheel 20261228 pinnedIp 非空时锁该 IP 建 TCP 连接，SNI/Host 仍为原域名
+    //By leewheel 20261228/30 pinnedIp 非空时锁该 IP 建 TCP 连接（SNI/Host 仍为原域名）；
+    //  走系统代理时由 NetworkProxy 自动忽略 pinnedIp，避免锁 IP 绕过玩家梯子
     private static HttpClient NewClient(IPAddress pinnedIp = null)
     {
-        HttpMessageHandler handler = pinnedIp == null
-            ? new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All }
-            : new SocketsHttpHandler
-            {
-                UseProxy = false,
-                AutomaticDecompression = System.Net.DecompressionMethods.All,
-                ConnectCallback = async (ctx, ct) =>
-                {
-                    // 只对已测出的目标端口（443）锁 IP；若重定向到别的主机，仍按原域名正常解析
-                    var ip = ctx.DnsEndPoint.Port == 443 ? pinnedIp : null;
-                    var socket = new Socket(ip?.AddressFamily ?? AddressFamily.InterNetwork,
-                        SocketType.Stream, ProtocolType.Tcp);
-                    try
-                    {
-                        if (ip != null)
-                            await socket.ConnectAsync(new IPEndPoint(ip, ctx.DnsEndPoint.Port), ct).ConfigureAwait(false);
-                        else
-                            await socket.ConnectAsync(ctx.DnsEndPoint.Host, ctx.DnsEndPoint.Port, ct).ConfigureAwait(false);
-                        return new NetworkStream(socket, ownsSocket: true);
-                    }
-                    catch { socket.Dispose(); throw; }
-                }
-            };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+        var client = new HttpClient(NetworkProxy.CreateHandler(pinnedIp)) { Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         return client;
     }
@@ -163,6 +141,8 @@ internal static class UpdateSources
     /// <summary>测某域名 TCP 443 握手最快的 IP（等价 ping，无需管理员权限）；2.5 秒先到先收。</summary>
     private static async Task<IPAddress> ResolveFastestIpAsync(string host, bool forceRefresh, CancellationToken token)
     {
+        // 走系统代理时域名由代理解析，本机测 TCP 443 延迟无意义且会误锁直连 IP
+        if (NetworkProxy.IsActive) return null;
         if (string.IsNullOrWhiteSpace(host)) return null;
         if (!forceRefresh && FastIpCache.TryGetValue(host, out var cached) && DateTime.UtcNow - cached.At < IpCacheTtl)
             return cached.Ip;
@@ -195,6 +175,8 @@ internal static class UpdateSources
     private static IPAddress PinnedIpFor(string url)
     {
         // 只给白名单镜像锁 IP；官方 github.com 走正常 DNS，避免影响 302 到 Azure Blob 的重定向
+        // 走系统代理时不锁 IP，否则会绕过代理
+        if (NetworkProxy.IsActive) return null;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
         return IsAllowedMirror(url) ? FastIpCache.TryGetValue(u.Host, out var hit) ? hit.Ip : null : null;
     }
@@ -283,6 +265,7 @@ internal static class UpdateSources
         hardTimer.Dispose();
         try { await Task.WhenAll(workers).ConfigureAwait(false); } catch { }
 
+        log?.Invoke($"网络代理：{NetworkProxy.Describe()}");
         var known = probes.Where(p => p != null).ToList();
         // 吞吐优先、首字节为辅：github.com 302 首字节极快但随后被限速，按首字节排会踩大坑
         var ok = known.Where(p => p.Ok).OrderByDescending(p => p.KBps).ThenBy(p => p.FirstByteMs).ToList();

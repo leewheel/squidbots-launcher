@@ -1,9 +1,11 @@
 {
-  "version": "1.0.202612291115",
-  "title": "COA-LAUNCHER-1.0.202612291115",
-  "asset": "CoA-Launcher-1.0.202612291115.exe",
-  "size": 70124003,
-  "sha256": "930e6363ed5a6ebc5ed101559a8218765c067b82a2f343ec04d7b7b925bff617",
-  "notes": "本次更新（1.0.202612291115）\\n\\n1. 彻底修复同一目录出现两个 mysqld.exe：除启动器内置 MySQL 命令加 --no-monitor 外， 启动器现强制在 MySQL 启动命令行补齐 --no-monitor，且整合包 Server/configs/launcher.config.json  与 1.MySQL.bat 同步补齐；无论配置覆盖还是手动启动，都不会再派生 Windows monitor 父进程。\\n2. 保留上一版 1.0.202612290919 / 1.0.202612290850：问题提交自动带入启动器/核心/机器人三项版本； 一键开服遵循主服「跟随启动」开关，只勾一个国度时不再同时跑两个 worldserver。\\n\\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\\n\\nCoA-Launcher-1.0.202612291115.exe sha256=930e6363ed5a6ebc5ed101559a8218765c067b82a2f343ec04d7b7b925bff617\\n",
-  "at": "2026-12-29T03:38:40Z"
+  "version": "1.0.202612300545",
+  "title": "COA-LAUNCHER-1.0.202612300545",
+  "tag": "v1.0.202612300545",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612300545/CoA-Launcher-1.0.202612300545.exe",
+  "asset": "CoA-Launcher-1.0.202612300545.exe",
+  "size": 70647345,
+  "sha256": "24392f52e8e698478cc18967c20340816e884c57046cf3601c6521848d4b8691",
+  "notes": "本次更新（1.0.202612300545）\n\n1. 修复从 GitHub 下载更新时没有走系统全局代理的问题：启动器现在会自动跟随系统代理，开着梯子时正常下载；没开代理时仍自动直连，不会报错。\n2. 检查更新与下载日志会显示当前网络线路，方便定位网络问题。\n\n⚠ 请先完全退出正在运行的旧启动器，再用整合包根目录新版 COALauncher.exe 启动。\n\nCoA-Launcher-1.0.202612300545.exe sha256=24392f52e8e698478cc18967c20340816e884c57046cf3601c6521848d4b8691\n",
+  "at": "2026-12-29T21:46:10Z"
 }

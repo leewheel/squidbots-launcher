@@ -53,6 +53,10 @@ public sealed class LauncherConfig
     public string UpdateManifestUrl { get; set; } = "";
     //By leewheel 20261214 更新源：GitHub Releases 的 API 地址（国内被墙时可换成自建反代，例：https://gh-api.xxx/repos/leewheel/azerothcore-wotlk-coa/releases）
     public string GithubApi { get; set; } = "";
+    //By leewheel 20261230 网络代理模式：auto=自动探测系统代理（默认）、system=强制走系统代理、direct=强制直连
+    public string ProxyMode { get; set; } = "auto";
+    public string ProxyUrl { get; set; } = "";
+    //End By leewheel
     public string DiscordUrl { get; set; } = "";
     public List<ServiceConfig> Services { get; set; } = new();
     public string ConfigSource { get; set; } = "内置默认值";
@@ -87,6 +91,8 @@ public sealed class LauncherConfig
             cfg.LauncherUpdateBranch = Str(root["launcherUpdateBranch"], cfg.LauncherUpdateBranch);
             cfg.UpdateManifestUrl = Str(root["updateManifestUrl"], "");
             cfg.GithubApi = Str(root["githubApi"], "");
+            cfg.ProxyMode = Str(root["proxyMode"], cfg.ProxyMode);
+            cfg.ProxyUrl = Str(root["proxyUrl"], cfg.ProxyUrl);
             cfg.DiscordUrl = Str(root["discordUrl"], "");
             if (root["game"] is JsonObject game)
             {

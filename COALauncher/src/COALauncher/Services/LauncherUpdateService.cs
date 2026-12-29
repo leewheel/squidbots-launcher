@@ -49,7 +49,30 @@ public sealed class LauncherUpdateService
 {
     private readonly AppPaths _paths;
     private readonly AppLog _log;
-    private readonly HttpClient _http;
+    //By leewheel 20261230 代理状态变化时自动重建，跟随玩家开关全局代理，不再永久锁死直连
+    private static readonly object HttpGate = new();
+    private static HttpClient _http;
+    private static string _httpProxyKey;
+    private static HttpClient Http
+    {
+        get
+        {
+            var key = NetworkProxy.CurrentKey();
+            lock (HttpGate)
+            {
+                if (_http == null || _httpProxyKey != key)
+                {
+                    _http?.Dispose();
+                    _http = new HttpClient(NetworkProxy.CreateHandler()) { Timeout = TimeSpan.FromSeconds(30) };
+                    _http.DefaultRequestHeaders.UserAgent.ParseAdd("CoA-Launcher-SelfUpdate");
+                    _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json, application/json");
+                    _httpProxyKey = key;
+                }
+                return _http;
+            }
+        }
+    }
+    //End By leewheel
 
     public LauncherUpdateService(AppPaths paths, AppLog log, string repo = "", string branch = "", string manifestUrl = "")
     {
@@ -64,11 +87,7 @@ public sealed class LauncherUpdateService
         //By leewheel 20261228 第三通道：jsDelivr 镜像清单兜底（官方 raw 与 api.github.com 都不通时仍能检查更新）
         ManifestFallbackUrls = BuildFallbackUrls(Repo, Branch);
 
-        // 直连：禁用系统代理与一切反代，原版 Electron 默认 netFetch 也是直连
-        var handler = new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All };
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("CoA-Launcher-SelfUpdate");
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json, application/json");
+        //By leewheel 20261230 网络请求统一走 NetworkProxy 自适应（见 Http 属性）
     }
 
     public string Repo { get; }
@@ -209,7 +228,7 @@ public sealed class LauncherUpdateService
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         req.Headers.TryAddWithoutValidation("Pragma", "no-cache");
-        using var res = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+        using var res = await Http.SendAsync(req, cts.Token).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"HTTP {(int)res.StatusCode}");
         var text = await res.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
         return ParseManifestJson(text, Repo);
@@ -257,7 +276,7 @@ public sealed class LauncherUpdateService
         var api = $"https://api.github.com/repos/{Repo}/releases?per_page=10&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
         using var req = new HttpRequestMessage(HttpMethod.Get, api);
         req.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
-        using var res = await _http.SendAsync(req, cts.Token);
+        using var res = await Http.SendAsync(req, cts.Token);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"HTTP {(int)res.StatusCode}");
         var text = await res.Content.ReadAsStringAsync(cts.Token);
         using var doc = JsonDocument.Parse(text);

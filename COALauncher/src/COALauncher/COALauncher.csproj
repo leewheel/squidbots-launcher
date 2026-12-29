@@ -18,7 +18,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <!--By leewheel 20261224 自更新用精确到分钟的 InformationalVersion（1.0.yyyyMMddHHmm 与原版一致；数字段超 65535 故不塞 AssemblyVersion 防编译 CS7034）-->
-    <InformationalVersion>1.0.202612292056</InformationalVersion>
+    <InformationalVersion>1.0.202612300545</InformationalVersion>
     <FileVersion>1.0.2506.0</FileVersion>
     <Product>征服艾泽拉斯 启动器</Product>
     <AssemblyTitle>征服艾泽拉斯 启动器</AssemblyTitle>
@@ -33,8 +33,6 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <!--By leewheel 20261229 COA小助手数据（assistant\*.json/INI）随单文件 exe 一起打包自解压，运行时在 exe 旁可见-->
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <PublishReadyToRun>false</PublishReadyToRun>
@@ -54,11 +52,13 @@
     <!--By leewheel 20261225 顶部导航改用图标：引入 WPF-UI（wpfui）同款 Fluent System Icons 字体，内嵌进 exe，不依赖系统字体-->
     <Resource Include="Assets\FluentSystemIcons-Regular.ttf" />
     <!--End By leewheel-->
-    <!--By leewheel 20261229 COA小助手数据（作者：吃吃 QQ：445919061）：职业/键位/技能名/循环 INI 随 exe 一起发布到输出目录-->
-    <Content Include="Assets\assistant\**\*.*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>assistant\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Content>
+    <!--By leewheel 20261229 COA小助手数据（作者：吃吃 QQ：445919061）：以嵌入资源打进 exe，
+        首次运行时释放到包内 assistant\（与 StormLib 同一套做法）—— 单文件发布不依赖 Content 落地，
+        释放后玩家可自行往 assistant\rotations_coa 里加循环。
+        注：MSBuild 不展开 EmbeddedResource 的 %RecursiveDir%，故用「清单 + tar 包」单个嵌入资源承载。-->
+    <EmbeddedResource Include="Assets\assistant.tar">
+      <LogicalName>COALauncher.Assistant.data.tar</LogicalName>
+    </EmbeddedResource>
     <!--End By leewheel-->
   </ItemGroup>
 

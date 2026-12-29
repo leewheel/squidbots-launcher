@@ -286,7 +286,28 @@ public static class ReleaseUpdate
 
 public sealed class UpdateService
 {
-    private static readonly HttpClient Http = CreateHttp();
+    //By leewheel 20261230 代理连通状态变化（玩家随时开关梯子）时自动重建 HttpClient，不再永久锁死直连
+    private static readonly object HttpGate = new();
+    private static HttpClient _http;
+    private static string _httpProxyKey;
+    private static HttpClient Http
+    {
+        get
+        {
+            var key = NetworkProxy.CurrentKey();
+            lock (HttpGate)
+            {
+                if (_http == null || _httpProxyKey != key)
+                {
+                    _http?.Dispose();
+                    _http = CreateHttp();
+                    _httpProxyKey = key;
+                }
+                return _http;
+            }
+        }
+    }
+    //End By leewheel
 
     private readonly AppPaths _paths;
     private readonly LauncherConfig _config;
@@ -417,16 +438,9 @@ public sealed class UpdateService
 
     public static int ActiveInstallCount;
 
-    //By leewheel 20261214 直连，不走系统代理：原版 Electron 的 fetch 也是直连，
-// 而系统里挂着一个没开的本地代理（127.0.0.1:7897）会让检查更新直接报“目标计算机积极拒绝”。
-    private static HttpClient CreateHttp()
-    {
-        var handler = new HttpClientHandler { UseProxy = false, Proxy = null, AutomaticDecompression = System.Net.DecompressionMethods.All };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(60) };
-        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
-        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CoA-Launcher");
-        return client;
-    }
+    //By leewheel 20261230 遵循系统代理自适应：系统代理已启动就走代理，未启动自动回落直连
+    private static HttpClient CreateHttp() => NetworkProxy.CreateClient(TimeSpan.FromMinutes(60));
+    //End By leewheel
 
     //By leewheel 20261224 强制更新策略只走 GitHub 官方直连（老大明令：不用任何反代/镜像代理链接）
     public static readonly string[] ForcePolicyUrls =
@@ -1077,7 +1091,7 @@ public sealed class UpdateService
     public async Task<List<ReleaseInfo>> ListReleasesAsync(int perPage = 100, CancellationToken token = default)
     {
         var url = $"{ApiBase}?per_page={Math.Clamp(perPage, 1, 100)}&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-        _log.Info("检查更新：" + url);
+        _log.Info($"检查更新：{url} | 网络：{NetworkProxy.Describe()}");
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         request.Headers.TryAddWithoutValidation("Pragma", "no-cache");

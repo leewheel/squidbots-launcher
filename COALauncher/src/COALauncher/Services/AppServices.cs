@@ -68,6 +68,9 @@ public sealed class AppServices
     {
         Repack = RepackSettings.Load(Paths.ServerDir);
         Config = LauncherConfig.Load(Paths, Repack);
+        //By leewheel 20261230 按配置初始化 GitHub 网络代理自适应；玩家开全局代理时自动跟随系统代理
+        NetworkProxy.Configure(Config.ProxyMode, Config.ProxyUrl);
+        //End By leewheel
         Server = new ServerControl(Paths, Config, Repack, Log);
         Realms = new RealmService(Paths, Config, Repack, Log);
         //By leewheel 20261225 主页面「停止服务器」联动先停国度世界服（对齐原版 stopAllServices → realms.stopAll）
