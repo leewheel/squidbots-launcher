@@ -39,6 +39,12 @@ public sealed class LauncherSettings
     public bool AssistantStopOutOfCombat { get; set; } = true;
     public bool AssistantBackgroundMode { get; set; }
     //End By leewheel
+    //By leewheel 20261230 网络代理（玩家可自填，绝不写死）：
+    //  ProxyMode: auto=自动识别（系统代理/环境变量/常见端口）、manual=只用填写的地址、direct=强制直连
+    //  ProxyUrl : 形如 127.0.0.1:7890 或 http://127.0.0.1:7890，玩家各自的梯子端口都不同，由他自己填
+    public string ProxyMode { get; set; } = "auto";
+    public string ProxyUrl { get; set; } = "";
+    //End By leewheel
     public bool AutoCheckAddons { get; set; } = true;
     public bool BetaUpdates { get; set; }
     public bool HideCloseNotice { get; set; }
@@ -61,6 +67,20 @@ public sealed class LauncherSettings
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;
     public bool WindowMaximized { get; set; }
+
+    //By leewheel 20261230 代理地址规范化：玩家可能填「127.0.0.1:7890」「http://127.0.0.1:7890」甚至带账号密码；
+    //  统一补 http:// 前缀，非法则清空（宁可不走代理，也不要用坏地址把下载卡死）
+    public static string NormalizeProxyUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        var s = url.Trim();
+        if (!s.Contains("://")) s = "http://" + s;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var u)) return "";
+        if (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps) return "";
+        if (string.IsNullOrWhiteSpace(u.Host) || u.Port <= 0) return "";
+        return u.ToString();
+    }
+    //End By leewheel
 }
 
 public sealed class SettingsStore
@@ -131,6 +151,12 @@ public sealed class SettingsStore
         s.ThemeCycleIndex = ((s.ThemeCycleIndex % ThemeService.Presets.Count) + ThemeService.Presets.Count) % ThemeService.Presets.Count;
         //By leewheel 20261228 客户端位数只认 32 / 64，非法值回退 32 位 Ascension.exe
         if (s.ClientBits != "32" && s.ClientBits != "64") s.ClientBits = "32";
+        //End By leewheel
+        //By leewheel 20261230 代理模式只认 auto/manual/direct；地址做规范化，非法值清空避免拼出坏 URL
+        var proxyMode = (s.ProxyMode ?? "auto").Trim().ToLowerInvariant();
+        if (proxyMode != "auto" && proxyMode != "manual" && proxyMode != "direct") proxyMode = "auto";
+        s.ProxyMode = proxyMode;
+        s.ProxyUrl = LauncherSettings.NormalizeProxyUrl(s.ProxyUrl);
         //End By leewheel
         if (s.WindowWidth < 900 || s.WindowWidth > 8000) s.WindowWidth = 1280;
         if (s.WindowHeight < 620 || s.WindowHeight > 5000) s.WindowHeight = 820;

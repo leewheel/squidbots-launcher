@@ -25,6 +25,9 @@ public sealed class SettingsViewModel : PageViewModel
         RemoveInstanceCommand = new RelayCommand(RemoveInstance);
         OpenSettingsCommand = new RelayCommand(() => Ui.OpenFolder(App.Paths.DataDir));
         ResetCommand = new RelayCommand(ResetAdvanced);
+        //By leewheel 20261230 网络代理：手动测试一次，让玩家立刻看到通不通
+        TestProxyCommand = new RelayCommand(RefreshProxyStatus);
+        //End By leewheel
         //By leewheel 20261215 游戏内时间（configs\modules\coa.conf 的 CoA.Clock.*）
         // 设置按国度分开：主服与每个国度的 coa.conf 各读各写，切换国度即重新读取
         SaveClockCommand = new AsyncCommand(SaveClockAsync, () => !IsBusy, ex => Ui.Error("保存游戏内时间失败", ex.Message));
@@ -256,6 +259,67 @@ public sealed class SettingsViewModel : PageViewModel
     public ICommand RemoveInstanceCommand { get; }
     public ICommand OpenSettingsCommand { get; }
     public ICommand ResetCommand { get; }
+
+    //By leewheel 20261230 网络代理：每个玩家的梯子端口都不一样，这里由他自己填，绝不写死
+    public ICommand TestProxyCommand { get; private set; }
+
+    public string ProxyMode
+    {
+        get => string.IsNullOrWhiteSpace(App.Settings.ProxyMode) ? "auto" : App.Settings.ProxyMode;
+        set
+        {
+            var v = (value ?? "auto").Trim().ToLowerInvariant();
+            if (v != "auto" && v != "manual" && v != "direct") v = "auto";
+            if (v == App.Settings.ProxyMode) return;
+            App.Settings.ProxyMode = v;
+            App.SettingsStore.Save(App.Settings);
+            NetworkProxy.Configure(v, App.Settings.ProxyUrl);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ProxyHint));
+            RefreshProxyStatus();
+        }
+    }
+
+    public string ProxyUrl
+    {
+        get => App.Settings.ProxyUrl ?? "";
+        set
+        {
+            var v = LauncherSettings.NormalizeProxyUrl(value);
+            // 允许输入过程中保留原样，保存时再规范化（否则玩家打一半就被改写很别扭）
+            if ((App.Settings.ProxyUrl ?? "") == value) return;
+            App.Settings.ProxyUrl = value;
+            App.SettingsStore.Save(App.Settings);
+            NetworkProxy.ApplyManual(ProxyMode, v);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ProxyHint));
+            RefreshProxyStatus();
+        }
+    }
+
+    private string _proxyStatus = "";
+    public string ProxyStatus { get => _proxyStatus; private set => Set(ref _proxyStatus, value); }
+
+    public string ProxyHint
+    {
+        get
+        {
+            var mode = ProxyMode;
+            if (mode == "direct") return "强制直连，不走任何代理。";
+            if (mode == "manual")
+                return string.IsNullOrWhiteSpace(LauncherSettings.NormalizeProxyUrl(ProxyUrl))
+                    ? "请填写你梯子的本地地址，例如 127.0.0.1:7890（Clash）、127.0.0.1:10808（v2rayN）、127.0.0.1:1080（SS）。"
+                    : "只用你填的地址，不自动识别。改完立即生效，不用重启启动器。";
+            return "自动识别：优先用系统代理，其次试常见本地端口，都没有就直连。找不到时请切到「手动填写」。";
+        }
+    }
+
+    public void RefreshProxyStatus()
+    {
+        try { ProxyStatus = "当前：" + NetworkProxy.TestAndDescribe(); }
+        catch (Exception ex) { ProxyStatus = "当前：探测失败（" + ex.Message + "）"; }
+    }
+    //End By leewheel
 
     // ---------------------------------------------------------------- 游戏内时间
     public ICommand SaveClockCommand { get; }

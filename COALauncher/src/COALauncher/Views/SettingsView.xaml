@@ -275,6 +275,38 @@
             </StackPanel>
           </Border>
 
+          <!--By leewheel 20261230 网络代理（玩家自填，绝不写死端口）-->
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+              <Grid>
+                <TextBlock Text="网络代理（下载卡住时用）" Style="{StaticResource H2}"/>
+                <Button Content="测试" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Padding="12,4"
+                        Command="{Binding TestProxyCommand}" AutomationProperties.AutomationId="ProxyTestBtn"/>
+              </Grid>
+              <TextBlock Text="开着加速器/梯子却下载没速度时，在这里选「手动填写」并填入你自己软件的本地端口。每个人的端口都不一样，所以不预填。"
+                         Style="{StaticResource Small}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+              <TextBlock Text="使用方式" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+              <ListBox Style="{StaticResource ChipList}" SelectedValuePath="Tag" SelectedValue="{Binding ProxyMode, Mode=TwoWay}"
+                       AutomationProperties.AutomationId="ProxyModeList">
+                <ListBoxItem Content="自动识别" Tag="auto" Style="{StaticResource ChipItem}" IsSelected="True"/>
+                <ListBoxItem Content="手动填写" Tag="manual" Style="{StaticResource ChipItem}"/>
+                <ListBoxItem Content="不用代理" Tag="direct" Style="{StaticResource ChipItem}"/>
+              </ListBox>
+
+              <TextBlock Text="代理地址（IP:端口）" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+              <TextBox Style="{StaticResource Input}" AutomationProperties.AutomationId="ProxyUrlBox"
+                       Text="{Binding ProxyUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+              <TextBlock Text="{Binding ProxyHint}" Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+              <Border Style="{StaticResource CardTight}" Padding="10,8" Background="{DynamicResource SurfaceDeep}" Margin="0,10,0,0">
+                <TextBlock Text="{Binding ProxyStatus}" FontSize="11.5" Foreground="{DynamicResource TextSoft}"
+                           TextWrapping="Wrap" AutomationProperties.AutomationId="ProxyStatusText"/>
+              </Border>
+            </StackPanel>
+          </Border>
+          <!--End By leewheel-->
+
           <Border Style="{StaticResource Card}" Margin="0,12,0,0">
             <StackPanel>
               <TextBlock Text="其他" Style="{StaticResource H2}"/>

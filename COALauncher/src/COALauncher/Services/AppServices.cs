@@ -73,7 +73,9 @@ public sealed class AppServices
         Repack = RepackSettings.Load(Paths.ServerDir);
         Config = LauncherConfig.Load(Paths, Repack);
         //By leewheel 20261230 按配置初始化 GitHub 网络代理自适应；玩家开全局代理时自动跟随系统代理
-        NetworkProxy.Configure(Config.ProxyMode, Config.ProxyUrl);
+        //  优先级：玩家在设置页亲手填的 > launcher.config.json 里的 proxyMode/proxyUrl > 内置 auto
+        //  这样每个玩家都能填自己梯子的端口，绝不写死任何 IP/端口。
+        ResolveProxyAndApply();
         //End By leewheel
         Server = new ServerControl(Paths, Config, Repack, Log);
         Realms = new RealmService(Paths, Config, Repack, Log);
@@ -195,6 +197,33 @@ public sealed class AppServices
             Log.Error("MPQ 组件加载失败：" + ex.Message);
         }
     }
+
+    //By leewheel 20261230 代理配置优先级：玩家设置页填的 > 包内 launcher.config.json > 内置 auto。
+    //  玩家的地址各人不同（clash 7890/7897、v2ray 10808、ssr 1080、公司代理 8080…），必须由他自己填，
+    //  所以这里绝不写死任何默认端口；设置里留空时再回落到配置文件的 proxyUrl，最后才靠 auto 自动识别。
+    private void ResolveProxyAndApply()
+    {
+        var st = Settings;
+        var mode = string.IsNullOrWhiteSpace(st?.ProxyMode) ? "" : st.ProxyMode.Trim();
+        var url = st?.ProxyUrl ?? "";
+        // 玩家在设置里动过（manual / direct）就以他的为准
+        var playerSet = !string.IsNullOrWhiteSpace(mode)
+                        && (mode.Equals("manual", StringComparison.OrdinalIgnoreCase)
+                            || mode.Equals("direct", StringComparison.OrdinalIgnoreCase));
+        if (playerSet)
+        {
+            NetworkProxy.Configure(mode, url);
+            return;
+        }
+        // 玩家没动过：先看配置文件有没有指定，有就用配置的
+        if (!string.IsNullOrWhiteSpace(Config?.ProxyUrl) || !string.IsNullOrWhiteSpace(Config?.ProxyMode))
+        {
+            NetworkProxy.Configure(Config.ProxyMode, Config.ProxyUrl);
+            return;
+        }
+        NetworkProxy.Configure(mode, url);
+    }
+    //End By leewheel
 
     public void ResolveFolders()
     {
