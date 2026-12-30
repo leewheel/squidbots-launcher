@@ -42,6 +42,16 @@ public partial class MainWindow : Window
             //By leewheel 20261227 最小化时停掉 3 秒状态轮询，恢复时再启，降低后台 CPU / 磁盘占用
             vm.SetBackgroundPollingActive(WindowState != WindowState.Minimized && IsVisible);
         };
+        //By leewheel 20261230 最大化避让任务栏：WindowStyle=None + WindowChrome 下 WPF
+        //按「整块屏幕 + 7px 外扩」算最大化矩形（实测 2307x977，工作区只有 2293x912，
+        //底边越过任务栏 65px）。用 WM_GETMINMAXINFO 把最大尺寸/位置钉死在工作区，
+        //这是 Windows 官方给无边框窗口的标准做法，一次生效，不跟 WPF 的最大化逻辑打架。
+        SourceInitialized += (_, _) =>
+        {
+            var src = (System.Windows.Interop.HwndSource)System.Windows.Interop.HwndSource.FromHwnd(
+                new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            src?.AddHook(WndProc);
+        };
         Loaded += (_, _) => BuildTray();
         //By leewheel 20261227 启动 1.5 秒后自动检测启动器更新（对齐原版 setTimeout(() => launcherUpdates.check(), 1500)），
         // 检测结果不阻塞界面；发现新版由 MainViewModel 显示顶部提示条
@@ -115,6 +125,36 @@ public partial class MainWindow : Window
 
     private void OnMaximize(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    //By leewheel 20261230 WM_GETMINMAXINFO：把最大化矩形钉到主屏工作区，绝不压任务栏
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != 0x0024) return IntPtr.Zero; // WM_GETMINMAXINFO
+        try
+        {
+            var wa = System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea;
+            var mmi = System.Runtime.InteropServices.Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            // 工作区坐标转屏幕物理像素（WPF 按 DIP 布局，这里拿到的 WorkingArea 已是像素）
+            mmi.ptMaxPosition.X = wa.Left;
+            mmi.ptMaxPosition.Y = wa.Top;
+            mmi.ptMaxSize.X = wa.Width;
+            mmi.ptMaxSize.Y = wa.Height;
+            // 还原态也允许拖到工作区大小，不放大到整屏
+            mmi.ptMaxTrackSize.X = wa.Width;
+            mmi.ptMaxTrackSize.Y = wa.Height;
+            System.Runtime.InteropServices.Marshal.StructureToPtr(mmi, lParam, false);
+        }
+        catch { }
+        return IntPtr.Zero;
+    }
 
     private void OnCloseWindow(object sender, RoutedEventArgs e) => Close();
 

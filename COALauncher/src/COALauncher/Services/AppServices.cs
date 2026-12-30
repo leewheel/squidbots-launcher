@@ -39,6 +39,10 @@ public sealed class AppServices
     public RealmCardsService RealmCards { get; private set; }
     public EcoService Eco { get; private set; }
     //End By leewheel
+    //By leewheel 20261230 BUG 本地凭证（查询码 + 本机密钥），支撑「我的提交」结果阅读区
+    public BugCredentialStore BugCredentials { get; private set; }
+    public BugResultService BugResults { get; private set; }
+    //End By leewheel
     //By leewheel 20261224 自动跟随国度巡检（与原版 followWorldStart 同源：主服世界服一在跑，勾了跟随且未关闭的国度自动拉起）
     private static System.Threading.Timer _followTimer;
     private static System.Threading.Timer _ecoTimer;
@@ -95,6 +99,10 @@ public sealed class AppServices
         //End By leewheel
         Pdump = new PdumpService(Paths, Server, Realms, Repack, Log);
         Clock = new ClockService(Paths, Log);
+        //By leewheel 20261230 BUG 本地凭证库（本机密钥 + 已提交记录）
+        BugCredentials = new BugCredentialStore(Paths);
+        BugResults = new BugResultService(this);
+        //End By leewheel
         //By leewheel 20261224 时钟国度的读写改走 settings.json 持久化，必须关联配置服务
         Clock.ConfigResolver = () => ServerConfig;
         ModulesMain = new ModulesMainService(Paths, Settings, ServerConfig, Server, Log, Realms, s => SettingsStore.Save(s));

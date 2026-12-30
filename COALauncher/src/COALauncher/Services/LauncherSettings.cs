@@ -23,6 +23,22 @@ public sealed class LauncherSettings
     //By leewheel 20261228 「开始游戏」启动的客户端位数：32 = Ascension.exe，64 = CoA64.exe（二选一）
     public string ClientBits { get; set; } = "32";
     //End By leewheel
+    //By leewheel 20261230 小助手「选项设置」页参数（键名与原版 coa_qt.py cfg 保持一致，老配置可沿用）
+    public string AssistantClientDir { get; set; } = "";
+    public string AssistantShareUrl { get; set; } = "";
+    public string AssistantShareToken { get; set; } = "";
+    public int AssistantIntervalMs { get; set; } = 100;
+    public int AssistantHoldMs { get; set; } = 60;
+    public string AssistantToggleKey { get; set; } = "F9";
+    public string AssistantSingleKey { get; set; } = "F8";
+    public string AssistantStopKey { get; set; } = "F11";
+    public string AssistantStartKey { get; set; } = "";
+    public string AssistantPauseKey { get; set; } = "F10";
+    public int AssistantPauseTime { get; set; } = 5;
+    public int AssistantPressMode { get; set; } = 2;      // 1..3，原版默认 2（按住连发键自动连续施法）
+    public bool AssistantStopOutOfCombat { get; set; } = true;
+    public bool AssistantBackgroundMode { get; set; }
+    //End By leewheel
     public bool AutoCheckAddons { get; set; } = true;
     public bool BetaUpdates { get; set; }
     public bool HideCloseNotice { get; set; }
@@ -118,6 +134,12 @@ public sealed class SettingsStore
         //End By leewheel
         if (s.WindowWidth < 900 || s.WindowWidth > 8000) s.WindowWidth = 1280;
         if (s.WindowHeight < 620 || s.WindowHeight > 5000) s.WindowHeight = 820;
+        //By leewheel 20261230 小助手参数夹到可用范围（间隔太短会把 CPU 打满，按住时长按原版上限 2000ms）
+        s.AssistantIntervalMs = Math.Clamp(s.AssistantIntervalMs, 10, 2000);
+        s.AssistantHoldMs = Math.Clamp(s.AssistantHoldMs, 0, 2000);
+        s.AssistantPauseTime = Math.Clamp(s.AssistantPauseTime, 1, 600);
+        s.AssistantPressMode = Math.Clamp(s.AssistantPressMode, 1, 3);
+        s.AssistantClientDir = CleanFolder(s.AssistantClientDir);
         s.InstallPaths ??= new Dictionary<string, string>();
         s.InstallPaths = s.InstallPaths
             .Where(kv => !string.IsNullOrWhiteSpace(kv.Value))

@@ -67,7 +67,7 @@
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
     <!--By leewheel 20261227 整页限宽 1160 并居中：默认 1280 窗口铺满，超宽屏左右留白对称，不再把卡片拉成细长条-->
-    <StackPanel Margin="24,18,24,18" MaxWidth="1160" HorizontalAlignment="Center">
+    <StackPanel Margin="24,18,24,18">
 
       <!-- 页头 -->
       <Grid>

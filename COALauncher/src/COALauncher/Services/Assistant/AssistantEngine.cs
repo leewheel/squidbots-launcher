@@ -84,15 +84,28 @@ public sealed class AssistantEngine
     private const uint PROCESS_VM_WRITE = 0x0008 | 0x0020;
 
     // ================================================================ 进程读取
-    /// <summary>枚举候选游戏进程（默认 Ascension.exe，COA 3.3.5 客户端）。</summary>
-    public static List<(int Pid, string Name)> ListGameProcesses(string processName = "Ascension.exe")
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr h);
+
+    /// <summary>COA 客户端可能的进程名：32 位 Ascension.exe / 64 位 CoA64.exe（与启动器 ClientBits 设置对应）。</summary>
+    private static readonly string[] ClientProcessNames = { "Ascension", "CoA64", "Wow", "World of Warcraft" };
+
+    /// <summary>枚举候选游戏进程（32 位 Ascension.exe 与 64 位 CoA64.exe 都要认，只认一个会漏）。</summary>
+    public static List<(int Pid, string Name)> ListGameProcesses(string processName = "")
     {
         var outd = new List<(int, string)>();
-        foreach (var p in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(processName)))
+        var seen = new HashSet<int>();
+        foreach (var baseName in ClientProcessNames)
         {
-            try { outd.Add((p.Id, p.ProcessName)); }
-            catch { }
-            finally { p.Dispose(); }
+            Process[] ps;
+            try { ps = Process.GetProcessesByName(baseName); }
+            catch { continue; }
+            foreach (var p in ps)
+            {
+                try { if (seen.Add(p.Id)) outd.Add((p.Id, p.ProcessName)); }
+                catch { }
+                finally { p.Dispose(); }
+            }
         }
         return outd;
     }
@@ -102,7 +115,7 @@ public sealed class AssistantEngine
         private readonly IntPtr _h;
         public readonly int Pid;
         public bool CanWrite;
-        private readonly bool _disposed;
+        private bool _disposed;
 
         public ProcReader(int pid)
         {
@@ -196,7 +209,8 @@ public sealed class AssistantEngine
         public void Dispose()
         {
             if (_disposed) return;
-            // 进程句柄由系统回收；这里不 CloseHandle，避免误关其它代码持有的同值句柄
+            _disposed = true;
+            if (_h != IntPtr.Zero) { CloseHandle(_h); }
         }
     }
 

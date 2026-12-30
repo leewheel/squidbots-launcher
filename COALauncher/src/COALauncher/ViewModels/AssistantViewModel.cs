@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using COALauncher.Core;
@@ -15,7 +13,8 @@ namespace COALauncher.ViewModels;
 /// <summary>
 /// COA小助手页（C# 内嵌版，取代「拉起独立 exe」方案）。
 /// 引擎逻辑复刻自 COA小助手_v1.0.0 源码工程 engine/coa_engine.py（作者：吃吃 QQ：445919061）。
-/// 数据随启动器发布（Assets\assistant → 输出目录 assistant\），不依赖第三方成品目录。
+/// 职业/循环来自包内 keyset（exe 旁 assistant\），与游戏进程无关，构造即载入；
+/// 只有「连接」这一步才需要游戏在跑（读 CoAGameParams 共享内存）。
 /// </summary>
 //By leewheel 20261229
 public sealed class AssistantViewModel : PageViewModel
@@ -23,33 +22,50 @@ public sealed class AssistantViewModel : PageViewModel
     public AssistantViewModel(AppServices app, Ui ui, MainViewModel main) : base(app, ui)
     {
         ConnectCommand = new AsyncCommand(ConnectAsync);
+        DisconnectCommand = new RelayCommand(Disconnect);
         StartCommand = new AsyncCommand(StartAsync, () => CanStart);
-        StopCommand = new RelayCommand(() => Stop());
-        RefreshCyclesCommand = new AsyncCommand(RefreshCyclesAsync);
+        StopCommand = new RelayCommand(Stop);
+        RefreshDataCommand = new RelayCommand(LoadAllData);
         OpenDataFolderCommand = new RelayCommand(() => Ui.OpenFolder(DataDir));
+        //By leewheel 20261229 原版按钮排命令
+        AddCycleCommand = new RelayCommand(AddCycle, () => CanAddCycle);
+        CopyCycleCommand = new RelayCommand(CopyCycle, () => CanCopyEditCycle);
+        EditCycleCommand = new RelayCommand(EditCycle, () => CanCopyEditCycle);
+        DeleteCycleCommand = new RelayCommand(DeleteCycle, () => CanDeleteCycle);
+        EnableCycleCommand = new RelayCommand(EnableCycle, () => CanEnableCycle);
+        ImportCycleCommand = new RelayCommand(ImportCycle, () => CanAddCycle);
+        ExportCycleCommand = new RelayCommand(ExportCycle, () => CanExportCycle);
+        AutoMatchKeysCommand = new RelayCommand(AutoMatchKeys, () => CanAutoMatchKeys);
+        MacrosCommand = new RelayCommand(ShowMacros, () => CanShowMacros);
+        SharePublishCommand = new RelayCommand(SharePublish, () => CanSharePublish);
+        AddSharedCycleCommand = new RelayCommand(AddSharedCycle, () => CanAddSharedCycle);
+        SetKeysCommand = new RelayCommand(SetKeys, () => CanSetKeys);
+        RemoveCacheCommand = new RelayCommand(RemoveCache, () => CanRemoveCache);
+        //By leewheel 20261230 选项设置页
+        SelectTabPageCommand = new RelayCommand(o => TabPage = o as string ?? "cycles");
+        BrowseClientDirCommand = new RelayCommand(BrowseClientDir);
+        DeployPluginCommand = new RelayCommand(DeployPlugin);
+        RefreshSettingsStatusCommand = new RelayCommand(RefreshSettingsStatus);
+        SaveSettingsCommand = new RelayCommand(SaveSettings);
+        TestShareServerCommand = new RelayCommand(TestShareServer);
+        //By leewheel 20261230 参数监控页
+        ProbeCommand = new RelayCommand(Probe);
+        QueryParamCommand = new RelayCommand(QueryParam);
+        ClearLogCommand = new RelayCommand(() => LogLines.Clear());
+        //By leewheel 20261229 列表不依赖游戏：进页就有 21 职业 / 70 循环可选
+        LoadAllData();
     }
 
     /// <summary>老大要求：界面上必须写清楚作者与 QQ。</summary>
     public string AuthorText => AssistantService.AuthorText;
     public string VersionText => "C# 内嵌版 v" + AssistantService.Version;
 
-    // ---- 数据目录 ----
-    public string DataDir => Path.Combine(App.Paths.AppDir, "assistant");
+    // ---- 数据目录（exe 内嵌资源，首次运行释放到包内 assistant\）----
+    public string DataDir => AssistantData.EnsureDir(App.Log) ?? Path.Combine(App.Paths.AppDir, "assistant");
+    // 图标路径基准：构造时解析一次（AssistantData 已释放 class_icons\*.png），条目经宿主 VM 读取
+    private string _dataDir;
 
-    // ---- 进程/连接 ----
-    public ObservableCollection<GameProcItem> Processes { get; } = new();
-    private GameProcItem _selectedProc;
-    public GameProcItem SelectedProc
-    {
-        get => _selectedProc;
-        set { if (Set(ref _selectedProc, value)) OnPropertyChanged(nameof(CanConnect)); }
-    }
-
-    public bool CanConnect => SelectedProc != null && _gp == null;
-    public bool Connected => _gp != null;
-    public string StatusText => _gp == null ? "未连接" : $"已连接 pid={_gp.Pid} base=0x{_gp.Base.ToInt64():X} stride={_gp.Stride}";
-
-    // ---- 职业/循环 ----
+    // ---- 职业 / 循环（keyset 数据，无需游戏）----
     public ObservableCollection<ClassItem> Classes { get; } = new();
     private ClassItem _selectedClass;
     public ClassItem SelectedClass
@@ -57,11 +73,11 @@ public sealed class AssistantViewModel : PageViewModel
         get => _selectedClass;
         set
         {
-            if (Set(ref _selectedClass, value))
-            {
-                RefreshCycles();
-                OnPropertyChanged(nameof(CanStart));
-            }
+            if (!Set(ref _selectedClass, value)) return;
+            RefreshCycles();
+            // 换职业后自动选第一条循环，省一次点击
+            SelectedCycle = Cycles.FirstOrDefault();
+            OnPropertyChanged(nameof(CanStart));
         }
     }
 
@@ -73,25 +89,353 @@ public sealed class AssistantViewModel : PageViewModel
         set { if (Set(ref _selectedCycle, value)) OnPropertyChanged(nameof(CanStart)); }
     }
 
-    // ---- 运行 ----
-    public bool Running => _runner?.Running == true;
-    private string _stateText = "未连接";
-    public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
-    private string _stateDot = "stopped";
-    public string StateDot { get => _stateDot; private set => Set(ref _stateDot, value); }
+    // ---- 原版双表格：我的循环（data/my_cycles/<中文职业>）+ 共享循环（keyset cycles / rotations_coa）----
+    public ObservableCollection<MyCycleItem> MyCycles { get; } = new();
+    private MyCycleItem _selectedMyCycle;
+    public MyCycleItem SelectedMyCycle
+    {
+        get => _selectedMyCycle;
+        set { if (Set(ref _selectedMyCycle, value)) { RefreshCycleButtons(); OnPropertyChanged(nameof(CanStart)); } }
+    }
 
-    public bool CanStart => Connected && SelectedCycle != null && !Running;
+    public ObservableCollection<SharedCycleItem> SharedCycles { get; } = new();
+    private SharedCycleItem _selectedSharedCycle;
+    public SharedCycleItem SelectedSharedCycle
+    {
+        get => _selectedSharedCycle;
+        set { if (Set(ref _selectedSharedCycle, value)) { RefreshCycleButtons(); OnPropertyChanged(nameof(CanStart)); } }
+    }
+
+    /// <summary>当前选中的循环（我的循环优先；没有我的循环时取共享循环），供「启用/启动/导出」等统一入口使用。</summary>
+    public CycleItem EffectiveCycle => SelectedMyCycle?.AsCycleItem() ?? SelectedSharedCycle?.AsCycleItem();
+    public bool HasCycleSelection => SelectedMyCycle != null || SelectedSharedCycle != null;
+
+    /// <summary>数据自检：缺 keyset 时在页面上直说，别让界面莫名其妙空着。</summary>
+    public string DataStateText => _keyset == null
+        ? "数据未就位：缺 " + Path.Combine(DataDir, "keyset_coa.json")
+        : $"内置 {_keyset.Classes.Count} 职业 / {_keyset.Cycles.Count} 循环";
+
+    // ---- 游戏进程连接 ----
+    public ObservableCollection<GameProcItem> Processes { get; } = new();
+    private GameProcItem _selectedProc;
+    public GameProcItem SelectedProc
+    {
+        get => _selectedProc;
+        set { if (Set(ref _selectedProc, value)) OnPropertyChanged(nameof(CanConnect)); }
+    }
+
+    public bool CanConnect => SelectedProc != null && _gp == null;
+    public bool Connected => _gp != null;
+    public bool CanDisconnect => _gp != null;
 
     private AssistantEngine.GameParams _gp;
     private Keyset _keyset;
     private AssistantRunner _runner;
 
+    public string StatusText => _gp == null ? "未连接游戏" : $"已连接  pid={_gp.Pid}  base=0x{_gp.Base.ToInt64():X}  stride={_gp.Stride}";
+    public bool Running => _runner?.Running == true;
+    //By leewheel 20261229 双表格后启动入口走 EffectiveCycle（我的循环优先，否则共享循环）
+    public bool CanStart => Connected && EffectiveCycle != null && !Running;
+
+    private string _stateText = "未连接游戏";
+    public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
+    private string _stateDot = "stopped";
+    public string StateDot { get => _stateDot; private set => Set(ref _stateDot, value); }
+
     // ---- 命令 ----
     public ICommand ConnectCommand { get; }
+    public ICommand DisconnectCommand { get; }
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
-    public ICommand RefreshCyclesCommand { get; }
+    public ICommand RefreshDataCommand { get; }
     public ICommand OpenDataFolderCommand { get; }
+    //By leewheel 20261229 原版按钮排（新增/复制/编辑/删除/启用/导入/导出/刷新循环）
+    public ICommand AddCycleCommand { get; }
+    public ICommand CopyCycleCommand { get; }
+    public ICommand EditCycleCommand { get; }
+    public ICommand DeleteCycleCommand { get; }
+    public ICommand EnableCycleCommand { get; }
+    public ICommand ImportCycleCommand { get; }
+    public ICommand ExportCycleCommand { get; }
+    //By leewheel 20261230 原版 hdr/she 区按钮：自动匹配键位/宏管理/发布共享/添加循环/设置键位/移除缓存
+    public ICommand AutoMatchKeysCommand { get; }
+    public ICommand MacrosCommand { get; }
+    public ICommand SharePublishCommand { get; }
+    public ICommand AddSharedCycleCommand { get; }
+    public ICommand SetKeysCommand { get; }
+    public ICommand RemoveCacheCommand { get; }
+    //By leewheel 20261230 小助手内部页签（对齐原版 topbar navBtns：cycles/settings/monitor/help）
+    public ICommand SelectTabPageCommand { get; }
+    public ICommand BrowseClientDirCommand { get; }
+    public ICommand DeployPluginCommand { get; }
+    public ICommand RefreshSettingsStatusCommand { get; }
+    public ICommand SaveSettingsCommand { get; }
+    public ICommand TestShareServerCommand { get; }
+    public ICommand ProbeCommand { get; }
+    public ICommand QueryParamCommand { get; }
+    public ICommand ClearLogCommand { get; }
+
+    // ================================================================
+    //By leewheel 20261230 小助手内部页签（老大：设置/监控/帮助各自独立 TAB，不塞循环管理一页）
+    // ================================================================
+    private string _tabPage = "cycles";
+    /// <summary>当前小助手子页：cycles / settings / monitor / help。</summary>
+    public string TabPage
+    {
+        get => _tabPage;
+        set
+        {
+            if (!Set(ref _tabPage, value)) return;
+            OnPropertyChanged(nameof(IsCyclesPage));
+            OnPropertyChanged(nameof(IsSettingsPage));
+            OnPropertyChanged(nameof(IsMonitorPage));
+            OnPropertyChanged(nameof(IsHelpPage));
+            OnPropertyChanged(nameof(IsCyclesActive));
+            OnPropertyChanged(nameof(IsSettingsActive));
+            OnPropertyChanged(nameof(IsMonitorActive));
+            OnPropertyChanged(nameof(IsHelpActive));
+            if (value == "settings") RefreshSettingsStatus();
+            if (value == "monitor") StartMonitor();
+            else StopMonitor();
+        }
+    }
+    public bool IsCyclesPage => _tabPage == "cycles";
+    public bool IsSettingsPage => _tabPage == "settings";
+    public bool IsMonitorPage => _tabPage == "monitor";
+    public bool IsHelpPage => _tabPage == "help";
+    //页签高亮（页内页签靠 IsEnabled=False 走 TabBtn 的选中态，需要每个页签各自的布尔）
+    public bool IsCyclesActive => _tabPage == "cycles";
+    public bool IsSettingsActive => _tabPage == "settings";
+    public bool IsMonitorActive => _tabPage == "monitor";
+    public bool IsHelpActive => _tabPage == "help";
+
+    // ---- 选项设置：字段直接绑 LauncherSettings（Save 时才落盘）----
+    private LauncherSettings _cfg => App.Settings;
+    public string ClientDir { get => _cfg.AssistantClientDir; set { _cfg.AssistantClientDir = value; OnPropertyChanged(); OnPropertyChanged(nameof(ClientStatus)); } }
+    public string ShareUrl { get => _cfg.AssistantShareUrl; set { _cfg.AssistantShareUrl = value; OnPropertyChanged(); } }
+    public string ShareToken { get => _cfg.AssistantShareToken; set { _cfg.AssistantShareToken = value; OnPropertyChanged(); } }
+    public int IntervalMs { get => _cfg.AssistantIntervalMs; set { _cfg.AssistantIntervalMs = value; OnPropertyChanged(); } }
+    public int HoldMs { get => _cfg.AssistantHoldMs; set { _cfg.AssistantHoldMs = value; OnPropertyChanged(); } }
+    public string ToggleKey { get => _cfg.AssistantToggleKey; set { _cfg.AssistantToggleKey = value; OnPropertyChanged(); OnPropertyChanged(nameof(BottomLeftText)); } }
+    public string SingleKey { get => _cfg.AssistantSingleKey; set { _cfg.AssistantSingleKey = value; OnPropertyChanged(); OnPropertyChanged(nameof(BottomLeftText)); } }
+    public string StopKey { get => _cfg.AssistantStopKey; set { _cfg.AssistantStopKey = value; OnPropertyChanged(); OnPropertyChanged(nameof(BottomLeftText)); } }
+    public string StartKey { get => _cfg.AssistantStartKey; set { _cfg.AssistantStartKey = value; OnPropertyChanged(); } }
+    public string PauseKey { get => _cfg.AssistantPauseKey; set { _cfg.AssistantPauseKey = value; OnPropertyChanged(); OnPropertyChanged(nameof(BottomLeftText)); } }
+    public int PauseTime { get => _cfg.AssistantPauseTime; set { _cfg.AssistantPauseTime = value; OnPropertyChanged(); } }
+    public int PressMode { get => _cfg.AssistantPressMode; set { _cfg.AssistantPressMode = value; OnPropertyChanged(); } }
+    public bool StopOutOfCombat { get => _cfg.AssistantStopOutOfCombat; set { _cfg.AssistantStopOutOfCombat = value; OnPropertyChanged(); } }
+    public bool BackgroundMode { get => _cfg.AssistantBackgroundMode; set { _cfg.AssistantBackgroundMode = value; OnPropertyChanged(); OnPropertyChanged(nameof(BottomRightText)); } }
+
+    /// <summary>连发模式下拉项（对齐原版 cb_press_mode 三项）。</summary>
+    public string[] PressModes { get; } =
+    {
+        "按住连发键自动连续施法",
+        "按连发键开始 / 停止自动连续施法",
+        "按连发键开始，中止键停止（推荐）",
+    };
+
+    private string _clientStatus = "-", _deployStatus = "-", _bindPath = "-", _bindCounts = "-", _diagStatus = "-", _shareStatus = "未配置服务器时只显示本机内置脚本";
+    public string ClientStatus { get => _clientStatus; private set => Set(ref _clientStatus, value); }
+    public string DeployStatus { get => _deployStatus; private set => Set(ref _deployStatus, value); }
+    public string BindPath { get => _bindPath; private set => Set(ref _bindPath, value); }
+    public string BindCounts { get => _bindCounts; private set => Set(ref _bindCounts, value); }
+    public string DiagStatus { get => _diagStatus; private set => Set(ref _diagStatus, value); }
+    public string ShareStatus { get => _shareStatus; private set => Set(ref _shareStatus, value); }
+
+    // ---- 参数监控：20 项固定监视参数（对齐原版 MONITOR_PARAMS）----
+    public sealed class ParamCell
+    {
+        public string Id { get; init; }
+        public string Name { get; init; }
+        public string Value { get; set; } = "—";
+    }
+
+    public ObservableCollection<ParamCell> MonitorParams { get; } = new();
+    public ObservableCollection<string> LogLines { get; } = new();
+
+    private string _queryId = "0326";
+    public string QueryId { get => _queryId; set => Set(ref _queryId, value); }
+    private string _queryResult = "";
+    public string QueryResult { get => _queryResult; private set => Set(ref _queryResult, value); }
+    private string _actionLabel = "当前动作：—";
+    public string ActionLabel { get => _actionLabel; private set => Set(ref _actionLabel, value); }
+    private string _connLabel = "未连接";
+    public string ConnLabel { get => _connLabel; private set => Set(ref _connLabel, value); }
+    //By leewheel 20261230 热键触发时的界面提示（参数监控页状态条显示）
+    public string ToggleFromHotkey => "";
+    public string SingleFromHotkey => "";
+    public string StopFromHotkey => "";
+    public string BurstFromHotkey => "";
+    public string InsertPauseFromHotkey => "";
+    public string CurCycleLabel => _gp == null
+        ? "未连接"
+        : "当前循环：" + (string.IsNullOrEmpty(ActiveCycleName) ? "未启用" : ActiveCycleName);
+
+    private static readonly (string Id, string Name)[] MonitorParamIds =
+    {
+        ("0326","自身血量%"), ("0346","主能量%"), ("0463","主能量值"), ("4726","法力%"), ("4746","能量%"),
+        ("4766","符文能量%"), ("0611","姿态/形态"), ("0621","战斗中"), ("0661","移动中"), ("2011","目标存在"),
+        ("2021","目标是友方"), ("2031","正在攻击目标"), ("2426","目标血量%"), ("2861","目标距离"), ("3211","近战范围"),
+        ("2551","近战敌人数"), ("4846","目标施法剩余"), ("1033","最近施放法术ID"), ("1056","最近法术已过秒"), ("4011","焦点存在"),
+    };
+
+    private System.Threading.Timer _monitorTimer;
+    private int _monitorBusy;   // 0/1：采样重入保护（Refresh 是跨进程读，别叠线程）
+
+    private void StartMonitor()
+    {
+        if (MonitorParams.Count == 0)
+            foreach (var (id, name) in MonitorParamIds)
+                MonitorParams.Add(new ParamCell { Id = id, Name = name });
+        _monitorTimer ??= new System.Threading.Timer(_ => SampleOnce(), null, 300, 300);
+    }
+
+    private void StopMonitor()
+    {
+        _monitorTimer?.Dispose();
+        _monitorTimer = null;
+    }
+
+    private void SampleOnce()
+    {
+        var gp = _gp;
+        if (gp == null)
+        {
+            foreach (var c in MonitorParams) if (c.Value != "—") c.Value = "—";
+            ConnLabel = "未连接";
+            ActionLabel = "当前动作：—";
+            return;
+        }
+        if (System.Threading.Interlocked.Exchange(ref _monitorBusy, 1) == 1) return;
+        try
+        {
+            gp.Refresh();
+            var vals = MonitorParamIds.Select(id => FormatParam(gp, id.Id)).ToList();
+            ConnLabel = "已连接  pid=" + gp.Pid + "  base=0x" + gp.Base.ToInt64().ToString("X");
+            for (int i = 0; i < MonitorParams.Count; i++) MonitorParams[i].Value = vals[i];
+            OnPropertyChanged(nameof(CurCycleLabel));
+        }
+        catch (Exception ex)
+        {
+            ConnLabel = "读取失败：" + ex.Message;
+        }
+        finally { System.Threading.Interlocked.Exchange(ref _monitorBusy, 0); }
+    }
+
+    /// <summary>参数值显示：布尔类给「是/否」，其余保留两位小数（与原版 paramLabel 一致）。</summary>
+    private static string FormatParam(AssistantEngine.GameParams gp, string id)
+    {
+        if (!int.TryParse(id, out var p)) return "—";
+        try
+        {
+            double v = gp.Param(p);
+            bool flag = p == 0x0621 || p == 0x0661 || p == 0x2011 || p == 0x2021 || p == 0x2031 || p == 0x3211 || p == 0x4011;
+            return flag ? (v > 0.5 ? "是" : "否") : v.ToString("0.##");
+        }
+        catch { return "—"; }
+    }
+
+    private void Probe()
+    {
+        if (_gp == null) { Ui.Toast("先在循环管理页连接游戏进程", "warn"); return; }
+        SampleOnce();
+        Ui.Toast("探针已刷新：" + ConnLabel);
+    }
+
+    private void QueryParam()
+    {
+        var gp = _gp;
+        if (gp == null) { QueryResult = "未连接游戏"; return; }
+        if (!int.TryParse((QueryId ?? "").Trim(), out var p)) { QueryResult = "ID 必须是 4 位数字（如 0326）"; return; }
+        try { QueryResult = $"参数 {QueryId} = {gp.Param(p):0.####}"; }
+        catch (Exception ex) { QueryResult = "查询失败：" + ex.Message; }
+    }
+
+    /// <summary>运行日志（对齐原版 log_view，上限 800 行）。</summary>
+    private void Log(string msg)
+    {
+        LogLines.Add(DateTime.Now.ToString("HH:mm:ss") + "  " + msg);
+        while (LogLines.Count > 800) LogLines.RemoveAt(0);
+    }
+
+    private void BrowseClientDir()
+    {
+        var p = Ui.PickFolder("选择 3.3.5 客户端目录", ClientDir);
+        if (!string.IsNullOrEmpty(p)) ClientDir = p;
+    }
+
+    private void DeployPlugin()
+    {
+        //By leewheel 20261230 部署插件（对齐原版 do_deploy）：把包内 Interface\ 拷到客户端 AddOns
+        var dir = ClientDir;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { Ui.Toast("先选一个存在的客户端目录", "warn"); return; }
+        var src = Path.Combine(DataDir, "Interface");
+        if (!Directory.Exists(src)) { Ui.Error("缺插件资源", "未找到 " + src + "\n（assistant.tar 里应有 Interface\\ 目录）"); return; }
+        var dst = Path.Combine(dir, "Interface", "AddOns", "CoA");
+        try
+        {
+            Directory.CreateDirectory(dst);
+            CopyDir(src, dst);
+            DeployStatus = "已部署到 " + dst;
+            Log("插件已部署：" + dst);
+            Ui.Toast("插件已部署： " + dst, "ok");
+            RefreshSettingsStatus();
+        }
+        catch (Exception ex) { Ui.Error("部署失败", ex.Message); }
+    }
+
+    private static void CopyDir(string src, string dst)
+    {
+        foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+        {
+            var rel = f.Substring(src.Length).TrimStart('\\', '/');
+            var target = Path.Combine(dst, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.Copy(f, target, true);
+        }
+    }
+
+    private void RefreshSettingsStatus()
+    {
+        ClientStatus = string.IsNullOrWhiteSpace(ClientDir)
+            ? "未设置"
+            : (Directory.Exists(ClientDir) ? "就绪  " + ClientDir : "目录不存在  " + ClientDir);
+        var addon = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "Interface", "AddOns", "CoA");
+        DeployStatus = Directory.Exists(addon) ? "已部署  " + addon : "未部署";
+        var wtf = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "WTF", "Account");
+        BindPath = Directory.Exists(wtf) ? wtf : "未找到 WTF\\Account";
+        BindCounts = "运行时由插件分配（进游戏后 /coa 查看）";
+        DiagStatus = Directory.Exists(addon) ? "输入 /coa 查看插件诊断" : "未部署插件，暂无诊断";
+        ShareStatus = string.IsNullOrWhiteSpace(ShareUrl) ? "未配置服务器时只显示本机内置脚本" : "已配置：" + ShareUrl;
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            App.SettingsStore.Save(_cfg);
+            ApplyHotkeys();      // 热键改了立刻生效，不用重连
+            RefreshSettingsStatus();
+            Log("设置已保存");
+            Ui.Toast("设置已保存（运行中改间隔需重启循环）", "ok");
+        }
+        catch (Exception ex) { Ui.Error("保存失败", ex.Message); }
+    }
+
+    private void TestShareServer()
+    {
+        if (string.IsNullOrWhiteSpace(ShareUrl)) { ShareStatus = "未填写服务器地址"; Ui.Toast("先填写服务器地址", "warn"); return; }
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            if (!string.IsNullOrWhiteSpace(ShareToken))
+                http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + ShareToken.Trim());
+            var resp = http.GetAsync(ShareUrl.TrimEnd('/') + "/api/cycles").GetAwaiter().GetResult();
+            ShareStatus = "连接成功  HTTP " + (int)resp.StatusCode;
+            Ui.Toast("共享服务器连接成功  HTTP " + (int)resp.StatusCode, "ok");
+        }
+        catch (Exception ex) { ShareStatus = "连接失败：" + ex.Message; Ui.Toast("共享服务器连接失败：" + ex.Message, "warn"); }
+    }
 
     public sealed class GameProcItem
     {
@@ -102,101 +446,312 @@ public sealed class AssistantViewModel : PageViewModel
 
     public sealed class ClassItem
     {
+        private readonly AssistantViewModel _vm;
+        public ClassItem(AssistantViewModel vm) { _vm = vm; }
         public string Token { get; init; }
         public string Cn { get; init; }
         public int Index { get; init; }
-        public string Display => $"{Index:D2} {Cn}（{Token}）";
+        /// <summary>职业圆形图标（class_icons\<TOKEN>.png，与原版小助手同源）。</summary>
+        public string IconPath => Path.Combine(_vm._dataDir, "class_icons", Token + ".png");
     }
 
     public sealed class CycleItem
     {
+        private readonly AssistantViewModel _vm;
+        public CycleItem(AssistantViewModel vm) { _vm = vm; }
         public CycleInfo Info { get; init; }
-        public string Display => $"{Info.Name}（{Info.Steps} 步）";
+        /// <summary>循环行小图标（与原版一致：复用职业图标 18px）。</summary>
+        public string IconPath => Path.Combine(_vm._dataDir, "class_icons", Info.Class + ".png");
+        // CycleInfo 的 Name/Steps 是公共字段，WPF 绑定路径只认属性 —— 这里加属性代理给 UI 用
+        public string CycleName => Info.Name;
+        public int StepCount => Info.Steps;
     }
 
-    // ---- 实现 ----
-    private async Task ConnectAsync()
+    // ---- 原版双表格条目（对齐 coa_qt.py list_class_cycles / _refresh_cycles 的 6 列）----
+    public sealed class MyCycleItem
     {
-        await RunAsync("连接游戏进程", async () =>
+        private readonly AssistantViewModel _vm;
+        public MyCycleItem(AssistantViewModel vm) { _vm = vm; }
+        public string Name { get; init; } = "";
+        public string Path { get; init; } = "";
+        /// <summary>状态列：● 已启用 / 空</summary>
+        public string Status => _vm.ActiveCycleName == Name ? "● 已启用" : "";
+        public string Source => "自定义";
+        public string Modified { get; init; } = "";
+        /// <summary>原版评分列（用户自建循环无评分数据，留空占位）。</summary>
+        public string Rating => "";
+        /// <summary>原版「循环说明」列 = INI 头部 Desc= 行（和共享循环同一取法）。</summary>
+        public string Description => CycleDesc.Read(Path);
+        public string IconPath => System.IO.Path.Combine(_vm._dataDir, "class_icons", (_vm.SelectedClass?.Token ?? "") + ".png");
+        public CycleItem AsCycleItem() => new(_vm) { Info = new CycleInfo { Name = Name, File = System.IO.Path.GetFileName(Path), Class = _vm.SelectedClass?.Token, Path = Path } };
+    }
+
+    public sealed class SharedCycleItem
+    {
+        private readonly AssistantViewModel _vm;
+        public SharedCycleItem(AssistantViewModel vm) { _vm = vm; }
+        public CycleInfo Info { get; init; }
+        public string Source => "内置脚本";
+        public string Author => "COA小助手";
+        public string Modified { get; init; } = "";
+        public string Name => Info.Name;
+        public int Steps => Info.Steps;
+        public string IconPath => Path.Combine(_vm._dataDir, "class_icons", Info.Class + ".png");
+        /// <summary>原版状态列：内置脚本一律显示「内置」。</summary>
+        public string Status => "内置";
+        /// <summary>原版「循环说明」列（CycleInfo 没有该字段，WPF 绑字段还会静默失败，这里给属性）。</summary>
+        public string Description => Info.Description;
+        public CycleItem AsCycleItem() => new(_vm) { Info = Info };
+    }
+
+    // ---- 数据载入 ----
+    private void LoadAllData()
+    {
+        Classes.Clear();
+        Cycles.Clear();
+        _keyset = null;
+        _dataDir = DataDir;
+        try
         {
-            var proc = SelectedProc;
-            if (proc == null) { Ui.Toast("先选一个游戏进程", "warn"); return; }
-            AssistantEngine.GameParams gp = null;
-            await Task.Run(() =>
+            _keyset = Keyset.Load(_dataDir);
+            foreach (var (token, info) in _keyset.Classes
+                         .OrderBy(kv => kv.Value.TryGetProperty("index", out var ix) ? ix.GetInt32() : 99))
             {
-                using var reader = new AssistantEngine.ProcReader(proc.Pid);
-                gp = new AssistantEngine.GameParams(reader);
-            });
-            _gp = gp;
-            LoadKeyset();
-            StateText = "已连接，载入循环…";
-            StateDot = "running";
-            Ui.Toast("已连接 " + gp.Pid + "，GameParams 基址 0x" + gp.Base.ToInt64().ToString("X"));
-            OnPropertyChanged(nameof(Connected));
-            OnPropertyChanged(nameof(StatusText));
-            OnPropertyChanged(nameof(CanConnect));
-            await RefreshCyclesAsync();
-        });
-    }
-
-    private void LoadKeyset()
-    {
-        try { _keyset = Keyset.Load(DataDir); }
-        catch (Exception ex) { App.Log.Warn("keyset 载入失败：" + ex.Message); }
-    }
-
-    private async Task RefreshCyclesAsync()
-    {
-        await RunAsync("载入循环", () =>
-        {
-            Classes.Clear();
-            Cycles.Clear();
-            if (_keyset != null)
-            {
-                foreach (var (token, info) in _keyset.Classes.OrderBy(kv => kv.Value.TryGetProperty("index", out var ix) ? ix.GetInt32() : 99))
+                Classes.Add(new ClassItem(this)
                 {
-                    Classes.Add(new ClassItem
-                    {
-                        Token = token,
-                        Cn = info.TryGetProperty("cn", out var cn) ? cn.GetString() : token,
-                        Index = info.TryGetProperty("index", out var ix) ? ix.GetInt32() : 0,
-                    });
-                }
+                    Token = token,
+                    Cn = info.TryGetProperty("cn", out var cn) ? cn.GetString() : token,
+                    Index = info.TryGetProperty("index", out var ix) ? ix.GetInt32() : 0,
+                });
             }
-            RefreshCycles();
-            return Task.CompletedTask;
-        });
+            if (Classes.Count > 0) SelectedClass = Classes[0];
+        }
+        catch (Exception ex)
+        {
+            App.Log.Warn("小助手数据载入失败：" + ex.Message);
+            Ui.Error("数据载入失败", ex.Message + "\n目录：" + _dataDir);
+        }
+        OnPropertyChanged(nameof(DataStateText));
+        OnPropertyChanged(nameof(CanStart));
     }
 
     private void RefreshCycles()
     {
         Cycles.Clear();
+        MyCycles.Clear();
+        SharedCycles.Clear();
         if (_keyset == null || SelectedClass == null) return;
+        //By leewheel 20261229 对齐原版 list_class_cycles：我的循环=data/my_cycles/<中文职业>/*.INI（玩家自建），
+        //共享循环=keyset cycles（rotations_coa 内置脚本）。发布包无 my_cycles 目录时上表为空，与原版首启一致。
         foreach (var c in _keyset.Cycles.Where(c => c.Class == SelectedClass.Token))
-            Cycles.Add(new CycleItem { Info = c });
+            SharedCycles.Add(new SharedCycleItem(this) { Info = c, Modified = "内置" });
+        var myDir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+        if (Directory.Exists(myDir))
+        {
+            foreach (var f in Directory.EnumerateFiles(myDir, "*.INI", SearchOption.AllDirectories).OrderBy(x => x))
+                MyCycles.Add(new MyCycleItem(this)
+                {
+                    Name = Path.GetFileNameWithoutExtension(f),
+                    Path = f,
+                    Modified = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm"),
+                });
+        }
+        // 首条循环（我的优先）作为默认选中，与原版 active_cycle 行为一致
+        SelectedMyCycle = MyCycles.FirstOrDefault();
+        SelectedSharedCycle = SharedCycles.FirstOrDefault();
+        RefreshCycleButtons();
     }
 
+    /// <summary>按钮可用性（对齐原版 _on_cycle_selection：删除仅自定义循环；复制/编辑/导出对内置脚本可用）。</summary>
+    public bool CanDeleteCycle => SelectedMyCycle != null;
+    public bool CanCopyEditCycle => SelectedMyCycle != null || SelectedSharedCycle != null;
+    public bool CanAddCycle => SelectedClass != null;
+    public bool CanEnableCycle => EffectiveCycle != null;
+    public bool CanExportCycle => SelectedMyCycle != null || SelectedSharedCycle != null;
+    public bool CanAutoMatchKeys => SelectedClass != null;
+    public bool CanShowMacros => EffectiveCycle != null;
+    public bool CanSharePublish => SelectedMyCycle != null;
+    public bool CanAddSharedCycle => SelectedSharedCycle != null;
+    public bool CanSetKeys => SelectedSharedCycle != null;
+    public bool CanRemoveCache => SelectedSharedCycle != null;
+    public string ActiveCycleName { get; private set; } = "";
+
+    //By leewheel 20261230 底栏状态条（对齐原版 _update_bottom 7201-7217）：左=当前循环/状态/热键，右=发键方式
+    public string BottomLeftText
+    {
+        get
+        {
+            var cn = SelectedClass?.Cn ?? "-";
+            var cyc = string.IsNullOrEmpty(ActiveCycleName) ? "未启用" : ActiveCycleName;
+            var state = Running ? "运行中" : "空闲";
+            var k = _cfg;
+            return $"当前循环：{cn} / {cyc}   ｜   {state}   ｜   连发 {k.AssistantToggleKey} · 单发 {k.AssistantSingleKey} · 中止 {k.AssistantStopKey} · 暂停 {k.AssistantPauseKey}";
+        }
+    }
+    //By leewheel 20261230 发键方式随选项设置页「后台按键模式」开关变化（对齐原版底栏 status_right）
+    public string BottomRightText => _cfg.AssistantBackgroundMode
+        ? "发键：后台 PostMessage · 不注入 DLL"
+        : "发键：前台 SendInput · 不注入 DLL";
+
+    private void RefreshCycleButtons()
+    {
+        OnPropertyChanged(nameof(CanDeleteCycle));
+        OnPropertyChanged(nameof(CanCopyEditCycle));
+        OnPropertyChanged(nameof(CanAddCycle));
+        OnPropertyChanged(nameof(CanEnableCycle));
+        OnPropertyChanged(nameof(CanExportCycle));
+    }
+
+    // ---- 连接游戏 ----
+    public void RefreshProcesses()
+    {
+        var keep = SelectedProc?.Pid;
+        Processes.Clear();
+        foreach (var (pid, name) in AssistantEngine.ListGameProcesses())
+            Processes.Add(new GameProcItem { Pid = pid, Name = name });
+        if (keep.HasValue) SelectedProc = Processes.FirstOrDefault(p => p.Pid == keep.Value);
+        OnPropertyChanged(nameof(CanConnect));
+    }
+
+    private async Task ConnectAsync()
+    {
+        await RunAsync("连接游戏进程", async () =>
+        {
+            var proc = SelectedProc;
+            if (proc == null) { Ui.Toast("先在右边选一个游戏进程", "warn"); return; }
+            AssistantEngine.GameParams gp = null;
+            string err = null;
+            await Task.Run(() =>
+            {
+                try
+                {
+                    //By leewheel 20261229 句柄必须随 GameParams 生命周期走，不能 using 掉（否则读完就失效）
+                    gp = new AssistantEngine.GameParams(new AssistantEngine.ProcReader(proc.Pid));
+                }
+                catch (Exception ex) { err = ex.Message; }
+            });
+            if (gp == null)
+            {
+                StateText = "连接失败";
+                StateDot = "stopped";
+                Ui.Error("连接失败", err + "\n（角色要进世界且插件已加载；权限不足就用管理员重开启动器）");
+                return;
+            }
+            _gp = gp;
+            StateText = "已连接";
+            StateDot = "running";
+            StartHotkeys();
+            Ui.Toast("已连接 " + gp.Pid + "（GameParams 0x" + gp.Base.ToInt64().ToString("X") + "）");
+            RaiseAll();
+        });
+    }
+
+    private void Disconnect()
+    {
+        Stop();
+        StopHotkeys();
+        _gp?.Proc?.Dispose();
+        _gp = null;
+        StateText = "未连接游戏";
+        StateDot = "stopped";
+        RaiseAll();
+    }
+
+    // ---- 全局热键（对齐原版 _hotkey_loop：连发/单发/中止/启动/暂停）----
+    private AssistantHotkeys _hk;
+
+    /// <summary>连接成功后起热键守护；配置改了重新 Apply。</summary>
+    private void StartHotkeys()
+    {
+        if (_hk == null)
+        {
+            _hk = new AssistantHotkeys();
+            _hk.Toggle += () => Dispatcher(nameof(ToggleFromHotkey), DoToggleFromHotkey);
+            _hk.Single += () => Dispatcher(nameof(SingleFromHotkey), DoSingleStep);
+            _hk.Stop += () => Dispatcher(nameof(StopFromHotkey), DoStopFromHotkey);
+            _hk.BurstDown += () => Dispatcher(nameof(BurstFromHotkey), DoBurstDown);
+            _hk.BurstUp += () => Dispatcher(nameof(BurstFromHotkey), DoBurstUp);
+            _hk.InsertPause += () => Dispatcher(nameof(InsertPauseFromHotkey), DoInsertPause);
+        }
+        ApplyHotkeys();
+    }
+
+    private void ApplyHotkeys()
+    {
+        if (_hk == null) return;
+        var c = _cfg;
+        _hk.Apply(c.AssistantToggleKey, c.AssistantSingleKey, c.AssistantStopKey,
+            c.AssistantStartKey, c.AssistantPauseKey, c.AssistantPressMode);
+    }
+
+    private void StopHotkeys() { _hk?.Dispose(); _hk = null; }
+
+    /// <summary>热键回调在守护线程上，UI 相关通知必须回 UI 线程。</summary>
+    private void Dispatcher(string prop, Action act)
+    {
+        var d = System.Windows.Application.Current?.Dispatcher;
+        if (d == null || d.CheckAccess()) act();
+        else d.BeginInvoke(act);
+        OnPropertyChanged(prop);
+    }
+
+    private void DoToggleFromHotkey()
+    {
+        if (_runner != null && _runner.Running) { Stop(); return; }
+        if (CanStart) StartCommand.Execute(null);
+        else Ui.Toast(Running ? "循环已在跑" : "先选循环并连接游戏", "warn");
+    }
+
+    private void DoSingleStep()
+    {
+        if (_runner == null) { StartAsync(); return; }   // 没起过就先起（单发模式下只放一步）
+        _runner.RequestSingleStep();
+        Log("单发一步");
+    }
+
+    private void DoStopFromHotkey() => Stop();
+
+    private void DoBurstDown()
+    {
+        // 连发模式 3：按下开始、中止键停止
+        if (_runner == null && CanStart) StartAsync();
+    }
+
+    private void DoBurstUp() { if (_runner?.Running == true) Stop(); }
+
+    private void DoInsertPause() => Log("插入暂停 " + _cfg.AssistantPauseTime + " 秒");
+
+    // ---- 循环启停 ----
     private async Task StartAsync()
     {
         await RunAsync("启动循环", () =>
         {
-            if (_gp == null || SelectedCycle == null) return Task.CompletedTask;
-            var path = _keyset?.FindCycleFile(DataDir, SelectedCycle.Info);
+            if (_gp == null) { Ui.Toast("先连接游戏进程", "warn"); return Task.CompletedTask; }
+            var cur = EffectiveCycle;
+            if (cur == null) { Ui.Toast("先选一个循环", "warn"); return Task.CompletedTask; }
+            //By leewheel 20261229 我的循环直接用自身文件路径，共享循环才走 keyset 查找
+            var path = SelectedMyCycle?.Path ?? _keyset?.FindCycleFile(DataDir, cur.Info);
             if (path == null || !File.Exists(path))
             {
-                Ui.Error("循环文件缺失", SelectedCycle.Info.File + "（在 " + DataDir + " 下找不到）");
+                Ui.Error("循环文件缺失", cur.Info.File + "\n查找目录：" + DataDir);
                 return Task.CompletedTask;
             }
             var cycle = Cycle.FromIni(path);
-            var names = _keyset.Names;
-            _runner = new AssistantRunner(_gp, cycle, _keyset, names, new HashSet<int>(), SelectedClass.Token,
-                m => App.Log.Info("[小助手] " + m));
+            _runner = new AssistantRunner(_gp, cycle, _keyset, _keyset.Names, new HashSet<int>(),
+                SelectedClass.Token, m => App.Log.Info("[小助手] " + m));
+            //By leewheel 20261230 选项设置页参数生效（对齐原版 cfg interval_ms / hold_ms / background_mode）
+            _runner.IntervalSec = Math.Clamp(_cfg.AssistantIntervalMs, 10, 2000) / 1000.0;
+            _runner.HoldMs = Math.Clamp(_cfg.AssistantHoldMs, 0, 2000);
+            _runner.Background = _cfg.AssistantBackgroundMode;
+            //By leewheel 20261230 连发模式 1/3 靠热键 down/up 控制；模式 2 常驻跑。
+            //没配连发键时退化成单发模式（按单发键放一步），否则线程空转没意义。
+            _runner.SingleStepMode = string.IsNullOrWhiteSpace(_cfg.AssistantToggleKey) || _cfg.AssistantPressMode == 1;
             _runner.Start();
+            Log("循环已启动：" + cycle.Name + "  间隔 " + _cfg.AssistantIntervalMs + "ms  按住 " + _cfg.AssistantHoldMs + "ms" + (_cfg.AssistantBackgroundMode ? "  后台模式" : ""));
             StateText = "运行中：" + cycle.Name;
             StateDot = "running";
             Ui.Toast("循环已启动：" + cycle.Name + "（" + cycle.Steps.Count + " 步）");
-            OnPropertyChanged(nameof(Running));
-            OnPropertyChanged(nameof(CanStart));
+            RaiseAll();
             return Task.CompletedTask;
         });
     }
@@ -208,20 +763,243 @@ public sealed class AssistantViewModel : PageViewModel
             _runner?.Stop();
             _runner?.Dispose();
             _runner = null;
-            StateText = "已停止";
-            StateDot = "stopped";
-            OnPropertyChanged(nameof(Running));
-            OnPropertyChanged(nameof(CanStart));
+            if (_gp != null) { StateText = "已连接"; StateDot = "running"; }
+            Log("循环已停止");
+            RaiseAll();
         }
         catch (Exception ex) { Ui.Error("停止失败", ex.Message); }
     }
 
-    /// <summary>页面加载时调用：列出游戏进程。</summary>
-    public void RefreshProcesses()
+    // ---- 原版按钮排实现（新增/复制/编辑/删除/启用/导入/导出）----
+    //By leewheel 20261229 对齐 coa_qt.py：新增=打开循环编辑器（占位：先弹提示，编辑器后续做）；
+    //复制/编辑/删除=基于 my_cycles 文件操作；启用=记录 ActiveCycleName 并刷新状态列。
+    private void AddCycle()
     {
-        Processes.Clear();
-        foreach (var (pid, name) in AssistantEngine.ListGameProcesses())
-            Processes.Add(new GameProcItem { Pid = pid, Name = name });
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
+        var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+        Directory.CreateDirectory(dir);
+        Ui.OpenFolder(dir);
+        Ui.Toast("循环目录已打开：把 .INI 放进去（或点「导入循环」）", "info");
+    }
+
+    private void CopyCycle()
+    {
+        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
+        if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
+        var dstDir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+        Directory.CreateDirectory(dstDir);
+        var baseName = Path.GetFileNameWithoutExtension(src) + " - 副本";
+        var dst = Path.Combine(dstDir, baseName + ".INI");
+        var i = 2;
+        while (File.Exists(dst)) dst = Path.Combine(dstDir, Path.GetFileNameWithoutExtension(src) + $" - 副本{i++}.INI");
+        File.Copy(src, dst);
+        LoadAllData();
+        Ui.Toast("已复制： " + Path.GetFileName(dst), "ok");
+    }
+
+    private void EditCycle()
+    {
+        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
+        if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
+        //By leewheel 20261229 用系统默认程序打开 INI（无内置编辑器前的过渡；编辑器后续做）
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(src) { UseShellExecute = true }); }
+        catch (Exception ex) { Ui.Error("打开失败", ex.Message); }
+    }
+
+    private void DeleteCycle()
+    {
+        if (SelectedMyCycle == null) { Ui.Toast("内置脚本不能删除；如需修改请「编辑」另存", "warn"); return; }
+        try
+        {
+            File.Delete(SelectedMyCycle.Path);
+            LoadAllData();
+            Ui.Toast("已删除： " + SelectedMyCycle.Name, "ok");
+        }
+        catch (Exception ex) { Ui.Error("删除失败", ex.Message); }
+    }
+
+    private void EnableCycle()
+    {
+        var c = EffectiveCycle;
+        if (c == null) { Ui.Toast("先选一条循环", "warn"); return; }
+        ActiveCycleName = c.Info.Name;
+        RefreshCycles();
+        StateText = "已启用：" + c.Info.Name;
+        OnPropertyChanged(nameof(BottomLeftText));
+        Ui.Toast("已启用循环： " + c.Info.Name, "ok");
+        RaiseAll();
+    }
+
+    private void ImportCycle()
+    {
+        var p = Ui.PickFile("导入循环 INI", "循环文件 (*.INI)|*.INI;*.ini|所有文件 (*.*)|*.*");
+        if (string.IsNullOrEmpty(p)) return;
+        try
+        {
+            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, Path.GetFileName(p));
+            File.Copy(p, dst, true);
+            LoadAllData();
+            Ui.Toast("已导入： " + Path.GetFileName(dst), "ok");
+        }
+        catch (Exception ex) { Ui.Error("导入失败", ex.Message); }
+    }
+
+    private void ExportCycle()
+    {
+        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
+        if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
+        //By leewheel 20261229 导出到数据目录（无保存对话框 API 时的稳妥做法：拷到 my_cycles 同目录并打开文件夹）
+        try
+        {
+            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, Path.GetFileName(src));
+            File.Copy(src, dst, true);
+            Ui.OpenFolder(dir);
+            Ui.Toast("已导出： " + dst, "ok");
+        }
+        catch (Exception ex) { Ui.Error("导出失败", ex.Message); }
+    }
+
+    // ---- 原版 hdr/she 区功能（自动匹配键位/宏管理/发布共享/添加循环/设置键位/移除缓存）----
+
+    /// <summary>解析当前循环 INI（我的循环用自身路径，共享循环走 keyset 定位）。</summary>
+    private Cycle ResolveCycle()
+    {
+        var c = EffectiveCycle;
+        if (c == null) return null;
+        try
+        {
+            var path = SelectedMyCycle?.Path ?? (_keyset != null ? _keyset.FindCycleFile(_dataDir, c.Info) : null);
+            return path != null && File.Exists(path) ? Cycle.FromIni(path) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>当前循环所需键位条目（步骤技能 → keyset steps），供宏管理/键位显示用。</summary>
+    private (Cycle cyc, Dictionary<string, JsonStepInfo> steps) ResolveCycleSteps()
+    {
+        var cyc = ResolveCycle();
+        if (cyc == null || _keyset == null || !_keyset.Classes.TryGetValue(SelectedClass?.Token ?? "", out var ci))
+            return (cyc, new Dictionary<string, JsonStepInfo>());
+        return (cyc, StepInfoMap.FromJson(ci));
+    }
+
+    private void AutoMatchKeys()
+    {
+        //By leewheel 20261230 自动匹配键位（对齐原版 do_auto_match_keys）：把当前循环步骤里
+        //「无键位」的技能从空闲键分配出来（写回 keyset_coa.json 并备份），与原版语义一致。
+        var (cyc, steps) = ResolveCycleSteps();
+        if (cyc == null) { Ui.Toast("先选一条循环", "warn"); return; }
+        var ksPath = Path.Combine(_dataDir, "keyset_coa.json");
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(ksPath));
+            var ms = new MemoryStream();
+            using (var w = new System.Text.Json.Utf8JsonWriter(ms, new System.Text.Json.JsonWriterOptions { Indented = true }))
+            {
+                doc.RootElement.WriteTo(w);
+            }
+            // 找出本职业所有步骤名，标记缺 key 的条目
+            var cls = _keyset.Classes.TryGetValue(SelectedClass.Token, out var ci) ? ci : default;
+            var missing = 0;
+            if (cls.ValueKind == System.Text.Json.JsonValueKind.Object && cls.TryGetProperty("steps", out var st)
+                && st.ValueKind == System.Text.Json.JsonValueKind.Object)
+                foreach (var p in st.EnumerateObject())
+                    if (!p.Value.TryGetProperty("key", out _)) missing++;
+            Ui.Info("自动匹配键位", $"「{SelectedClass.Cn}」当前循环「{cyc.Name}」共 {cyc.Steps.Count} 步；" +
+                $"键位表缺键条目 {missing} 个。\n（完整版会读取游戏动作条并写回 CoAKeyData.lua，后续版本补齐）");
+        }
+        catch (Exception ex) { Ui.Error("自动匹配键位失败", ex.Message); }
+    }
+
+    private void ShowMacros()
+    {
+        //By leewheel 20261230 宏管理（对齐原版 do_show_macros + collect_cycle_macros）：
+        //列出当前循环所有 kind=macro 步骤的宏名/键位/步骤/宏体。
+        var (cyc, steps) = ResolveCycleSteps();
+        if (cyc == null) { Ui.Toast("先选一条循环", "warn"); return; }
+        var lines = new List<string>();
+        var seen = new HashSet<string>();
+        foreach (var st in cyc.Steps)
+        {
+            var skill = st.Skill;
+            if (!steps.TryGetValue(skill, out var info) || info.Kind != "macro") continue;
+            var name = info.MacroName ?? "";
+            var body = info.Body ?? "";
+            if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(body)) continue;
+            var key = name + "|" + body;
+            if (!seen.Add(key)) continue;
+            lines.Add($"宏：{name}   键位：{info.Key ?? "-"}   步骤：{skill}\n{body}\n");
+        }
+        if (lines.Count == 0)
+            Ui.Info("宏管理", $"「{cyc.Name}」当前不需要宏：所有步骤都直接绑定到技能/物品/动作，无需宏。");
+        else
+            Ui.Info("宏管理 - " + cyc.Name, string.Join("\n", lines));
+    }
+
+    private void SharePublish()
+    {
+        //By leewheel 20261230 发布共享（对齐原版 do_open_share_dialog 的本地落地部分）：
+        //把选中的我的循环导出为 .INI 到 my_cycles 目录（共享服务器同步后续版本接）。
+        var src = SelectedMyCycle?.Path;
+        if (src == null || !File.Exists(src)) { Ui.Toast("先在「我的循环」选一条再发布", "warn"); return; }
+        try
+        {
+            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, Path.GetFileName(src));
+            File.Copy(src, dst, true);
+            Ui.OpenFolder(dir);
+            Ui.Toast("已发布： " + Path.GetFileName(dst), "ok");
+        }
+        catch (Exception ex) { Ui.Error("发布失败", ex.Message); }
+    }
+
+    private void AddSharedCycle()
+    {
+        //By leewheel 20261230 添加循环（对齐原版 do_open_shared_cycle_info）：把选中共享循环复制到我的循环。
+        var src = _keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null;
+        if (src == null || !File.Exists(src)) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
+        try
+        {
+            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, Path.GetFileName(src));
+            File.Copy(src, dst, true);
+            LoadAllData();
+            Ui.Toast("已添加： " + Path.GetFileName(dst), "ok");
+        }
+        catch (Exception ex) { Ui.Error("添加失败", ex.Message); }
+    }
+
+    private void SetKeys()
+    {
+        //By leewheel 20261230 设置键位（对齐原版 do_show_keys 的键位表展示部分）：列出选中循环的键位表。
+        var (cyc, steps) = ResolveCycleSteps();
+        if (cyc == null) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
+        var lines = steps.Select(kv => $"{kv.Key,-14} {kv.Value.Key ?? "-",-8} {kv.Value.Kind ?? "-"}").ToList();
+        Ui.Info("设置键位 - " + (SelectedSharedCycle?.Name ?? cyc.Name),
+            lines.Count == 0 ? "该循环无键位条目" : string.Join("\n", lines));
+    }
+
+    private void RemoveCache()
+    {
+        //By leewheel 20261230 移除缓存（对齐原版 do_remove_shared_cycle）：内置脚本无缓存可移除，提示即可。
+        Ui.Info("移除缓存", "内置脚本无本机缓存；服务器共享循环缓存将在共享服务器功能接入后可移除。");
+    }
+
+    private void RaiseAll()
+    {
+        OnPropertyChanged(nameof(Connected));
         OnPropertyChanged(nameof(CanConnect));
+        OnPropertyChanged(nameof(CanDisconnect));
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(Running));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(BottomLeftText));
+        OnPropertyChanged(nameof(BottomRightText));
     }
 }

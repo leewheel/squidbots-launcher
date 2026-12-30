@@ -51,6 +51,8 @@ public sealed class AssistantRunner : IDisposable
     public bool StopOutOfCombat;
     public bool Background;
     public bool NoFocusCheck;
+    /// <summary>By leewheel 20261230 单发模式：只按 RequestSingleStep 放一步（连发键关掉时用）。</summary>
+    public bool SingleStepMode;
 
     private readonly AssistantEngine.GameParams _gp;
     private readonly Cycle _cycle;
@@ -72,10 +74,17 @@ public sealed class AssistantRunner : IDisposable
         _classToken = classToken; _log = log ?? (_ => { });
     }
 
-    public static bool IsNoGcdStep(CycleStep st) =>
-        st != null && (st.Skill?.Trim() is "IDLE" or "idle" or "停止按键");
 
     private CancellationTokenSource _cts = new();
+
+    /// <summary>
+    /// By leewheel 20261230 单发模式（对齐原版 single 热键 / do_step）：置位后循环只放一个技能就回到待机。
+    /// 与连发的区别是「放一步就停」，所以 _running 保持 true（线程还活着），由 StepPending 消费一次。
+    /// </summary>
+    private int _stepPending;
+    public void RequestSingleStep() => Interlocked.Exchange(ref _stepPending, 1);
+    /// <summary>是否处于单发待触发状态（UI 用来判断按钮可用性）。</summary>
+    public bool StepPending => Volatile.Read(ref _stepPending) != 0;
 
     public void Start()
     {
@@ -158,6 +167,9 @@ public sealed class AssistantRunner : IDisposable
                 var now = DateTime.UtcNow;
                 bool gcdReady = (NoGcdWait || GcdLeft() <= GcdQueue) && (lastPressAt == 0 || now.TimeOfDay.TotalSeconds - lastPressAt >= 0.55);
                 var ev = new Evaluator(_gp, _cycle, _names, _keyset, _disabled, false, false, gcdReady, _log);
+                //By leewheel 20261230 单发模式：没按下单发键就待机（连发照常跑）
+                if (SingleStepMode && !StepPending) { Thread.Sleep((int)(IntervalSec * 1000)); continue; }
+
                 var res = ev.Choose(_classToken);
                 if (res.HasValue)
                 {
@@ -172,8 +184,10 @@ public sealed class AssistantRunner : IDisposable
                     lastAction = (skill, key);
                     if (Background) SendComboBackground(key, HoldMs, ref hwnd);
                     else SendCombo(key, HoldMs);
-                    if (ev.LastStep != null && !IsNoGcdStep(ev.LastStep)) lastPressAt = now.TimeOfDay.TotalSeconds;
+                    if (ev.LastStep != null && !Evaluator.IsNoGcdStep(ev.LastStep)) lastPressAt = now.TimeOfDay.TotalSeconds;
                     ActionFired?.Invoke(skill, key);
+                    //单发：放这一步就把待触发标志消费掉
+                    if (SingleStepMode) Interlocked.Exchange(ref _stepPending, 0);
                     Thread.Sleep(Math.Max(80, (int)(HoldMs + 40)));
                     continue;
                 }

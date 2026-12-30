@@ -16,7 +16,7 @@
   </UserControl.Resources>
 
   <!--By leewheel 20261227 整页限宽 1180 居中，两列模块卡不再挤在超宽屏左半边-->
-  <Grid Margin="26,20,26,18" MaxWidth="1180" HorizontalAlignment="Center">
+  <Grid Margin="26,20,26,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>

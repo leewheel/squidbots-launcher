@@ -22,6 +22,8 @@ public sealed class CycleInfo
     public string Class;          // keyset 里的 class token（BARBARIAN 等）
     public int Steps;
     public string Path;
+    /// <summary>By leewheel 20261229 原版共享循环表「循环说明」列：取 INI 头部注释/描述，没有就留空。</summary>
+    public string Description = "";
 }
 
 public sealed class Cycle
@@ -150,6 +152,9 @@ public sealed class Keyset
     public List<CycleInfo> Cycles = new();
     public Dictionary<string, List<int>> Names = new();           // spell_names_coa.json
 
+    /// <summary>By leewheel 20261229 只读 INI 头部第一行 Desc=，读不到就返回空串（列表加载不能因为缺文件而炸）。</summary>
+    internal static string ReadCycleDesc(string path) => CycleDesc.Read(path);
+
     public static Keyset Load(string dir)
     {
         var ks = new Keyset();
@@ -169,6 +174,9 @@ public sealed class Keyset
                     Class = c.TryGetProperty("class", out var cl) ? cl.GetString() : "",
                     Steps = c.TryGetProperty("steps", out var st) ? st.GetInt32() : 0,
                     Path = c.TryGetProperty("path", out var pth) ? pth.GetString() : "",
+                    //By leewheel 20261229 原版共享循环表「循环说明」列 = INI 头部 Desc= 行（keyset 里没这字段）
+                    Description = ReadCycleDesc(Path.Combine(dir,
+                        c.TryGetProperty("path", out var pth2) ? pth2.GetString() : "")),
                 });
 
         var namesPath = Path.Combine(dir, "spell_names_coa.json");
@@ -211,5 +219,28 @@ public sealed class Keyset
         var cn = Classes.TryGetValue(info.Class, out var ci) && ci.TryGetProperty("cn", out var cnv) ? cnv.GetString() : info.Class;
         var p3 = Path.Combine(dir, "rotations_coa", cn ?? "", info.File);
         return File.Exists(p3) ? p3 : null;
+    }
+}
+
+/// <summary>By leewheel 20261229 循环 INI 描述读取（共享循环/我的循环两处共用）。</summary>
+public static class CycleDesc
+{
+    /// <summary>只读 INI 头部前 5 行的 Desc=，读不到返回空串（缺文件不能炸列表）。</summary>
+    public static string Read(string path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "";
+            using var sr = new StreamReader(path, Encoding.UTF8);
+            for (int i = 0; i < 5; i++)
+            {
+                var line = sr.ReadLine();
+                if (line == null) break;
+                if (line.StartsWith("Desc=", StringComparison.OrdinalIgnoreCase))
+                    return line.Substring(5).Trim();
+            }
+        }
+        catch { /* 缺文件/编码问题不影响列表 */ }
+        return "";
     }
 }

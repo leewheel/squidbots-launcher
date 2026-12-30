@@ -28,6 +28,10 @@ public sealed class Evaluator
     public bool OocStart { get; set; }
     public CycleStep LastStep { get; private set; }
 
+    /// <summary>该步骤是否「不需公共冷却时间」（与 Python is_no_gcd_step 一致）。</summary>
+    public static bool IsNoGcdStep(CycleStep st) =>
+        st != null && st.Skill?.Trim() is "IDLE" or "idle" or "停止按键";
+
     public Evaluator(AssistantEngine.GameParams gp, Cycle cycle, Dictionary<string, List<int>> names,
         Keyset keyset, HashSet<int> disabled, bool oocOnly, bool oocStart, bool gcdReady, Action<string> log)
     {
@@ -276,7 +280,7 @@ public sealed class Evaluator
             if (_disabled.Contains(st.Num)) continue;
             if (OocOnly && Param621Req(st.Ast) != "ooc") continue;
             if (OocStart && Param621Req(st.Ast) is not ("none" or "ooc")) continue;
-            if (!_gcdReady && !AssistantRunner.IsNoGcdStep(st)) continue;
+            if (!_gcdReady && !IsNoGcdStep(st)) continue;
             bool ok;
             try { ok = AssistantEngine.Truth(Eval(st.Ast)); }
             catch { continue; }

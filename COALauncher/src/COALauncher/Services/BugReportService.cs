@@ -22,8 +22,13 @@ namespace COALauncher.Services;
 // 另外保留「只打包不上传」的用法，服务器连不上时玩家可以直接把 zip 发出来。
 public sealed class BugReportService
 {
-    public const string DefaultEndpoint = "http://www.shboxi.com.cn:8081/api/bugreport";
+    //By leewheel 2026-12-30 老大第2条：服务器地址不再硬编码明文。
+    // 真实地址由 SecureChannel 在运行时解密拼出，exe 里搜不到可直接使用的域名:端口。
+    public static string DefaultEndpoint => SecureChannel.BugUploadUrl;
     public const string DefaultProduct = "COA";
+    //By leewheel 20261230 老大要求：接收服务器连不上时，弹窗不暴露任何服务器信息
+    //（地址/端口/异常详情/状态码/响应体一律不显示），只给这一句提示
+    public const string ServerFaultText = "BUG提交服务器故障，暂时可不用，请稍后再试";
     private const long MaxLogTail = 2 * 1024 * 1024;
     private const long MaxShotBytes = 20 * 1024 * 1024;
 
@@ -105,9 +110,16 @@ public sealed class BugReportService
     {
         public bool Ok { get; init; }
         public bool Uploaded { get; init; }
+        /// <summary>接收服务器不可达/故障：弹窗只允许显示 ServerFaultText，不得带任何服务器信息。</summary>
+        public bool ServerUnavailable { get; init; }
         public string Message { get; init; } = "";
         public string ZipPath { get; init; } = "";
         public int Id { get; init; }
+        //By leewheel 20261230 玩家自查凭证：服务端返回 12 位查询码与直达链接，
+        // 玩家凭码在 /bugcheck 页面查自己这条的处理进度（不需要账号密码）。
+        public string AccessCode { get; init; } = "";
+        public string QueryUrl { get; init; } = "";
+        //End By leewheel
     }
 
     public Env Collect(bool serverRunning)
@@ -202,29 +214,65 @@ public sealed class BugReportService
             Add("shot_count", screenshots.Count.ToString());
             Add("log_included", includeLogs ? "1" : "0");
             Add("zip_name", Path.GetFileName(zip));
+            //By leewheel 20261230 本机密钥：服务端只存哈希，查询时双因子校验
+            Add("device_key", _app.BugCredentials?.DeviceKey ?? "");
+            //End By leewheel
 
             var bytes = await File.ReadAllBytesAsync(zip);
             var fileContent = new ByteArrayContent(bytes);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
             form.Add(fileContent, "zip", Path.GetFileName(zip));
 
-            var response = await http.PostAsync(string.IsNullOrWhiteSpace(endpoint) ? DefaultEndpoint : endpoint, form);
+            //By leewheel 20261230 走签名通道：地址运行时派生 + HMAC 签名 + 一次性 nonce 防重放
+            using var request = SecureChannel.Signed(HttpMethod.Post,
+                string.IsNullOrWhiteSpace(endpoint) ? DefaultEndpoint : endpoint, form);
+            var response = await http.SendAsync(request);
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
-                return new Result { Ok = false, Uploaded = false, Message = $"服务器返回 {(int)response.StatusCode}：{body[..Math.Min(body.Length, 200)]}", ZipPath = zip };
+            {
+                var status = (int)response.StatusCode;
+                try { _app.Log.Warn($"BUG 提交服务返回 {status}：{body[..Math.Min(body.Length, 200)]}"); } catch { }
+                //By leewheel 20261230 区分「服务器故障」与「内容被服务端拒绝」：
+                // 服务器明明在线，却返回 400（如"QQ号、标题、详细描述均为必填"）属于填写问题，
+                // 绝不能弹「服务器故障」；只有 5xx / 429 才是服务端故障，才隐藏一切服务器信息。
+                if (status >= 500 || status == 429)
+                    return new Result { Ok = false, Uploaded = false, ServerUnavailable = true, Message = ServerFaultText, ZipPath = zip };
+                var biz = ExtractServerError(body);
+                return new Result { Ok = false, Uploaded = false, ServerUnavailable = false, Message = biz, ZipPath = zip };
+            }
 
             var id = 0;
+            var code = "";
+            var queryUrl = "";
             try
             {
                 using var doc = JsonDocument.Parse(body);
                 if (doc.RootElement.TryGetProperty("id", out var idValue)) id = idValue.GetInt32();
+                //By leewheel 20261230 服务端新版会多返回 access_code / query_url；
+                // 老服务端没有这两个字段，取不到就留空，界面自动降级不显示查询码区域。
+                if (doc.RootElement.TryGetProperty("access_code", out var codeValue))
+                    code = codeValue.GetString() ?? "";
+                if (doc.RootElement.TryGetProperty("query_url", out var urlValue))
+                    queryUrl = urlValue.GetString() ?? "";
+                //End By leewheel
             }
             catch { /* 不是 JSON 就当成功 */ }
-            return new Result { Ok = true, Uploaded = true, Message = "提交成功" + (id > 0 ? $"，单号 {id}" : ""), ZipPath = zip, Id = id };
+            return new Result
+            {
+                Ok = true,
+                Uploaded = true,
+                Message = "提交成功" + (id > 0 ? $"，单号 {id}" : ""),
+                ZipPath = zip,
+                Id = id,
+                AccessCode = code,
+                QueryUrl = queryUrl,
+            };
         }
         catch (Exception ex)
         {
-            return new Result { Ok = false, Uploaded = false, Message = "上传失败：" + ex.Message + "\n可以先把打包好的 zip 手动发给管理员。", ZipPath = zip };
+            //By leewheel 20261230 连不上时 ex.Message 常带主机/端口/DNS 信息，一律只写日志、不进弹窗
+            try { _app.Log.Warn($"BUG 提交服务连接失败：{ex.Message}"); } catch { }
+            return new Result { Ok = false, Uploaded = false, ServerUnavailable = true, Message = ServerFaultText, ZipPath = zip };
         }
     }
 
@@ -366,4 +414,25 @@ public sealed class BugReportService
     }
 
     private static string SafeSlice(string text, int len) => string.IsNullOrEmpty(text) ? "" : text[..Math.Min(len, text.Length)];
+
+    /// <summary>从 4xx 响应体里取服务端给出的业务提示（如"必填"），只取纯文案，绝不拼地址/状态码/异常。</summary>
+    private static string ExtractServerError(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body ?? "");
+            if (doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)
+            {
+                var msg = e.GetString()?.Trim() ?? "";
+                if (msg.Length > 0) return msg;
+            }
+            if (doc.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
+            {
+                var msg = m.GetString()?.Trim() ?? "";
+                if (msg.Length > 0) return msg;
+            }
+        }
+        catch { /* 非 JSON 用兜底文案 */ }
+        return "提交内容有误，请检查填写内容后重试";
+    }
 }

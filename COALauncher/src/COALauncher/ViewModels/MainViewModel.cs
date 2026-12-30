@@ -218,6 +218,9 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _selectedTab, value)) return;
+            //By leewheel 20261230 切到「问题提交」页时初始化结果阅读区（首次自动拉一次，受 30 秒限流约束）
+            if (value == "bug") BugPage.InitResults();
+            //End By leewheel
             OnPropertyChanged(nameof(IsPlay));
             OnPropertyChanged(nameof(IsServer));
             OnPropertyChanged(nameof(IsRealms));

@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
   <!--By leewheel 20261214 资源页：内置 StormLib 直接读写补丁档（注入/提取/删除/重排/校验/DBC 双发布）-->
   <!--By leewheel 20261227 整页限宽 1380 居中-->
-  <Grid Margin="24,18,24,18" MaxWidth="1380">
+  <Grid Margin="24,18,24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>

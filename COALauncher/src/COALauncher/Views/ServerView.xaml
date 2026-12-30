@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
   <!--By leewheel 20261214 服务端页：启停 / 控制台 / 账号 / 备份 / 日志-->
   <!--By leewheel 20261227 整页限宽 1480 居中，超宽屏不再把三列服务卡拉到整屏宽度-->
-  <Grid Margin="24,18,24,18" MaxWidth="1480">
+  <Grid Margin="24,18,24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>

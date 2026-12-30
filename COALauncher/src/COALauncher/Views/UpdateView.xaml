@@ -13,7 +13,7 @@
   <Grid>
   <!--By leewheel 20261227 左列（版本 / 操作 / 启动器自身更新 / 修复重装 / 回滚）与右列（待装队列 / 更新说明 / 最近发布 / 判定依据 / 更新记录）
        改成两个互不干涉的独立滚动区：页头固定在上方，左右各自拥有 ScrollViewer，滚左边不会带动右边，滚右边也不会把左边操作区滚走-->
-  <Grid Margin="24,16,24,16" MaxWidth="1280">
+  <Grid Margin="24,16,24,16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>

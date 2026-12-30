@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
   <!--By leewheel 20261214 国度页：左边已建国度，右边创建新国度-->
   <!--By leewheel 20261227 整页限宽 1400 居中-->
-  <Grid Margin="24,18,24,18" MaxWidth="1400">
+  <Grid Margin="24,18,24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>

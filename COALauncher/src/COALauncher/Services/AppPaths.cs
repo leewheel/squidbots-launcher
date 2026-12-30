@@ -14,12 +14,38 @@ public sealed class AppPaths
         SettingsFile = Path.Combine(DataDir, "launcher-settings.json");
         LogDir = Path.Combine(DataDir, "logs");
         Directory.CreateDirectory(LogDir);
+        CredentialDir = ResolveCredentialDir();
+        Directory.CreateDirectory(CredentialDir);
     }
 
     public string AppDir { get; }
     public string DataDir { get; }
     public string SettingsFile { get; }
     public string LogDir { get; }
+
+    /// <summary>
+    /// 加密凭证（查询码 / 本机密钥）存放目录 —— 整合包的 Server\configs。
+    /// 老大明确要求放这里；文件本身是 AES 密文，记事本打开看不到内容。
+    /// 找不到 Server 目录（纯启动器单独跑）时退回 DataDir，保证不会写失败。
+    /// </summary>
+    public string CredentialDir { get; }
+
+    private string ResolveCredentialDir()
+    {
+        try
+        {
+            var serverConfigs = Path.Combine(PackRoot, "Server", "configs");
+            Directory.CreateDirectory(serverConfigs);
+            var probe = Path.Combine(serverConfigs, ".write-test");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return serverConfigs;
+        }
+        catch
+        {
+            return DataDir;
+        }
+    }
 
     public string ClientDir { get; set; }
     public string ServerDir { get; set; }

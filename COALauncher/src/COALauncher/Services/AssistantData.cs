@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+
+namespace COALauncher.Services;
+
+/// <summary>
+/// COA小助手内置数据的释放器：exe 内嵌 assistant.tar（keyset / classes / spell_names / rotations_coa\*.INI），
+/// 首次运行（或包内数据缺失/落后）时释放到包内 assistant\ —— 与 StormLib 的 native 释放同一套思路，
+/// 单文件发布不依赖 Content 落地；释放后玩家可自行往 assistant\rotations_coa 加循环，重进不会覆盖。
+/// 作者：吃吃 QQ：445919061
+/// </summary>
+//By leewheel 20261229
+public static class AssistantData
+{
+    private const string ResourceName = "COALauncher.Assistant.data.tar";
+    private static readonly object Gate = new();
+    private static string _dir;
+
+    /// <summary>释放并返回数据目录（exe 旁 assistant\）；失败返回 null。</summary>
+    public static string EnsureDir(AppLog log)
+    {
+        lock (Gate)
+        {
+            if (_dir != null && Directory.Exists(_dir)) return _dir;
+            try
+            {
+                var appDir = Path.GetDirectoryName(Environment.ProcessPath)
+                             ?? AppDomain.CurrentDomain.BaseDirectory;
+                var dir = Path.Combine(appDir, "assistant");
+
+                // 已经就位就不折腾（玩家可能改过循环，别覆盖）
+                if (IsReady(dir)) { _dir = dir; return dir; }
+
+                var asm = Assembly.GetExecutingAssembly();
+                using var st = asm.GetManifestResourceStream(ResourceName)
+                    ?? throw new InvalidOperationException("启动器内置的小助手数据资源缺失（" + ResourceName + "）。");
+                using var ms = new MemoryStream();
+                st.CopyTo(ms);
+                var tar = ms.ToArray();
+
+                int files = 0, dirs = 0;
+                foreach (var (rel, data) in Untar(tar))
+                {
+                    // 只允许包内相对路径，杜绝 ../ 穿越
+                    var safe = rel.Replace('\\', '/').TrimStart('/');
+                    if (safe.Contains("../") || safe.StartsWith("..")) continue;
+                    var target = Path.Combine(dir, safe.Replace('/', Path.DirectorySeparatorChar));
+                    if (data == null) { Directory.CreateDirectory(target); dirs++; continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.WriteAllBytes(target, data);
+                    files++;
+                }
+                Directory.CreateDirectory(dir);
+                _dir = dir;
+                log?.Info($"小助手数据已释放到 {dir}（{files} 个文件 / {dirs} 个目录）");
+                return dir;
+            }
+            catch (Exception ex)
+            {
+                log?.Warn("小助手数据释放失败：" + ex.Message);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>数据是否已就位：三个 json + 至少一个循环 INI。</summary>
+    private static bool IsReady(string dir)
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(dir, "keyset_coa.json"))) return false;
+            if (!File.Exists(Path.Combine(dir, "classes_coa.json"))) return false;
+            if (!File.Exists(Path.Combine(dir, "spell_names_coa.json"))) return false;
+            var rot = Path.Combine(dir, "rotations_coa");
+            if (!(Directory.Exists(rot) && Directory.EnumerateFiles(rot, "*.INI", SearchOption.AllDirectories).Any())) return false;
+            // 20261229 职业/循环列表图标（class_icons\<TOKEN>.png），老包释放过但没图标时也要补
+            var icons = Path.Combine(dir, "class_icons");
+            return Directory.Exists(icons) && Directory.EnumerateFiles(icons, "*.png").Any();
+        }
+        catch { return false; }
+    }
+
+    /// <summary>解 USTAR/GNU tar：目录返回 (rel, null)，文件返回 (rel, bytes)。off 始终是字节偏移。</summary>
+    private static IEnumerable<(string Rel, byte[] Data)> Untar(byte[] tar)
+    {
+        const int BlockSize = 512;
+        long off = 0;
+        while (off + BlockSize <= tar.Length)
+        {
+            var blk = new byte[BlockSize];
+            Array.Copy(tar, off, blk, 0, BlockSize);
+            // 连续空块 = 结束标记
+            if (blk.All(b => b == 0)) break;
+
+            var name = ReadString(blk, 0, 100);
+            if (name.Length == 0) { off += BlockSize; continue; }
+            // 前缀（GNU 长名）与 name 拼接
+            var prefix = ReadString(blk, 345, 155);
+            if (prefix.Length > 0) name = prefix + "/" + name;
+
+            var size = ReadOctal(blk, 124, 12);
+            var typeFlag = (char)blk[156];
+
+            // 路径里的 \0 截断
+            var z = name.IndexOf('\0');
+            if (z >= 0) name = name[..z];
+
+            bool isDir = typeFlag == '5' || name.EndsWith("/");
+            yield return (name.Replace('\\', '/').TrimEnd('/'), isDir ? null : ReadBytes(tar, off + BlockSize, size));
+
+            // 数据按 512 对齐；块头本身也算一个块
+            off += BlockSize + ((size + BlockSize - 1) / BlockSize) * BlockSize;
+        }
+    }
+
+    private static string ReadString(byte[] blk, int start, int len)
+    {
+        var raw = new byte[len];
+        Array.Copy(blk, start, raw, 0, len);
+        var z = Array.IndexOf(raw, (byte)0);
+        if (z >= 0) Array.Resize(ref raw, z);
+        return Encoding.UTF8.GetString(raw);
+    }
+
+    private static int ReadOctal(byte[] blk, int start, int len)
+    {
+        var s = ReadString(blk, start, len).Trim().TrimStart('\0');
+        // tar 的 size/mode 是八进制（前导零 + NUL 填充），必须按 base 8 解
+        if (s.Length == 0) return 0;
+        try { return Convert.ToInt32(s, 8); }
+        catch { return 0; }
+    }
+
+    private static byte[] ReadBytes(byte[] tar, long start, int size)
+    {
+        if (size <= 0 || start + size > tar.Length) return Array.Empty<byte>();
+        var data = new byte[size];
+        Array.Copy(tar, start, data, 0, size);
+        return data;
+    }
+}

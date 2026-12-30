@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="880" d:DesignWidth="1260">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
     <!--By leewheel 20261227 整页限宽 1120 居中，表单卡片不再横跨整块超宽屏-->
-    <StackPanel Margin="26,20,20,18" MaxWidth="1120">
+    <StackPanel Margin="26,20,20,18">
 
       <TextBlock Text="角色转服" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
       <TextBlock Text="把某个账号的角色，从一个国度搬到另一个国度。只转角色个人数据（金币、装备、背包与仓库物品、任务、成就、天赋、技能、宠物、邮件等），公会与好友等社交关系不会转移。"

@@ -6,7 +6,7 @@
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1100">
   <!--By leewheel 20261214 诊断页：环境检查清单，能修的直接给按钮-->
   <!--By leewheel 20261227 整页限宽 1280 居中-->
-  <Grid Margin="24,18,24,18" MaxWidth="1280">
+  <Grid Margin="24,18,24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>

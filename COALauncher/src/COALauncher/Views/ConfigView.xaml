@@ -344,7 +344,7 @@
   </UserControl.Resources>
 
   <!--By leewheel 20261227 整页限宽 1500 居中：超宽屏左右留白对称，配置工作区不会被无限制拉宽-->
-  <Grid Margin="22,16,22,16" MaxWidth="1500">
+  <Grid Margin="22,16,22,16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>

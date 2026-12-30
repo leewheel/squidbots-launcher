@@ -7,7 +7,7 @@
              mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1400">
   <!--By leewheel 20261214 机器人面板页：工具栏 + 内嵌 WebView2（127.0.0.1 的 squidbots 面板）-->
   <!--By leewheel 20261227 整页限宽 1480 居中-->
-  <Grid Margin="24,16,24,18" MaxWidth="1480">
+  <Grid Margin="24,16,24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>

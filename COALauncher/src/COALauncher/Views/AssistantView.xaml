@@ -3,127 +3,701 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:local="clr-namespace:COALauncher.Views"
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1200">
-  <!--By leewheel 20261229 COA小助手页（C# 内嵌版）：连接游戏进程 → 选职业/循环 → 启动/停止。
-      作者署名按老大要求固定显示在页面顶部与底栏，任何状态下都不会被隐藏-->
-  <Grid Margin="26,20,26,18" MaxWidth="1480">
+  <!--By leewheel 20261229 COA小助手页（C# 内嵌版）。职业/循环来自包内 keyset，进页即有列表；
+      只有「连接游戏」需要 Ascension.exe 在跑。作者署名固定顶栏+底栏，任何状态都不隐藏。
+      20261229 配色/图标对齐原版小助手（黑金 QSS）：本页局部覆盖资源键（黑底/金强调/暖白字），
+      职业 24px 圆图标 + 循环 18px 小图标（class_icons\<TOKEN>.png），随包内数据释放。-->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    <!--By leewheel 20261230 连发模式：配置存 1..3，ComboBox SelectedIndex 是 0..2-->
+    <local:MinusOneConverter x:Key="MinusOne"/>
+    <!--By leewheel 20261230 页内页签：选中态直接绑 Foreground/Background/BorderBrush
+        到 VM 的 IsXxxActive + TabActiveBrushConverter（不靠 ControlTemplate.Trigger 匹配 Tag，
+        实测 Tag 那条路四个页签全不亮）。三个视觉通道：亮字 + 底色 + 底部 2px 强调线，
+        全部取主题 Brush 对象，随 12 套主题原地变色。-->
+    <local:TabActiveBrushConverter x:Key="TabBrush"/>
+    <Style x:Key="TabBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0,0,0,2"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Padding" Value="14,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="6,6,0,0"
+                    Padding="{TemplateBinding Padding}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!--By leewheel 20261229 原版 QSS QTableWidget：行 38px、无网格线、黑底斑马纹、选中金边行-->
+    <Style x:Key="GridRow" TargetType="DataGridRow">
+      <Setter Property="Background" Value="{DynamicResource SurfaceDeep}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Style.Triggers>
+        <Trigger Property="AlternationIndex" Value="1">
+          <Setter Property="Background" Value="{DynamicResource SurfaceAlt}"/>
+        </Trigger>
+        <MultiTrigger>
+          <MultiTrigger.Conditions>
+            <Condition Property="IsMouseOver" Value="True"/>
+            <Condition Property="IsSelected" Value="False"/>
+          </MultiTrigger.Conditions>
+          <Setter Property="Background" Value="{DynamicResource RowHoverBg}"/>
+        </MultiTrigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{DynamicResource RowSelectedBg}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource RowSelectedBorder}"/>
+          <Setter Property="BorderThickness" Value="0,1,0,1"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextBright}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="GridCell" TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{DynamicResource PanelAlt}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="8,7,8,7"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StrokeSoft}"/>
+      <Setter Property="BorderThickness" Value="0,0,1,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <!--By leewheel 20261230 默认列头模板的 ContentPresenter 不带 Width 绑定，
+          * 列在窄窗下会把表头内容挤成 1 字符；这里用显式模板尊重列宽、文本换行不裁。-->
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridColumnHeader">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center">
+                <ContentPresenter.ContentTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="14"
+                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridColumnHeader}, Path=Foreground}"
+                               FontSize="{Binding RelativeSource={RelativeSource AncestorType=DataGridColumnHeader}, Path=FontSize}"
+                               FontWeight="{Binding RelativeSource={RelativeSource AncestorType=DataGridColumnHeader}, Path=FontWeight}"/>
+                  </DataTemplate>
+                </ContentPresenter.ContentTemplate>
+              </ContentPresenter>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="GridText" TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Padding" Value="8,0,8,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextBright}"/>
+          <Setter Property="BorderThickness" Value="0"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="CyclesGrid" TargetType="DataGrid">
+      <Setter Property="AutoGenerateColumns" Value="False"/>
+      <Setter Property="CanUserAddRows" Value="False"/>
+      <Setter Property="CanUserDeleteRows" Value="False"/>
+      <Setter Property="CanUserReorderColumns" Value="False"/>
+      <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="GridLinesVisibility" Value="None"/>
+      <Setter Property="SelectionMode" Value="Single"/>
+      <Setter Property="SelectionUnit" Value="FullRow"/>
+      <Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="RowStyle" Value="{StaticResource GridRow}"/>
+      <Setter Property="ColumnHeaderStyle" Value="{StaticResource GridCell}"/>
+      <Setter Property="CellStyle" Value="{StaticResource GridText}"/>
+      <Setter Property="RowBackground" Value="{DynamicResource SurfaceDeep}"/>
+      <Setter Property="AlternatingRowBackground" Value="{DynamicResource SurfaceAlt}"/>
+      <Setter Property="Background" Value="{DynamicResource SurfaceDeep}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StrokeSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="RowHeight" Value="38"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid Margin="26,20,26,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!--头部：状态 + 作者署名 + 连接控制-->
-    <Border Style="{StaticResource Card}" Padding="18,14">
+    <!--By leewheel 20261230 头部：署名 + 页签 + 游戏进程（老大：压扁，别空一大块；
+        设置/监控/帮助各自独立 TAB，不塞循环管理一页）-->
+    <Border Style="{StaticResource Card}" Padding="18,8">
       <Grid>
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Border Width="3" Height="15" CornerRadius="1.5" Background="{DynamicResource AccentGrad}" Margin="0,0,9,0"/>
-            <TextBlock Text="COA小助手" Style="{StaticResource H2}"/>
-            <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="11"
-                       Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-            <Ellipse Width="7" Height="7" Fill="{Binding StateDot, Converter={StaticResource StateBrush}}"
-                     VerticalAlignment="Center" Margin="16,0,0,0"/>
-            <TextBlock Text="{Binding StateText}" FontSize="12.5" Foreground="{DynamicResource TextSoft}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-          </StackPanel>
+        <!--老大指定：左侧只留「作者：吃吃 QQ：445919061」，其余全删（底栏已有同一份署名）-->
+        <TextBlock Grid.Column="0" Text="{Binding AuthorText}" FontSize="13" FontWeight="SemiBold"
+                   Foreground="{DynamicResource AccentText}" VerticalAlignment="Center" Margin="0,0,20,0"/>
 
-          <!--老大指定署名：作者：吃吃 QQ：445919061（不随运行状态变化，一直显示）-->
-          <TextBlock Text="{Binding AuthorText}" FontSize="13" FontWeight="SemiBold"
-                     Foreground="{DynamicResource Accent}" Margin="12,9,0,0"/>
-
-          <TextBlock Text="技能循环助手（C# 内嵌版）：连接游戏进程后选职业与循环，一键启动自动输出。数据随启动器发布，无需第三方目录。"
-                     Style="{StaticResource Small}" Margin="12,7,0,0" TextWrapping="Wrap" MaxWidth="900"/>
+        <!--By leewheel 20261230 对齐原版 topbar navBtns：循环管理 / 选项设置 / 参数监控 / 使用帮助-->
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button Content="循环管理" Style="{StaticResource TabBtn}"
+                  Foreground="{Binding IsCyclesActive, Converter={StaticResource TabBrush}, ConverterParameter=fg}"
+                  Background="{Binding IsCyclesActive, Converter={StaticResource TabBrush}, ConverterParameter=bg}"
+                  BorderBrush="{Binding IsCyclesActive, Converter={StaticResource TabBrush}, ConverterParameter=line}"
+                  Command="{Binding SelectTabPageCommand}" CommandParameter="cycles"/>
+          <Button Content="选项设置" Style="{StaticResource TabBtn}"
+                  Foreground="{Binding IsSettingsActive, Converter={StaticResource TabBrush}, ConverterParameter=fg}"
+                  Background="{Binding IsSettingsActive, Converter={StaticResource TabBrush}, ConverterParameter=bg}"
+                  BorderBrush="{Binding IsSettingsActive, Converter={StaticResource TabBrush}, ConverterParameter=line}"
+                  Command="{Binding SelectTabPageCommand}" CommandParameter="settings"/>
+          <Button Content="参数监控" Style="{StaticResource TabBtn}"
+                  Foreground="{Binding IsMonitorActive, Converter={StaticResource TabBrush}, ConverterParameter=fg}"
+                  Background="{Binding IsMonitorActive, Converter={StaticResource TabBrush}, ConverterParameter=bg}"
+                  BorderBrush="{Binding IsMonitorActive, Converter={StaticResource TabBrush}, ConverterParameter=line}"
+                  Command="{Binding SelectTabPageCommand}" CommandParameter="monitor"/>
+          <Button Content="使用帮助" Style="{StaticResource TabBtn}"
+                  Foreground="{Binding IsHelpActive, Converter={StaticResource TabBrush}, ConverterParameter=fg}"
+                  Background="{Binding IsHelpActive, Converter={StaticResource TabBrush}, ConverterParameter=bg}"
+                  BorderBrush="{Binding IsHelpActive, Converter={StaticResource TabBrush}, ConverterParameter=line}"
+                  Command="{Binding SelectTabPageCommand}" CommandParameter="help"/>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-          <ComboBox Width="200" Margin="0,0,8,0"
-                    ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProc}"
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="游戏进程" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <ComboBox Width="180" ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProc}"
                     DisplayMemberPath="Display"/>
-          <Button Content="连接" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0"
+          <Button Content="连接" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
                   Command="{Binding ConnectCommand}" IsEnabled="{Binding CanConnect}"/>
-          <Button Content="刷新进程" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Click="OnRefreshProcesses"/>
+          <Button Content="断开" Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                  Command="{Binding DisconnectCommand}" IsEnabled="{Binding CanDisconnect}"/>
+          <Button Content="刷新进程" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Click="OnRefreshProcesses"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!--主体：左职业/循环列表，右操作与状态-->
-    <Grid Grid.Row="1" Margin="0,12,0,0">
+    <!--主体：左「职业/循环」（始终有数据），右「运行控制」-->
+    <Grid Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding IsCyclesPage, Converter={StaticResource BoolToVis}}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="340"/>
-        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="1*"/>
+        <ColumnDefinition Width="4*"/>
       </Grid.ColumnDefinitions>
 
-      <!--左：职业 → 循环-->
+      <!--By leewheel 20261230 对齐原版左栏：职业列表独占整卡（setFixedWidth(204) 整卡），自己滚动；
+          循环选择交给右侧双表格（原版左栏根本没有循环列表，是我上一版硬塞的，窗口一矮就被压成 3px 缝）。-->
       <Border Style="{StaticResource Card}" Margin="0,0,12,0">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
 
-          <TextBlock Text="职业" Style="{StaticResource H2}" FontSize="13.5" Margin="0,0,0,8"/>
+          <TextBlock Grid.Row="0" Text="职业" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,8"/>
           <ListBox Grid.Row="1" ItemsSource="{Binding Classes}" SelectedItem="{Binding SelectedClass}"
-                   BorderThickness="0" Background="Transparent">
+                   BorderThickness="0" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding Display}"/>
+                <!--24px 职业圆图标，与原版 QListWidget setIconSize(24,24) 一致-->
+                <StackPanel Orientation="Horizontal" Height="42">
+                  <Image Source="{Binding IconPath}" Width="24" Height="24" Margin="4,0,10,0"
+                         Stretch="Uniform" VerticalAlignment="Center"
+                         RenderOptions.BitmapScalingMode="HighQuality"
+                         SnapsToDevicePixels="True"/>
+                  <TextBlock Text="{Binding Cn}" FontSize="13" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
-          </ListBox>
-
-          <Grid Grid.Row="2" Margin="0,12,0,8">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="循环" Style="{StaticResource H2}" FontSize="13.5"/>
-            <Button Grid.Column="1" Content="刷新循环" Style="{StaticResource BtnGhost}"
-                    Command="{Binding RefreshCyclesCommand}"/>
-          </Grid>
-          <ListBox Grid.Row="3" ItemsSource="{Binding Cycles}" SelectedItem="{Binding SelectedCycle}"
-                   BorderThickness="0" Background="Transparent">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding Display}"/>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource RowItem}">
+                <Setter Property="Height" Value="42"/>
+              </Style>
+            </ListBox.ItemContainerStyle>
           </ListBox>
         </Grid>
       </Border>
 
-      <!--右：运行控制 + 状态 -->
+      <!--By leewheel 20261229 照原版 coa_qt.py _build_cycles_page：右栏 = 标题行 + 按钮排 +
+          「我的循环」表（3*）+「共享循环」表（2*），上下比例与原版 QSplitter setSizes([330,250]) 一致。-->
       <Border Grid.Column="1" Style="{StaticResource Card}">
-        <StackPanel>
-          <TextBlock Text="运行控制" Style="{StaticResource H2}" FontSize="13.5"/>
-          <TextBlock Text="{Binding StatusText}" Style="{StaticResource Small}" Margin="0,10,0,0"
-                     Foreground="{DynamicResource TextSoft}" TextWrapping="Wrap"/>
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="3*"/>
+            <RowDefinition Height="2*"/>
+          </Grid.RowDefinitions>
 
-          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-            <Button Content="启动循环" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0"
-                    Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}"/>
-            <Button Content="停止" Style="{StaticResource BtnGhost}" Margin="0,0,8,0"
-                    Command="{Binding StopCommand}" IsEnabled="{Binding Running}"/>
-            <Button Content="数据目录" Style="{StaticResource BtnGhost}" Command="{Binding OpenDataFolderCommand}"/>
-          </StackPanel>
+          <!--标题行：职业图标 + 「我的循环」+ 计数 + 当前启用状态-->
+          <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Image Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,8,0"
+                   Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                   Source="{Binding SelectedClass.IconPath}"/>
+            <TextBlock Grid.Column="1" Text="我的循环" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}"
+                       VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextTertiary}">
+              <Run Text="{Binding SelectedClass.Cn, Mode=OneWay}"/>
+              <Run Text=" · 我的 "/>
+              <Run Text="{Binding MyCycles.Count, Mode=OneWay}"/>
+              <Run Text=" 条 · 共享 "/>
+              <Run Text="{Binding SharedCycles.Count, Mode=OneWay}"/>
+              <Run Text=" 条"/>
+            </TextBlock>
+            <TextBlock Grid.Column="3" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource AccentText}">
+              <Run Text="{Binding ActiveCycleName, Mode=OneWay}"/>
+            </TextBlock>
+          </Grid>
 
-          <TextBlock Text="首次使用：① 进游戏登录角色并加载 CoAAssistant 插件；② 回启动器「COA小助手」页连接游戏进程；③ 选职业与循环，点「启动循环」。默认热键 F9 启停（引擎内建），也可用界面按钮控制。"
-                     Style="{StaticResource Small}" Margin="0,18,0,0" TextWrapping="Wrap" MaxWidth="760"
-                     Foreground="{DynamicResource TextDim}"/>
-        </StackPanel>
+          <!--By leewheel 20261230 对齐原版 hdr/hdr2 两行按钮排（coa_qt.py 3298-3353）：
+              hdr  = 新增/复制/编辑/删除/自动匹配键位/宏管理/启用循环/刷新 + 启动/停止（右侧）
+              hdr2 = 导入循环…/导出循环…/发布共享… + 提示。窄窗下横向滚动，不挤压表格。-->
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal">
+              <Button Content="新增" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding AddCycleCommand}" IsEnabled="{Binding CanAddCycle}"/>
+              <Button Content="复制" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding CopyCycleCommand}" IsEnabled="{Binding CanCopyEditCycle}"/>
+              <Button Content="编辑" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding EditCycleCommand}" IsEnabled="{Binding CanCopyEditCycle}"/>
+              <Button Content="删除" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding DeleteCycleCommand}" IsEnabled="{Binding CanDeleteCycle}"/>
+              <Button Content="自动匹配键位" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding AutoMatchKeysCommand}" IsEnabled="{Binding CanAutoMatchKeys}"/>
+              <Button Content="宏管理" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding MacrosCommand}" IsEnabled="{Binding CanShowMacros}"/>
+              <Button Content="启用循环" Style="{StaticResource BtnPrimary}" Margin="0,0,6,0"
+                      Command="{Binding EnableCycleCommand}" IsEnabled="{Binding CanEnableCycle}"/>
+              <Button Content="刷新" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding RefreshDataCommand}"/>
+              <Separator Width="1" Margin="4,4" Background="{DynamicResource StrokeSoft}"/>
+              <Button Content="启动" Style="{StaticResource BtnPrimary}" Margin="6,0,6,0"
+                      Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}"/>
+              <Button Content="停止" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding StopCommand}" IsEnabled="{Binding Running}"/>
+            </StackPanel>
+          </ScrollViewer>
+
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal">
+              <Button Content="导入循环…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding ImportCycleCommand}" IsEnabled="{Binding CanAddCycle}"/>
+              <Button Content="导出循环…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding ExportCycleCommand}" IsEnabled="{Binding CanExportCycle}"/>
+              <Button Content="发布共享…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                      Command="{Binding SharePublishCommand}" IsEnabled="{Binding CanSharePublish}"/>
+              <TextBlock Text="我的循环可编辑 · 共享循环在下方" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
+                         VerticalAlignment="Center" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!--上表：我的循环（原版 6 列：循环名称/状态/循环说明/评分/来源/修改时间）-->
+          <DataGrid Grid.Row="3" ItemsSource="{Binding MyCycles}" SelectedItem="{Binding SelectedMyCycle}"
+                    Style="{StaticResource CyclesGrid}">
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="循环名称" Width="215">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <Image Source="{Binding IconPath}" Width="18" Height="18" Margin="0,0,8,0"
+                             Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="状态" Width="86" Binding="{Binding Status}"/>
+              <DataGridTextColumn Header="循环说明" Width="*" Binding="{Binding Description}"/>
+              <DataGridTextColumn Header="评分" Width="56" Binding="{Binding Rating}"/>
+              <DataGridTextColumn Header="来源" Width="132" Binding="{Binding Source}"/>
+              <DataGridTextColumn Header="修改时间" Width="152" Binding="{Binding Modified}"/>
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <!--下表：共享循环（原版 6 列：来源/循环名称/循环说明/作者/更新时间/状态）
+              原版 shead（3404-3434）：标题 + 计数 chip + 提示，右侧 发布到服务器…/添加循环/设置键位/移除缓存/刷新-->
+          <Grid Grid.Row="4" Margin="0,12,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="共享循环" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+              <Border Grid.Column="1" Margin="10,0,0,0" CornerRadius="10" Padding="10,3"
+                      Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" VerticalAlignment="Center">
+                <TextBlock FontSize="11" Foreground="{DynamicResource TextTertiary}">
+                  <Run Text="共享 "/><Run Text="{Binding SharedCycles.Count, Mode=OneWay}"/><Run Text=" 条"/>
+                </TextBlock>
+              </Border>
+              <TextBlock Grid.Column="2" Text="双击循环查看简介并添加；公开源码可编辑，未公开源码只读"
+                         FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="3" Orientation="Horizontal">
+                <Button Content="发布到服务器…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                        Command="{Binding SharePublishCommand}" IsEnabled="{Binding CanSharePublish}"/>
+                <Button Content="添加循环" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                        Command="{Binding AddSharedCycleCommand}" IsEnabled="{Binding CanAddSharedCycle}"/>
+                <Button Content="设置键位" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                        Command="{Binding SetKeysCommand}" IsEnabled="{Binding CanSetKeys}"/>
+                <Button Content="移除缓存" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                        Command="{Binding RemoveCacheCommand}" IsEnabled="{Binding CanRemoveCache}"/>
+                <Button Content="刷新" Style="{StaticResource BtnGhost}"
+                        Command="{Binding RefreshDataCommand}"/>
+              </StackPanel>
+            </Grid>
+            <DataGrid Grid.Row="1" ItemsSource="{Binding SharedCycles}" SelectedItem="{Binding SelectedSharedCycle}"
+                      Style="{StaticResource CyclesGrid}" RowHeight="34" MinRowHeight="34"
+                      EnableRowVirtualization="True" ScrollViewer.CanContentScroll="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="来源" Width="108" Binding="{Binding Source}"/>
+                <DataGridTemplateColumn Header="循环名称" Width="205">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="{Binding IconPath}" Width="18" Height="18" Margin="0,0,8,0"
+                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="循环说明" Width="*" Binding="{Binding Description}"/>
+                <DataGridTextColumn Header="作者" Width="112" Binding="{Binding Author}"/>
+                <DataGridTextColumn Header="更新时间" Width="142" Binding="{Binding Modified}"/>
+                <DataGridTextColumn Header="状态" Width="88" Binding="{Binding Status}"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </Grid>
+        </Grid>
       </Border>
     </Grid>
 
-    <!--底栏署名：与顶部同一份文本，页面滚到底也看得到作者-->
-    <Border Grid.Row="2" Margin="0,12,0,0" Padding="0,10,0,0" BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,1,0,0">
-      <TextBlock Text="{Binding AuthorText}" Style="{StaticResource Small}" FontSize="11.5"
-                 Foreground="{DynamicResource TextSoft}" HorizontalAlignment="Right"/>
-    </Border>
+    <!--By leewheel 20261230 选项设置页（对齐原版 _build_settings_page：客户端与插件 / 共享服务器 / 按键与运行）-->
+    <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto"
+                  Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
+      <StackPanel>
+        <TextBlock Text="选项设置" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/>
+        <TextBlock Text="客户端目录、插件部署、按键节奏与全局热键" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="0,4,0,12"/>
+
+        <!--卡片 1：客户端与插件-->
+        <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,12">
+          <StackPanel>
+            <Grid Margin="0,0,0,12">
+              <TextBlock Text="客户端与插件" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+              <Button Content="刷新状态" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right"
+                      Command="{Binding RefreshSettingsStatusCommand}"/>
+            </Grid>
+            <Grid Margin="0,0,0,10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="104"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="魔兽世界目录" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" Text="{Binding ClientDir, UpdateSourceTrigger=PropertyChanged}"
+                       Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}"/>
+              <Button Grid.Column="2" Content="浏览…" Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                      Command="{Binding BrowseClientDirCommand}"/>
+              <Button Grid.Column="3" Content="部署插件" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                      Command="{Binding DeployPluginCommand}"/>
+            </Grid>
+            <!--状态块（对齐原版 statusBox 5 行）-->
+            <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="92"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="22"/>
+                  <RowDefinition Height="22"/>
+                  <RowDefinition Height="22"/>
+                  <RowDefinition Height="22"/>
+                  <RowDefinition Height="22"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="客户端目录" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ClientStatus}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="插件部署" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DeployStatus}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="绑定缓存" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BindPath}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="实际绑定" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BindCounts}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="插件诊断" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DiagStatus}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!--卡片 2：共享服务器-->
+        <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="共享服务器" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,12"/>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="104"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="190"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="服务器地址" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" Text="{Binding ShareUrl, UpdateSourceTrigger=PropertyChanged}"
+                       Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}"/>
+              <TextBlock Grid.Column="2" Text="访问令牌" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="8,0" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="3" Text="{Binding ShareToken, UpdateSourceTrigger=PropertyChanged}"
+                       Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}"/>
+              <Button Grid.Column="4" Content="测试连接" Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                      Command="{Binding TestShareServerCommand}"/>
+            </Grid>
+            <TextBlock Text="{Binding ShareStatus}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="0,0,0,4"/>
+            <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}"
+                       Text="共享循环保存在服务器：本程序只负责拉取列表、发布/更新与本地缓存；私有循环在客户端加密后再上传，服务端不持有明文。"/>
+          </StackPanel>
+        </Border>
+
+        <!--卡片 3：按键与运行-->
+        <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="按键与运行" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,12"/>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="36"/>
+                <RowDefinition Height="36"/>
+                <RowDefinition Height="36"/>
+                <RowDefinition Height="36"/>
+              </Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="按键间隔 (ms)" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding IntervalMs, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="按住时长 (ms)" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding HoldMs, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="连发键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ToggleKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="单发键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding SingleKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="中止键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding StopKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="启动热键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding StartKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="插入暂停键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PauseKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="暂停时间 (秒)" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding PauseTime, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+            </Grid>
+            <Grid Margin="0,8,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="3*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="连发模式" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding PressModes}" SelectedIndex="{Binding PressMode, Converter={StaticResource MinusOne}}"/>
+            </Grid>
+            <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,10,0,0"
+                       Text="热键输入框：直接填 F9 / CTRL-F9 / ALT-1 这类组合；单发/中止/暂停/启动可留空；未启用循环时单发/连发热键无效"/>
+            <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,6,0,0"
+                       Text="发键方式：前台 SendInput（不注入 DLL、只读 GameParams）；开启下方后台模式后改用 PostMessage，切到其他窗口也能发键"/>
+            <CheckBox IsChecked="{Binding StopOutOfCombat}" Margin="0,12,0,0" Foreground="{DynamicResource TextPrimary}" FontSize="12"
+                      Content="脱战停止输出（无目标/目标死亡/友方目标时等待；选中敌对目标后脱战也按循环输出开怪）"/>
+            <CheckBox IsChecked="{Binding BackgroundMode}" Margin="0,8,0,0" Foreground="{DynamicResource TextTertiary}" FontSize="12"
+                      Content="后台按键模式（PostMessage 发给游戏窗口；切窗口/失焦时也能输出）"/>
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+              <Button Content="保存设置" Style="{StaticResource BtnPrimary}" Command="{Binding SaveSettingsCommand}"/>
+              <Button Content="刷新状态" Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                      Command="{Binding RefreshSettingsStatusCommand}"/>
+              <TextBlock Text="修改后点保存立即生效；运行中修改间隔需重新启动循环" FontSize="11"
+                         Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!--卡片 4：插件与键位说明-->
+        <Border Style="{StaticResource Card}" Padding="16,14">
+          <StackPanel>
+            <TextBlock Text="插件与键位说明" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,8"/>
+            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" LineHeight="20"
+                       Text="· 插件键位是运行时自动分配的：被占用的键会顺延到下一个空闲键，不会覆盖你自己的按键设置。&#10;· 实际键位保存在 客户端\WTF\Account\&lt;账号&gt;\bindings-cache.wtf，本程序与引擎实时读取。&#10;· 部署插件后需要进入游戏（或游戏内 /reload）插件才会重新执行；/coa 可查看插件诊断。"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!--By leewheel 20261230 参数监控页（对齐原版 _build_monitor_page：运行状态条 + 20 项 GameParams + 日志）-->
+    <Grid Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding IsMonitorPage, Converter={StaticResource BoolToVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <StackPanel Grid.Row="0" Orientation="Horizontal">
+        <TextBlock Text="参数监控" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+        <TextBlock Text="只读采样游戏内存中的 GameParams" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        <Button Content="连接 / 探针" Style="{StaticResource BtnGhost}" Margin="16,0,0,0" Command="{Binding ProbeCommand}"/>
+        <Button Content="启动循环 (F9)" Style="{StaticResource BtnPrimary}" Margin="8,0,0,0"
+                Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}"/>
+      </StackPanel>
+
+      <!--运行状态条-->
+      <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1" CornerRadius="4"
+              Padding="12,9" Margin="0,10,0,0">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding ActionLabel}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}"/>
+          <Separator Margin="12,2" Background="{DynamicResource StrokeSoft}"/>
+          <TextBlock Text="{Binding CurCycleLabel}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+          <TextBlock Text="{Binding ConnLabel}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Right"/>
+        </StackPanel>
+      </Border>
+
+      <!--实时 GameParams：5 列网格-->
+      <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,12" Margin="0,10,0,0">
+        <StackPanel>
+          <Grid Margin="0,0,0,10">
+            <TextBlock Text="实时 GameParams" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+            <TextBlock Text="每 300ms 刷新" FontSize="11" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Right"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding MonitorParams}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="5"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="4"
+                        Padding="11,7" Margin="0,0,6,6">
+                  <StackPanel>
+                    <Grid>
+                      <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"/>
+                      <TextBlock Text="{Binding Id}" FontSize="10.5" Foreground="{DynamicResource TextDim}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentText}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <TextBlock Text="任意参数查询 ID" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox Text="{Binding QueryId, UpdateSourceTrigger=PropertyChanged}" Width="96" Padding="8,6"
+                     Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"
+                     FontFamily="Consolas"/>
+            <Button Content="查询" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding QueryParamCommand}"/>
+            <TextBlock Text="{Binding QueryResult}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!--运行日志-->
+      <Border Grid.Row="3" Style="{StaticResource Card}" Padding="14,12" Margin="0,10,0,0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+          <Grid Grid.Row="0" Margin="0,0,0,8">
+            <TextBlock Text="运行日志" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+            <Button Content="清空" Style="{StaticResource BtnGhost}" HorizontalAlignment="Right" Command="{Binding ClearLogCommand}"/>
+          </Grid>
+          <ListBox Grid.Row="1" ItemsSource="{Binding LogLines}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeSoft}"
+                   BorderThickness="1" Foreground="{DynamicResource TextPrimary}" FontFamily="Consolas" FontSize="11.5"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!--By leewheel 20261230 使用帮助页（对齐原版 _build_help_page）-->
+    <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto"
+                  Visibility="{Binding IsHelpPage, Converter={StaticResource BoolToVis}}">
+      <StackPanel>
+        <TextBlock Text="使用帮助" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/>
+        <TextBlock Text="首次使用、循环编写、键位机制与常见问题" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="0,4,0,12"/>
+        <Border Style="{StaticResource Card}" Padding="18">
+          <StackPanel>
+            <TextBlock Text="① 首次使用" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
+                       Text="1. 到「选项设置」填魔兽世界客户端目录，点「部署插件」把 CoA 插件拷进 Interface\AddOns；&#10;2. 用启动器「开始游戏」进世界，角色停在有人物的服务端；&#10;3. 回到「循环管理」点「刷新进程」选中 Ascension.exe（或 CoA64.exe）→「连接」；&#10;4. 左侧选职业，右侧选循环 →「启用循环」→「启动」；按 F9 连发、F8 单发、F11 中止。"/>
+            <TextBlock Text="② 循环是怎么跑的" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
+                       Text="循环是一份 .INI：每行一个技能，自上而下匹配。引擎每 100ms 读一次游戏共享内存里的 GameParams（血量、目标、距离、CD、光环…），从上往下找第一个「条件成立且技能可用」的步骤发键，命中即停。所以循环顺序就是优先级顺序 —— 保命放最前，爆发中间，填充最后。"/>
+            <TextBlock Text="③ 键位机制" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
+                       Text="插件在运行时给循环技能自动分配键位，被占用的键顺延到下一个空闲键，不覆盖你自己的按键设置；实际键位存在 客户端\WTF\Account\&lt;账号&gt;\bindings-cache.wtf，引擎实时读取。改完键位进游戏 /reload 或重新部署插件即可生效，/coa 可看插件诊断。"/>
+            <TextBlock Text="④ 常见问题" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20"
+                       Text="· 连接不上：游戏没进世界、插件没加载，或启动器没用管理员权限跑。&#10;· 进程列表是空的：客户端进程没起来（32 位 Ascension.exe / 64 位 CoA64.exe 都认）。&#10;· 循环不发光：先看目标是否存在、是否在近战范围、GCD 与 CD；「参数监控」页能看到每一项实时值。&#10;· 按键没反应：检查是不是被输入法抢了焦点；后台模式（PostMessage）可以切窗口继续输出。&#10;· 改了循环不生效：.INI 改完要重新「启用循环」并重启循环。"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!--底栏状态条（对齐原版 _update_bottom 7201-7217）：左=当前循环/运行状态/热键，右=发键方式 + 署名-->
+    <Grid Grid.Row="2" Margin="0,12,0,0">
+      <Border Padding="0,10,0,0" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="0,1,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="{Binding BottomLeftText}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{Binding BottomRightText}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AuthorText}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

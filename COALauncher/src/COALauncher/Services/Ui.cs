@@ -16,27 +16,24 @@ public sealed class Ui
 
     public void Toast(string message, string level = "info") => ToastAction?.Invoke(message, level);
 
+    //By leewheel 20261230 统一主题弹窗：Info / Error / Confirm 全部走自绘窗体，
+    // 面板/标题栏/文字/按钮取当前主题画刷，不再出现系统白底蓝感叹号（老大实弹截图指出）。
     public bool Confirm(string title, string message)
-    {
-        var owner = Application.Current?.MainWindow;
-        var result = owner != null && owner.IsVisible
-            ? MessageBox.Show(owner, message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question)
-            : MessageBox.Show(message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        return result == MessageBoxResult.OK;
-    }
+        => ThemeDialog(title, message, MessageBoxButton.OKCancel, showHead: false) == MessageBoxResult.OK;
 
     public void Info(string title, string message)
-    {
-        var owner = Application.Current?.MainWindow;
-        if (owner != null && owner.IsVisible) MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
-        else MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
-    }
+        => ThemeDialog(title, message, MessageBoxButton.OK, showHead: false);
 
     //By leewheel 20261229 「问题提交」弹窗改为自绘深色窗体：
     // 系统 MessageBox 是白底 + 感叹号，和启动器深色科幻配色对不上（老大实弹「和UI不是一个色调」）。
     // 这里沿用 Prompt/ShowForm 那套 DynamicResource 画刷，换主题时自动跟色。
     //End By leewheel
-    public void Notice(string title, string message, bool withGesture = false)
+    public void Notice(string title, string message, bool withGesture = false, bool showHead = true)
+        => ThemeDialog(title, message, MessageBoxButton.OK, showHead, withGesture);
+
+    /// <summary>全项目统一的自绘主题弹窗：取当前主题画刷，OK / OKCancel 两种形态。</summary>
+    private static MessageBoxResult ThemeDialog(string title, string message, MessageBoxButton buttons,
+        bool showHead, bool withGesture = false)
     {
         var res = Application.Current?.Resources;
         Brush Br(string key, string fallback)
@@ -45,8 +42,12 @@ public sealed class Ui
         var window = new Window
         {
             Title = title,
-            Width = 452,
+            Width = 476,
+            MinWidth = 380,
+            MaxWidth = 720,
             SizeToContent = SizeToContent.Height,
+            //长文本（环境信息/诊断信息）不能把确认按钮顶出屏幕
+            MaxHeight = Math.Max(280, SystemParameters.WorkArea.Height * 0.75),
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = Application.Current?.MainWindow,
             ResizeMode = ResizeMode.NoResize,
@@ -56,9 +57,7 @@ public sealed class Ui
             Icon = Application.Current?.MainWindow?.Icon,
         };
 
-        //By leewheel 20261229 整窗自绘：无边框 + 圆角深色面板 + 自绘标题栏，
-        // 系统白色标题条跟深色 UI 也不搭（老大实弹截图指出），一并换成深色。
-        // 面板用 Panel 画刷（与卡片同源），标题栏用 HeaderBg 压深形成层次。
+        //整窗自绘：无边框 + 圆角主题面板 + 自绘标题栏，面板用 Panel、标题栏用 HeaderBg 压深
         var card = new Border
         {
             Background = Br("Panel", "#FF0C1F2D"),
@@ -109,39 +108,70 @@ public sealed class Ui
             root.Children.Add(glyph);
         }
 
-        var head = new TextBlock
+        if (showHead)
         {
-            Text = title,
-            Style = (Style)(res != null && res["H2"] is Style hs ? hs : null),
-            FontSize = 15.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Br("Text", "#FFF5F6F6"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 10),
-        };
-        root.Children.Add(head);
+            var head = new TextBlock
+            {
+                Text = title,
+                Style = (Style)(res != null && res["H2"] is Style hs ? hs : null),
+                FontSize = 15.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Br("Text", "#FFF5F6F6"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 10),
+            };
+            root.Children.Add(head);
+        }
 
+        //短提示居中、长文本（含路径/多行说明）左对齐，避免每行长短不一看着乱
+        var text = message ?? "";
+        var longText = text.Contains('\n') || text.Length > 60;
         var body = new TextBlock
         {
-            Text = message,
+            Text = text,
             FontFamily = new FontFamily("Microsoft YaHei UI"),
             FontSize = 13,
             LineHeight = 21,
             TextWrapping = TextWrapping.Wrap,
             Foreground = Br("TextSecondary", "#FFCED1D4"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 18),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            TextAlignment = longText ? TextAlignment.Left : TextAlignment.Center,
         };
-        root.Children.Add(body);
+        var scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            MaxHeight = Math.Max(120, SystemParameters.WorkArea.Height * 0.65 - 160),
+            Margin = new Thickness(0, 0, 0, 18),
+            Content = body,
+        };
+        root.Children.Add(scroll);
 
+        var result = MessageBoxResult.None;
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        var ok = new Button { Content = "知道了", Width = 104, IsDefault = true, IsCancel = true };
+        var ok = new Button
+        {
+            Content = buttons == MessageBoxButton.OKCancel ? "确定" : "知道了",
+            Width = 104,
+            IsDefault = true,
+        };
         if (res != null && res["BtnPrimary"] is Style ps) ok.Style = ps;
+        ok.Click += (_, _) => { result = MessageBoxResult.OK; window.Close(); };
         bar.Children.Add(ok);
+
+        if (buttons == MessageBoxButton.OKCancel)
+        {
+            var cancel = new Button { Content = "取消", Width = 104, Margin = new Thickness(10, 0, 0, 0), IsCancel = true };
+            if (res != null && res["Btn"] is Style bs) cancel.Style = bs;
+            cancel.Click += (_, _) => { result = MessageBoxResult.Cancel; window.Close(); };
+            bar.Children.Add(cancel);
+        }
+        else
+        {
+            ok.IsCancel = true;
+        }
         root.Children.Add(bar);
 
-        // 标题栏压在圆角面板之上，正文放进面板内的第二行；Esc / 回车都关掉
         var inner = new Grid();
         inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         inner.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -150,13 +180,21 @@ public sealed class Ui
         Grid.SetRow(root, 1);
         inner.Children.Add(root);
         card.Child = inner;
-        window.KeyDown += (_, e) => { if (e.Key == Key.Escape) window.Close(); };
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (result == MessageBoxResult.None) result = MessageBoxResult.Cancel;
+                window.Close();
+            }
+        };
 
         var host = new Grid { Margin = new Thickness(10) };
         host.Children.Add(card);
         window.Content = host;
         window.Loaded += (_, _) => ok.Focus();
         window.ShowDialog();
+        return result;
     }
 
     //By leewheel 20261229 图标位不用感叹号，改成一只手竖中指：直接用系统的 🖕（U+1F595）彩色 emoji，
@@ -201,6 +239,13 @@ public sealed class Ui
         return _emojiFamily ?? new FontFamily("Microsoft YaHei UI");
     }
 
+    /// <summary>
+    /// By leewheel 20261230 纯文案错误弹窗：沿用自绘主题窗体 Notice（与主 UI 12 套主题同色），
+    /// 不附版本/安装目录等诊断信息，也不显示红叉系统图标。
+    /// 用于「BUG提交服务器故障」这类要求只显示固定提示、不泄露任何环境/服务器信息的场景。
+    /// </summary>
+    public void ErrorPlain(string title, string message) => Notice(title, message ?? "", withGesture: false, showHead: false);
+
     public void Error(string title, string message)
     {
         //By leewheel 20261228 玩家直接截图报错弹窗时常常看不出用的是哪一版启动器：
@@ -210,9 +255,7 @@ public sealed class Ui
                    $"整合包版本：{(string.IsNullOrWhiteSpace(app?.Repack?.CoreVersion) ? "未知" : app.Repack.CoreVersion)}\n" +
                    $"安装目录：{app?.Paths?.PackRoot ?? ""}";
         var body = (message ?? "") + diag;
-        var owner = Application.Current?.MainWindow;
-        if (owner != null && owner.IsVisible) MessageBox.Show(owner, body, title, MessageBoxButton.OK, MessageBoxImage.Error);
-        else MessageBox.Show(body, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        Notice(title, body, withGesture: false, showHead: false);
     }
 
     public string Prompt(string title, string label, string initial = "")

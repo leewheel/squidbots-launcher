@@ -6,8 +6,9 @@
              mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="1200">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <!--By leewheel 20261227 整页限宽 1140 居中，标题与说明改上下两行不挤在一起-->
-    <Grid Margin="26,20,26,18" MaxWidth="1140">
+    <Grid Margin="26,20,26,18">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
@@ -43,13 +44,13 @@
           <TextBox Style="{StaticResource Input}" Text="{Binding QQ, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="例如：12345678"/>
         </StackPanel>
         <StackPanel Grid.Column="1">
-          <TextBlock Text="一句话标题" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+          <TextBlock Text="一句话标题（必填）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
           <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键开服后界面卡住"/>
         </StackPanel>
       </Grid>
 
       <StackPanel Grid.Row="2" Margin="0,14,0,0">
-        <TextBlock Text="详细描述（什么时候、做了什么、看到什么、期望是什么）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+        <TextBlock Text="详细描述（必填：什么时候、做了什么、看到什么、期望是什么）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
         <TextBox Style="{StaticResource Input}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Height="180"
                  AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Tag="什么时候、做了什么、看到什么、期望是什么…"/>
       </StackPanel>
@@ -73,11 +74,285 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Row="4" Margin="0,16,0,0">
+      <!--By leewheel 20261230 查询码卡片已整块移除。
+          老大要求：安全起见不把查询码/链接摆到界面上，凭证只在后台密文保存到
+          Server\configs\coa-cred.dat，界面只留一句「已在后台记录」的状态提示（见下方结果卡片）。-->
+
+      <!--By leewheel 20261230 我的提交与处理结果（老大第3条）：
+          只显示本机提交过的记录（数据源是本机凭证，不是服务器全量列表），
+          按条 30 秒限流刷新，打开卡片时的那次也计入冷却。-->
+      <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14">
+        <StackPanel>
+          <!-- 标题栏：可点击折叠 + 刷新 + 清空 -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Style="{StaticResource BtnGhost}" Width="26" Height="26" Padding="0"
+                    Command="{Binding ToggleResultCommand}" ToolTip="展开 / 收起">
+              <TextBlock Text="▾" FontSize="13" HorizontalAlignment="Center">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="RenderTransform">
+                      <Setter.Value>
+                        <RotateTransform Angle="0"/>
+                      </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding ResultExpanded}" Value="False">
+                        <Setter Property="RenderTransform">
+                          <Setter.Value>
+                            <RotateTransform Angle="-90"/>
+                          </Setter.Value>
+                        </Setter>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Button>
+
+            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="我的提交与处理结果" Style="{StaticResource H2}" FontSize="15"/>
+              <TextBlock Text="{Binding ResultHint}" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Content="刷新" Style="{StaticResource BtnGhost}" Height="32" Width="76" Margin="0,0,8,0"
+                      Command="{Binding RefreshResultsCommand}"
+                      IsEnabled="{Binding HasResultRows}"/>
+              <Button Content="清空记录" Style="{StaticResource BtnGhost}" Height="32"
+                      Command="{Binding ClearLocalResultsCommand}"
+                      IsEnabled="{Binding HasResultRows}"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- 列表 -->
+          <ItemsControl ItemsSource="{Binding ResultRows}" Margin="0,12,0,0"
+                        Visibility="{Binding ResultExpanded, Converter={StaticResource BoolVis}}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{DynamicResource PanelAlt}" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                      <!-- 标题 + 状态标签 -->
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"
+                                   Foreground="{DynamicResource Text}"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center"/>
+                        <Border Margin="8,0,0,0" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                          <Border.Style>
+                            <Style TargetType="Border">
+                              <Setter Property="Background" Value="{DynamicResource Panel}"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="ok">
+                                  <Setter Property="Background" Value="{DynamicResource OkText}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="info">
+                                  <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="warn">
+                                  <Setter Property="Background" Value="{DynamicResource WarnText}"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                          <!--By leewheel 20261230 状态标签必须显式给前景色：
+                               以前只继承，Windows 默认文字是黑色，落在深色标签底上就是一团黑字看不见。
+                               ok/warn 用深色字（那两种底色偏亮），其余用亮色字。-->
+                          <TextBlock Text="{Binding StatusText}" FontSize="10.5" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding StatusTone}" Value="ok">
+                                    <Setter Property="Foreground" Value="#FF0B2418"/>
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding StatusTone}" Value="warn">
+                                    <Setter Property="Foreground" Value="#FF2B1B02"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                        </Border>
+                      </StackPanel>
+
+                      <!-- 摘要（修复说明 / 最后一条处理进展） -->
+                      <TextBlock Text="{Binding Summary}" FontSize="11">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                            <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
+                            <Setter Property="Margin" Value="0,5,0,0"/>
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                            <Setter Property="MaxHeight" Value="46"/>
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+
+                      <!--By leewheel 20261230 底部这行不再打印查询码（老大要求不显示），
+                           只留单号与提交时间；查询码在后台密文文件里，玩家不需要看到。-->
+                      <TextBlock FontSize="10">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                            <Setter Property="Margin" Value="0,5,0,0"/>
+                          </Style>
+                        </TextBlock.Style>
+                        <Run Text="单号 "/>
+                        <Run Text="{Binding ServerId, Mode=OneWay}"/>
+                        <Run Text="  ·  提交 "/>
+                        <Run Text="{Binding CreatedText, Mode=OneWay}"/>
+                      </TextBlock>
+
+                      <!--By leewheel 20261230 处理说明详情区（老大问「哪里可以看到处理说明」）。
+                           状态文案里有「具体见处理说明」，以前界面上根本没有地方能看，这里补齐：
+                           处理说明(fix_note) / 处理进展(最新一条 notes) / 修复版本 / 我提交的描述。
+                           默认收起，有内容才显示「展开」入口，避免列表一屏全是字。-->
+                      <StackPanel>
+                        <Button Content="{Binding ExpandText}" Command="{Binding ToggleExpandCommand}"
+                                HorizontalAlignment="Left" Margin="0,6,0,0" Padding="8,3" Height="24"
+                                FontSize="10.5"
+                                Visibility="{Binding HasDetail, Converter={StaticResource BoolVis}}">
+                          <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource BtnGhost}">
+                              <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                            </Style>
+                          </Button.Style>
+                        </Button>
+
+                        <Border Margin="0,6,0,0" CornerRadius="6" Padding="10,8"
+                                Background="{DynamicResource Panel}"
+                                Visibility="{Binding Expanded, Converter={StaticResource BoolVis}}">
+                          <StackPanel>
+                            <!-- 处理说明 -->
+                            <StackPanel Visibility="{Binding HasFixNote, Converter={StaticResource BoolVis}}">
+                              <TextBlock Text="处理说明" FontSize="10" FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding FixNote}" FontSize="11.5" Margin="0,3,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </StackPanel>
+
+                            <!-- 最新处理进展 -->
+                            <StackPanel Visibility="{Binding HasNewestNote, Converter={StaticResource BoolVis}}">
+                              <TextBlock Text="最新进展" FontSize="10" FontWeight="SemiBold" Margin="0,8,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding NewestNote}" FontSize="11.5" Margin="0,3,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </StackPanel>
+
+                            <!-- 修复版本 -->
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
+                                        Visibility="{Binding HasFixVersion, Converter={StaticResource BoolVis}}">
+                              <TextBlock Text="修复版本 " FontSize="10" FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding FixVersion}" FontSize="11">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </StackPanel>
+
+                            <!-- 我提交时的描述 -->
+                            <StackPanel Visibility="{Binding HasDescription, Converter={StaticResource BoolVis}}">
+                              <TextBlock Text="我提交的描述" FontSize="10" FontWeight="SemiBold" Margin="0,8,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding Description}" FontSize="11" Margin="0,3,0,0" MaxHeight="90">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </StackPanel>
+
+                    <!-- 单条刷新按钮（30 秒冷却，按钮上直接显示倒计时） -->
+                    <Button Grid.Column="1" Style="{StaticResource BtnGhost}" Height="30" Width="62"
+                            VerticalAlignment="Center"
+                            Content="{Binding RefreshText}"
+                            IsEnabled="{Binding CanRefresh}"
+                            Command="{Binding DataContext.RefreshResultsCommand,
+                                      RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            ToolTip="每条记录 30 秒可刷新一次"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- 空状态 -->
+          <TextBlock Text="本机还没有提交过 BUG。提交成功后，这里会出现你提交过的记录与处理进度。"
+                     Margin="0,12,0,0" TextWrapping="Wrap" FontSize="11.5">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasResultRows}" Value="False">
+                    <Setter Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Row="5" Margin="0,16,0,0">
         <TextBlock Text="{Binding Result}" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button Content="只打包，不上传" Style="{StaticResource Btn}" Width="150" Height="38" Margin="0,0,12,0" Command="{Binding SaveOnlyCommand}"/>
-          <Button Content="提交 BUG" Style="{StaticResource BtnPrimary}" Width="140" Height="38" Command="{Binding SubmitCommand}"/>
+          <Button Content="只打包，不上传" Style="{StaticResource Btn}" Width="150" Height="38" Margin="0,0,12,0"
+                  IsEnabled="{Binding CanSubmit}" Command="{Binding SaveOnlyCommand}"/>
+          <Button Content="提交 BUG" Style="{StaticResource BtnPrimary}" Width="140" Height="38"
+                  IsEnabled="{Binding CanSubmit}" Command="{Binding SubmitCommand}"/>
         </StackPanel>
       </Grid>
     </Grid>
