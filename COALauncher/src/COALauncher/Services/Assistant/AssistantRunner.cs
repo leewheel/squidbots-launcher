@@ -58,7 +58,8 @@ public sealed class AssistantRunner : IDisposable
     private readonly Cycle _cycle;
     private readonly Keyset _keyset;
     private readonly Dictionary<string, List<int>> _names;
-    private readonly HashSet<int> _disabled;
+    //By leewheel 20261230 改为可整体替换的快照引用：键位设置窗口勾选后立即生效（不重启循环）
+    private volatile HashSet<int> _disabled;
     private readonly string _classToken;
     private readonly Action<string> _log;
     private Thread _thread;
@@ -74,6 +75,17 @@ public sealed class AssistantRunner : IDisposable
         _classToken = classToken; _log = log ?? (_ => { });
     }
 
+
+    /// <summary>By leewheel 20261230 替换禁用步骤集合（键位设置窗口勾选即时生效）。</summary>
+    public void SetDisabled(HashSet<int> disabled) => _disabled = disabled ?? new HashSet<int>();
+
+    /// <summary>By leewheel 20261230 插入暂停：暂停热键按下的 N 秒内不施法，过后自动继续（对齐原版 do_insert_pause）。</summary>
+    private long _pauseUntilTicks;
+    public void PauseSeconds(double seconds)
+    {
+        var t = DateTime.UtcNow.AddSeconds(Math.Max(0.5, seconds)).Ticks;
+        Interlocked.Exchange(ref _pauseUntilTicks, t);
+    }
 
     private CancellationTokenSource _cts = new();
 
@@ -118,6 +130,13 @@ public sealed class AssistantRunner : IDisposable
             {
                 _gp.Refresh();
                 if (!_running) { Thread.Sleep((int)(IntervalSec * 1000)); continue; }
+
+                //By leewheel 20261230 暂停插入期间不施法
+                if (DateTime.UtcNow.Ticks < Interlocked.Read(ref _pauseUntilTicks))
+                {
+                    Thread.Sleep((int)(IntervalSec * 1000));
+                    continue;
+                }
 
                 // 焦点检查（仅前台模式）
                 if (!Background && !NoFocusCheck)

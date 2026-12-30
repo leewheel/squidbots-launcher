@@ -2017,11 +2017,58 @@ public sealed class UpdateService
             var cp = await Task.Run(() => ConfigPatchApplier.Apply(ServerTarget, patchFile, _log), token).ConfigureAwait(false);
             if (cp.Keys > 0) _log.Info($"配置补丁完成：{cp.Files} 个文件、{cp.Keys} 项变更");
         }
+        //By leewheel 20261230 仅对 12.29 遗留的鲜活旧节能刷新值做一次性纠正，
+        //  此后启动器不再强制设置刷新参数，改由面板节能模式控制。
+        RepairLegacyLivingTick();
+        //End By leewheel
         await sqlRunner.EnforceDbConfigAfterImportAsync().ConfigureAwait(false);
 
         progress?.Report(("安装完成，正在收尾…", toPct));
         return (serverFiles, clientFiles, sqlNote);
     }
+
+    //By leewheel 20261230 一次性修复鲜活世界 12.29 遗留的 1000/5000 刷新参数；
+    //  只对这组精确旧值生效，不覆盖玩家的其它自定义值，也不在后续更新中强制写入。
+    private void RepairLegacyLivingTick()
+    {
+        var conf = Path.Combine(ServerTarget, "Royaumes", "living", "configs", "worldserver.conf");
+        if (!File.Exists(conf)) return;
+        try
+        {
+            var text = File.ReadAllText(conf, Encoding.UTF8);
+            var min = ServerConfigService.ReadValue(text, "MinWorldUpdateTime", "plain").Trim();
+            var interval = ServerConfigService.ReadValue(text, "MapUpdateInterval", "plain").Trim();
+            if (min != "1000" || interval != "5000") return;
+            text = ServerConfigService.WriteValue(text, "MinWorldUpdateTime", "10", "");
+            text = ServerConfigService.WriteValue(text, "MapUpdateInterval", "50", "");
+            File.WriteAllText(conf, text, new UTF8Encoding(false));
+            _log.Info("鲜活世界旧节能刷新参数已一次性纠正为 10 / 50；后续由面板节能模式控制。");
+        }
+        catch (Exception ex) { _log.Warn($"鲜活世界旧刷新参数纠正跳过：{ex.Message}"); }
+    }
+
+    //By leewheel 20261230 旧版 3.3.5 zhCN 本地化补丁档（2026-12-09 遗留）含旧 GlueXML 与旧 DBC，
+    //  在 CoA64 下触发版本不匹配黑屏/闪退，在 32 位下让成就界面空白；改名为 .old 使其不再被加载。
+    private void PruneLegacyZhCNPatches()
+    {
+        var dir = Path.Combine(ClientTarget, "Data", "zhCN");
+        if (!Directory.Exists(dir)) return;
+        foreach (var name in new[] { "patch-zhCN.MPQ", "patch-zhCN-2.MPQ", "patch-zhCN-3.MPQ" })
+        {
+            var file = Path.Combine(dir, name);
+            if (!File.Exists(file)) continue;
+            try
+            {
+                var dst = file + ".old";
+                var n = 1;
+                while (File.Exists(dst)) dst = file + ".old." + (n++);
+                File.Move(file, dst);
+                _log.Info($"已移除旧本地化补丁档 Data\\zhCN\\{name}，避免覆盖新登录界面与成就数据。");
+            }
+            catch (Exception ex) { _log.Warn($"旧本地化补丁档 {name} 移出失败（请退出游戏后重试）：{ex.Message}"); }
+        }
+    }
+    //End By leewheel
 
     //By leewheel 20261227 客户端完整归位（对齐原版 release-update.cjs）：
     //  · client\data\mpq\<档>.mpq\<内部路径> 是「MPQ 条目补丁」，必须注入 Client\Data\<档>.mpq，绝不照抄成文件夹；
@@ -2080,6 +2127,11 @@ public sealed class UpdateService
             try { File.Move(legacyZzz, legacyZzz + ".old"); _log.Info("旧地图档 Data\\patch-ZZZ.mpq 已改名为 .old 避免覆盖新内容"); }
             catch (Exception ex) { throw new InvalidOperationException($"旧地图档 patch-ZZZ.mpq 改名失败（可能被游戏占用，请退出游戏）：{ex.Message}"); }
         }
+
+        //By leewheel 20261230 旧版 3.3.5 zhCN 本地化补丁档会覆盖新 GlueXML/成就 DBC，
+        //  导致 64 位客户端创建角色黑屏闪退、32 位客户端成就界面空白；移出 Data\zhCN 让位。
+        PruneLegacyZhCNPatches();
+        //End By leewheel
 
         // 6) 逐档注入 MPQ + DBC 双发布
         var totalEntries = groups.Sum(g => Directory.EnumerateFiles(g.Dir, "*", SearchOption.AllDirectories).Count());

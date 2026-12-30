@@ -116,6 +116,8 @@ const ARMORY_WORDS = {
     enchanting: "附魔师", enchSkill: n => "附魔 " + n, enchFormulas: "训练师不教的配方", enchNoFormula: "还没有：只有训练师教的配方。",
     enchOrders: "最近服务的订单", enchNoOrder: "还没有服务过订单。", enchFor: (e, item, who) => "为 " + who + " 给 " + item + " 附上 " + e,
     pvpLikelyHelp: "来源未记录：这件物品只有 PvP 商人出售（荣誉、竞技场或战场声望）。",
+    //By leewheel 20261230 补齐上游 3.7 新增中文词条：竞技场评级行
+    arenaRating: (k, r, w, g) => k + " 竞技场：" + r + "（" + g + " 场中胜 " + w + " 场）",
     originHelp: "来源：CoA Bots 3.3 会在装备穿上时记录精良及以上物品的来历；白色和灰色物品不追踪，没有记录时显示「来源未知」，若只有 PvP 商人出售则显示「荣誉商人」（属推测，见提示）。",
     enchanted: (n, m) => m + " 件中有 " + n + " 件已附魔", enchantedMark: "已附魔",
     requires: n => "需要等级 " + n, armorValue: n => n + " 点护甲", damageRange: (a, b) => a + " - " + b + " 伤害",
@@ -165,6 +167,8 @@ const ARMORY_WORDS = {
 const ARMORY_VISITOR_WORDS = {
   en: { noNames: "Some names show as numbers here.", noIcons: "No icons here: items show their quality frame instead." },
   fr: { noNames: "Certains noms s'affichent ici en nombres.", noIcons: "Pas d'icônes ici : les objets gardent leur cadre de qualité." },
+  //By leewheel 20261230 补齐中文词表：访客页的装备库提示（公开页面不暴露服务器设置，只说结果）
+  zh: { noNames: "这里有些名称显示为数字。", noIcons: "这里没有图标：物品改为显示品质边框。" },
 };
 const AW = () => {
   const words = ARMORY_WORDS[lang] || ARMORY_WORDS.en, tips = typeof TIPS === "object" && TIPS;

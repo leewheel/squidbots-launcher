@@ -32,8 +32,13 @@ public static class AssistantData
                              ?? AppDomain.CurrentDomain.BaseDirectory;
                 var dir = Path.Combine(appDir, "assistant");
 
-                // 已经就位就不折腾（玩家可能改过循环，别覆盖）
-                if (IsReady(dir)) { _dir = dir; return dir; }
+                //By leewheel 20261230 拆成两个就位判断：
+                //  主体数据（json / 循环 / 图标）已就位就绝不重解包（玩家可能改过循环）；
+                //  插件目录（Interface\AddOns\CoAAssistant）缺失时单独补齐，不动其它文件。
+                //  旧版 tar 里没有插件，老包释放过的 assistant\ 就靠这条自动补上。
+                var needMain = !IsReady(dir);
+                var needAddon = !IsAddonReady(dir);
+                if (!needMain && !needAddon) { _dir = dir; return dir; }
 
                 var asm = Assembly.GetExecutingAssembly();
                 using var st = asm.GetManifestResourceStream(ResourceName)
@@ -48,6 +53,9 @@ public static class AssistantData
                     // 只允许包内相对路径，杜绝 ../ 穿越
                     var safe = rel.Replace('\\', '/').TrimStart('/');
                     if (safe.Contains("../") || safe.StartsWith("..")) continue;
+                    var isAddon = safe.StartsWith("Interface/", StringComparison.OrdinalIgnoreCase);
+                    // 主体已就位时只补插件目录
+                    if (!needMain && !isAddon) continue;
                     var target = Path.Combine(dir, safe.Replace('/', Path.DirectorySeparatorChar));
                     if (data == null) { Directory.CreateDirectory(target); dirs++; continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -80,6 +88,21 @@ public static class AssistantData
             // 20261229 职业/循环列表图标（class_icons\<TOKEN>.png），老包释放过但没图标时也要补
             var icons = Path.Combine(dir, "class_icons");
             return Directory.Exists(icons) && Directory.EnumerateFiles(icons, "*.png").Any();
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    ///By leewheel 20261230 客户端插件是否已就位（Interface\AddOns\CoAAssistant）。
+    /// 部署插件读的就是这里，缺了会弹「缺插件资源」，所以必须纳入就位判断。
+    /// </summary>
+    private static bool IsAddonReady(string dir)
+    {
+        try
+        {
+            var addon = Path.Combine(dir, "Interface", "AddOns", "CoAAssistant");
+            return File.Exists(Path.Combine(addon, "CoAAssistant.toc"))
+                && File.Exists(Path.Combine(addon, "CoAAssistant.lua"));
         }
         catch { return false; }
     }

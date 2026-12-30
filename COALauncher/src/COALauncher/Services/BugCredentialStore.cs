@@ -113,8 +113,10 @@ public sealed class BugCredentialStore
     }
 
     /// <summary>把服务端返回的最新状态回写到本地（离线时也能显示上次结果）</summary>
+    //By leewheel 20261230 老大要求：本地记录必须带上「编号对应的标题」，
+    // 不然只剩一个单号，玩家根本不知道是哪条问题。服务端返回的 title/id 一律回填补齐。
     public void UpdateFromServer(string code, string status, string statusText, string stage,
-        string fixVersion, string fixNote, long updatedAt)
+        string fixVersion, string fixNote, long updatedAt, string title = "", int serverId = 0)
     {
         lock (_lock)
         {
@@ -126,6 +128,8 @@ public sealed class BugCredentialStore
             e.FixVersion = fixVersion ?? "";
             e.FixNote = fixNote ?? "";
             e.UpdatedAt = updatedAt;
+            if (!string.IsNullOrWhiteSpace(title)) e.Title = title.Trim();
+            if (serverId > 0) e.ServerId = serverId;
             Save();
         }
     }

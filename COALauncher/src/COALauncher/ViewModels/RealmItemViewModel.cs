@@ -125,14 +125,18 @@ public sealed class RealmItemViewModel : ObservableObject
     }
 
     private bool _suppressEcoSave;
-    private bool _ecoAsleep;
-    public bool EcoAsleep { get => _ecoAsleep; private set => Set(ref _ecoAsleep, value); }
+    //By leewheel 20261230 直接展示确认、等待和失败状态，不用复选框颜色推断是否生效。
+    private string _ecoDetail = "";
+    public string EcoDetail { get => _ecoDetail; private set => Set(ref _ecoDetail, value); }
+    //End By leewheel
 
     public void SyncEco(EcoRealmStatus status)
     {
         if (status == null) return;
         _suppressEcoSave = true;
-        try { EcoOn = status.On; EcoAsleep = status.Asleep; }
+        //By leewheel 20261230 按运行回执刷新卡片文案。
+        try { EcoOn = status.On; EcoDetail = status.Detail; }
+        //End By leewheel
         finally { _suppressEcoSave = false; }
     }
 
@@ -141,9 +145,11 @@ public sealed class RealmItemViewModel : ObservableObject
         try
         {
             await _app.Eco.SetEnabledAsync(Key, on);
+            //By leewheel 20261230 提示只确认已保存，不提前承诺运行态已切换。
             var st = _app.Eco.StatusOf(Key);
-            EcoAsleep = st.Asleep;
-            _ui.Toast(on ? $"已为「{Name}」开启省电模式：连续 10 分钟无真人时机器人自动休眠，有玩家上线立即唤醒。" : $"已关闭「{Name}」的省电模式并还原机器人活跃设置。", "info");
+            SyncEco(st);
+            _ui.Toast($"「{Name}」已保存{(on ? "开启" : "关闭")}自动省电。{st.Detail}", "info");
+            //End By leewheel
         }
         catch (Exception ex)
         {

@@ -38,6 +38,12 @@ public sealed class LauncherSettings
     public int AssistantPressMode { get; set; } = 2;      // 1..3，原版默认 2（按住连发键自动连续施法）
     public bool AssistantStopOutOfCombat { get; set; } = true;
     public bool AssistantBackgroundMode { get; set; }
+    //By leewheel 20261230 每个循环可单独绑定的单发/连发触发键（键 "TOKEN/循环名"，对齐原版 cycle_keys），留空用全局
+    public Dictionary<string, CycleKeyPair> AssistantCycleKeys { get; set; } = new();
+    //By leewheel 20261230 记住上次选择（对齐原版 active_class / active_cycle / author_name）
+    public string AssistantActiveClass { get; set; } = "";
+    public string AssistantActiveCycle { get; set; } = "";
+    public string AssistantAuthorName { get; set; } = "";
     //End By leewheel
     //By leewheel 20261230 网络代理（玩家可自填，绝不写死）：
     //  ProxyMode: auto=自动识别（系统代理/环境变量/常见端口）、manual=只用填写的地址、direct=强制直连
@@ -81,6 +87,13 @@ public sealed class LauncherSettings
         return u.ToString();
     }
     //End By leewheel
+}
+
+/// <summary>By leewheel 20261230 单条循环的触发键配置（单发/连发）。</summary>
+public sealed class CycleKeyPair
+{
+    public string Single { get; set; } = "";
+    public string Burst { get; set; } = "";
 }
 
 public sealed class SettingsStore
@@ -166,6 +179,12 @@ public sealed class SettingsStore
         s.AssistantPauseTime = Math.Clamp(s.AssistantPauseTime, 1, 600);
         s.AssistantPressMode = Math.Clamp(s.AssistantPressMode, 1, 3);
         s.AssistantClientDir = CleanFolder(s.AssistantClientDir);
+        s.AssistantCycleKeys ??= new Dictionary<string, CycleKeyPair>();
+        s.AssistantCycleKeys = s.AssistantCycleKeys
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null
+                         && (!string.IsNullOrWhiteSpace(kv.Value.Single) || !string.IsNullOrWhiteSpace(kv.Value.Burst)))
+            .ToDictionary(kv => kv.Key.Trim(),
+                kv => new CycleKeyPair { Single = (kv.Value.Single ?? "").Trim().ToUpperInvariant(), Burst = (kv.Value.Burst ?? "").Trim().ToUpperInvariant() });
         s.InstallPaths ??= new Dictionary<string, string>();
         s.InstallPaths = s.InstallPaths
             .Where(kv => !string.IsNullOrWhiteSpace(kv.Value))

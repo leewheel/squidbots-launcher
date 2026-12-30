@@ -199,9 +199,10 @@
                         </TextBlock.Style>
                       </TextBlock>
 
-                      <!--By leewheel 20261230 底部这行不再打印查询码（老大要求不显示），
-                           只留单号与提交时间；查询码在后台密文文件里，玩家不需要看到。-->
-                      <TextBlock FontSize="10">
+                      <!--By leewheel 20261230 底部这行不再打印查询码（老大要求不显示）。
+                          老大又指出：只写「单号 318」，玩家根本不知道是哪条问题，所以把标题并到这行一起显示，
+                          让「编号 ↔ 标题」永远成对出现；查询码仍在后台密文文件里，玩家不需要看到。-->
+                      <TextBlock FontSize="10" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
                           <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -210,6 +211,8 @@
                         </TextBlock.Style>
                         <Run Text="单号 "/>
                         <Run Text="{Binding ServerId, Mode=OneWay}"/>
+                        <Run Text="  ·  "/>
+                        <Run Text="{Binding Title, Mode=OneWay}"/>
                         <Run Text="  ·  提交 "/>
                         <Run Text="{Binding CreatedText, Mode=OneWay}"/>
                       </TextBlock>

@@ -168,8 +168,9 @@ public sealed class BugResultService
                         }
                         items.Add(it);
                         // 顺手把最新状态写回本地，下次离线也能看到上次结果
+                        //By leewheel 20261230 标题和单号一并回填，保证本地记录里「编号 → 标题」对得上
                         _app.BugCredentials?.UpdateFromServer(it.Code, it.Status, it.StatusText, it.Stage,
-                            it.FixVersion, it.FixNote, it.UpdatedAt);
+                            it.FixVersion, it.FixNote, it.UpdatedAt, it.Title, it.Id);
                     }
                 }
             }

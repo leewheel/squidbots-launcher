@@ -18,7 +18,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <!--By leewheel 20261224 自更新用精确到分钟的 InformationalVersion（1.0.yyyyMMddHHmm 与原版一致；数字段超 65535 故不塞 AssemblyVersion 防编译 CS7034）-->
-    <InformationalVersion>1.0.202612301400</InformationalVersion>
+    <InformationalVersion>1.0.202612301932</InformationalVersion>
     <FileVersion>1.0.2506.0</FileVersion>
     <Product>征服艾泽拉斯 启动器</Product>
     <AssemblyTitle>征服艾泽拉斯 启动器</AssemblyTitle>
@@ -44,6 +44,8 @@
         运行库已随 Windows 安装，包内只需 WebView2Loader.dll（单文件会一起自解压）-->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
     <PackageReference Include="QRCoder" Version="1.4.3" />
+    <!--By leewheel 20261230 循环编辑器按原版口径写 GB18030 的 INI，需要注册 CodePages 编码提供程序-->
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="7.0.0" />
   </ItemGroup>
 
   <ItemGroup>

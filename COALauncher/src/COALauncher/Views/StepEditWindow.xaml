@@ -1,0 +1,136 @@
+<Window x:Class="COALauncher.Views.StepEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="编辑步骤" Width="920" Height="660" MinWidth="780" MinHeight="560"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource BgBase}" Icon="Assets/app.ico"
+        FontFamily="Microsoft YaHei UI" FontSize="12.5"
+        TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style x:Key="CellHead" TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{DynamicResource PanelAlt}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StrokeSoft}"/>
+      <Setter Property="BorderThickness" Value="0,0,1,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style x:Key="CellText" TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="8,0,8,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid Margin="18,14,18,14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- 顶部：技能 + GCD -->
+    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,12">
+      <StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="76"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="技能名称" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="CbSkill" Grid.Column="1" Style="{StaticResource ComboDark}" IsEditable="True" Height="32"
+                    IsTextSearchEnabled="True"/>
+          <CheckBox x:Name="CbGcd" Grid.Column="2" Content="此技能有公共冷却时间（GCD）" IsChecked="True"
+                    Foreground="{DynamicResource Text}" FontSize="12" Margin="14,0,0,0" VerticalAlignment="Center"
+                    ToolTip="取消勾选 = 不需公共 GCD（表达式会加 * 前缀），用于英勇打击/顺劈斩/攻击/饰品等"/>
+        </Grid>
+        <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
+                   Text="取消勾选“有公共冷却时间(GCD)”= 不占公共GCD，用于英勇打击 / 顺劈斩 / 重殴 / 猛禽一击 / 攻击 / 自动射击 / 饰品 / 手套 / 药水等。"/>
+      </StackPanel>
+    </Border>
+
+    <!-- 条件表达式 -->
+    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,12" Margin="0,10,0,0">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="条件表达式（点击“添加表达式”从列表选择，自动显示中文说明）"
+                   FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,8"/>
+
+        <DataGrid x:Name="GridClauses" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                  CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False"
+                  SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+                  GridLinesVisibility="None" RowHeight="28"
+                  Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
+                  RowBackground="{DynamicResource SurfaceDeep}" AlternatingRowBackground="{DynamicResource SurfaceAlt}"
+                  CellStyle="{StaticResource CellText}" ColumnHeaderStyle="{StaticResource CellHead}"
+                  MouseDoubleClick="OnGridDoubleClick">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="连接" Width="56" Binding="{Binding Join}"/>
+            <DataGridTextColumn Header="中文说明" Width="*" Binding="{Binding Desc}"/>
+            <DataGridTextColumn Header="原始表达式" Width="290" Binding="{Binding Raw}"/>
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+          <Button Content="添加表达式…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnAddClause"/>
+          <Button Content="编辑选中…" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnEditClause"/>
+          <Button Content="删除选中" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnDelClause"/>
+          <Button Content="上移" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnUpClause"/>
+          <Button Content="下移" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnDownClause"/>
+          <Button Content="切换 且/或" Style="{StaticResource BtnGhost}" Click="OnToggleJoin"/>
+        </StackPanel>
+
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="判断条件表达式" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBox Grid.Column="1" x:Name="EdRaw" Style="{StaticResource InputMono}" Height="32"
+                   LostFocus="OnRawEdited" ToolTip="可直接修改原始表达式；以 * 开头表示不需公共GCD"/>
+        </Grid>
+
+        <TextBlock Grid.Row="4" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
+                   Text="优先级：且(&amp;) 高于 或(|)。要写「C 且（A 或 B）」请写 C&amp;(A|B)（也支持 C&amp;&amp;(A||B)）；需要分组时用英文括号，中文括号不参与运算。"/>
+
+        <Border Grid.Row="5" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
+                CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
+          <TextBlock x:Name="TxtDesc" Text="表达式解释：—" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource AccentText}"/>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- 底部 -->
+    <Grid Grid.Row="3" Margin="0,12,0,0">
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="取消" Style="{StaticResource BtnGhost}" Width="92" Margin="0,0,8,0" IsCancel="True" Click="OnCancel"/>
+        <Button Content="确定" Style="{StaticResource BtnPrimary}" Width="104" IsDefault="True" Click="OnOk"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

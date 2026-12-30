@@ -99,7 +99,9 @@ public sealed class RealmsViewModel : PageViewModel
         {
             await App.Eco.SetEnabledAsync("coa", on);
             SyncMainEco();
-            Ui.Toast(on ? "已为主服开启省电模式：连续 10 分钟无真人时机器人自动休眠，有人上线立即唤醒。" : "已关闭主服省电模式并还原机器人活跃设置。", "info");
+            //By leewheel 20261230 旧版主服仍是轮询机制，只提示偏好，不假报即时运行态。
+            Ui.Toast(on ? "已保存主服省电偏好；旧版按巡检周期请求机器人降载。" : "已保存关闭主服省电；旧版核心不会返回实际活跃比例。", "info");
+            //End By leewheel
         }
         catch (Exception ex)
         {
@@ -262,6 +264,11 @@ public sealed class RealmsViewModel : PageViewModel
         try
         {
             var list = await App.Realms.ListAsync();
+            //By leewheel 20261230 鲜活国度刷新时读回真实省电状态；控制台不可用时不阻塞国度列表。
+            var living = list.FirstOrDefault(r => r.Key == "living");
+            if (living?.State is "running" or "starting") _ = App.Eco.RefreshLivingAsync();
+            else App.Eco.ClearLivingRuntime();
+            //End By leewheel
             foreach (var realm in list)
             {
                 //By leewheel 20261224 新建列表项时必须把新实例赋回局部变量 item，否则下一行 item.SyncEco 空引用导致全部国度加载失败

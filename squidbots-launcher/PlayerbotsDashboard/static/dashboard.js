@@ -348,8 +348,9 @@ const WORDS = {
     },
   },
   zh: {
-    //By leewheel 20261228 补齐上游 3.7 新增中文词条
+    //By leewheel 20261230 补齐上游 3.7 新增中文词条
     artTitle: "地图", mapNone: "此地图不可用。", bcOffline: "离线",
+    mapMissing: "缺少地图轮廓文件（worldmap.json）。要生成它，请运行：",
     dbSilent: "数据库没有回应。", dbSilentWait: "游戏世界仍在运行；数据库恢复回应后会立即更新数据。",
     dbSilentSince: at => "下面显示的是 " + at + " 时的数据；页面会自动重试。",
     offlineTitle: "游戏服务器无法连接。", offlineShort: "实时数据暂不可用。",

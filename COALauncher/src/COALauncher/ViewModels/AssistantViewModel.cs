@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Windows.Input;
 using COALauncher.Core;
 using COALauncher.Services;
 using COALauncher.Services.Assistant;
+using COALauncher.Views;
 
 namespace COALauncher.ViewModels;
 
@@ -51,6 +53,7 @@ public sealed class AssistantViewModel : PageViewModel
         //By leewheel 20261230 参数监控页
         ProbeCommand = new RelayCommand(Probe);
         QueryParamCommand = new RelayCommand(QueryParam);
+        AllParamsCommand = new RelayCommand(ShowAllParams);
         ClearLogCommand = new RelayCommand(() => LogLines.Clear());
         //By leewheel 20261229 列表不依赖游戏：进页就有 21 职业 / 70 循环可选
         LoadAllData();
@@ -74,6 +77,12 @@ public sealed class AssistantViewModel : PageViewModel
         set
         {
             if (!Set(ref _selectedClass, value)) return;
+            //By leewheel 20261230 记住上次所选职业（下次进页自动选回）
+            if (value != null && _cfg.AssistantActiveClass != value.Token)
+            {
+                _cfg.AssistantActiveClass = value.Token;
+                try { App.SettingsStore.Save(_cfg); } catch { }
+            }
             RefreshCycles();
             // 换职业后自动选第一条循环，省一次点击
             SelectedCycle = Cycles.FirstOrDefault();
@@ -173,6 +182,7 @@ public sealed class AssistantViewModel : PageViewModel
     public ICommand TestShareServerCommand { get; }
     public ICommand ProbeCommand { get; }
     public ICommand QueryParamCommand { get; }
+    public ICommand AllParamsCommand { get; }
     public ICommand ClearLogCommand { get; }
 
     // ================================================================
@@ -342,6 +352,24 @@ public sealed class AssistantViewModel : PageViewModel
         Ui.Toast("探针已刷新：" + ConnLabel);
     }
 
+    private void ShowAllParams()
+    {
+        //By leewheel 20261230 全部参数表窗口（未连接时只查表不读值）
+        Func<string, string> reader = null;
+        if (_gp != null)
+        {
+            var gp = _gp;
+            reader = id =>
+            {
+                if (gp == null) return "—";
+                try { gp.Refresh(); return FormatParam(gp, id); }
+                catch { return "—"; }
+            };
+        }
+        var win = new Views.AllParamsWindow(System.Windows.Application.Current?.MainWindow, reader);
+        win.ShowDialog();
+    }
+
     private void QueryParam()
     {
         var gp = _gp;
@@ -366,22 +394,36 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void DeployPlugin()
     {
-        //By leewheel 20261230 部署插件（对齐原版 do_deploy）：把包内 Interface\ 拷到客户端 AddOns
+        //By leewheel 20261230 部署插件（对齐原版 do_deploy）：
+        //  包内 Interface\AddOns\CoAAssistant → 客户端\Interface\AddOns\CoAAssistant
+        //  目录名固定 CoAAssistant：插件 SavedVariables、bindings-cache 匹配、/coa 命令都按这个名字找，
+        //  不能写成 CoA（上一版两处都写成 CoA 且包里根本没有 Interface 目录，导致必弹「缺插件资源」）。
         var dir = ClientDir;
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { Ui.Toast("先选一个存在的客户端目录", "warn"); return; }
-        var src = Path.Combine(DataDir, "Interface");
-        if (!Directory.Exists(src)) { Ui.Error("缺插件资源", "未找到 " + src + "\n（assistant.tar 里应有 Interface\\ 目录）"); return; }
-        var dst = Path.Combine(dir, "Interface", "AddOns", "CoA");
+        var addons = Path.Combine(dir, "Interface", "AddOns");
+        if (!Directory.Exists(addons))
+        {
+            Ui.Error("找不到插件目录", "客户端目录下没有 Interface\\AddOns：\n" + addons + "\n请确认选的是 3.3.5 客户端根目录。");
+            return;
+        }
+        var src = Path.Combine(DataDir, "Interface", "AddOns", "CoAAssistant");
+        if (!Directory.Exists(src))
+        {
+            Ui.Error("缺插件资源", "未找到 " + src + "\n（启动器内置的小助手数据缺 Interface\\AddOns\\CoAAssistant，请重新安装启动器）");
+            return;
+        }
+        var dst = Path.Combine(addons, "CoAAssistant");
         try
         {
-            Directory.CreateDirectory(dst);
+            // 先删旧目录再拷，避免上一版残留的旧 lua 混在里面（原版 do_deploy 同样先 rmtree）
+            if (Directory.Exists(dst)) Directory.Delete(dst, true);
             CopyDir(src, dst);
-            DeployStatus = "已部署到 " + dst;
+            DeployStatus = "已部署  " + dst;
             Log("插件已部署：" + dst);
-            Ui.Toast("插件已部署： " + dst, "ok");
+            Ui.Toast("插件已部署：" + dst + "（进游戏或 /reload 后生效）", "ok");
             RefreshSettingsStatus();
         }
-        catch (Exception ex) { Ui.Error("部署失败", ex.Message); }
+        catch (Exception ex) { Ui.Error("部署失败", ex.Message + "\n如果游戏正在运行，请先完全退出游戏再部署。"); }
     }
 
     private static void CopyDir(string src, string dst)
@@ -400,7 +442,7 @@ public sealed class AssistantViewModel : PageViewModel
         ClientStatus = string.IsNullOrWhiteSpace(ClientDir)
             ? "未设置"
             : (Directory.Exists(ClientDir) ? "就绪  " + ClientDir : "目录不存在  " + ClientDir);
-        var addon = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "Interface", "AddOns", "CoA");
+        var addon = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant");
         DeployStatus = Directory.Exists(addon) ? "已部署  " + addon : "未部署";
         var wtf = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "WTF", "Account");
         BindPath = Directory.Exists(wtf) ? wtf : "未找到 WTF\\Account";
@@ -430,9 +472,11 @@ public sealed class AssistantViewModel : PageViewModel
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             if (!string.IsNullOrWhiteSpace(ShareToken))
                 http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + ShareToken.Trim());
-            var resp = http.GetAsync(ShareUrl.TrimEnd('/') + "/api/cycles").GetAwaiter().GetResult();
-            ShareStatus = "连接成功  HTTP " + (int)resp.StatusCode;
-            Ui.Toast("共享服务器连接成功  HTTP " + (int)resp.StatusCode, "ok");
+            //By leewheel 20261230 对齐原版 do_test_share_server：探 /api/v1/health（原来错用 /api/cycles）
+            var resp = http.GetAsync(ShareUrl.TrimEnd('/') + "/api/v1/health").GetAwaiter().GetResult();
+            var ok = resp.IsSuccessStatusCode;
+            ShareStatus = (ok ? "连接成功  HTTP " : "服务器返回  HTTP ") + (int)resp.StatusCode;
+            Ui.Toast("共享服务器" + (ok ? "连接成功" : "可达但返回异常") + "  HTTP " + (int)resp.StatusCode, ok ? "ok" : "warn");
         }
         catch (Exception ex) { ShareStatus = "连接失败：" + ex.Message; Ui.Toast("共享服务器连接失败：" + ex.Message, "warn"); }
     }
@@ -524,7 +568,13 @@ public sealed class AssistantViewModel : PageViewModel
                     Index = info.TryGetProperty("index", out var ix) ? ix.GetInt32() : 0,
                 });
             }
-            if (Classes.Count > 0) SelectedClass = Classes[0];
+            if (Classes.Count > 0)
+            {
+                //By leewheel 20261230 恢复上次所选职业；没有记录或已失效回退第一个
+                var want = _cfg.AssistantActiveClass;
+                SelectedClass = Classes.FirstOrDefault(c => string.Equals(c.Token, want, StringComparison.OrdinalIgnoreCase))
+                                ?? Classes[0];
+            }
         }
         catch (Exception ex)
         {
@@ -556,9 +606,12 @@ public sealed class AssistantViewModel : PageViewModel
                     Modified = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm"),
                 });
         }
-        // 首条循环（我的优先）作为默认选中，与原版 active_cycle 行为一致
-        SelectedMyCycle = MyCycles.FirstOrDefault();
-        SelectedSharedCycle = SharedCycles.FirstOrDefault();
+        // 首条循环（我的优先）作为默认选中，与原版 active_cycle 行为一致；
+        //By leewheel 20261230 有上次启用的循环时优先选回它并保持「已启用」状态
+        var active = _cfg.AssistantActiveCycle;
+        SelectedMyCycle = MyCycles.FirstOrDefault(c => c.Name == active) ?? MyCycles.FirstOrDefault();
+        SelectedSharedCycle = SharedCycles.FirstOrDefault(c => c.Name == active) ?? SharedCycles.FirstOrDefault();
+        ActiveCycleName = (SelectedMyCycle?.Name == active || SelectedSharedCycle?.Name == active) ? active : "";
         RefreshCycleButtons();
     }
 
@@ -572,7 +625,7 @@ public sealed class AssistantViewModel : PageViewModel
     public bool CanShowMacros => EffectiveCycle != null;
     public bool CanSharePublish => SelectedMyCycle != null;
     public bool CanAddSharedCycle => SelectedSharedCycle != null;
-    public bool CanSetKeys => SelectedSharedCycle != null;
+    public bool CanSetKeys => EffectiveCycle != null;
     public bool CanRemoveCache => SelectedSharedCycle != null;
     public string ActiveCycleName { get; private set; } = "";
 
@@ -680,7 +733,17 @@ public sealed class AssistantViewModel : PageViewModel
     {
         if (_hk == null) return;
         var c = _cfg;
-        _hk.Apply(c.AssistantToggleKey, c.AssistantSingleKey, c.AssistantStopKey,
+        //By leewheel 20261230 每个循环可单独绑定单发/连发触发键（对齐原版 cycle_keys），留空用全局
+        var burst = c.AssistantToggleKey;
+        var single = c.AssistantSingleKey;
+        var ck = $"{SelectedClass?.Token}/{ActiveCycleName}";
+        if (!string.IsNullOrEmpty(ActiveCycleName) && c.AssistantCycleKeys != null
+            && c.AssistantCycleKeys.TryGetValue(ck, out var pair) && pair != null)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Burst)) burst = pair.Burst.Trim();
+            if (!string.IsNullOrWhiteSpace(pair.Single)) single = pair.Single.Trim();
+        }
+        _hk.Apply(burst, single, c.AssistantStopKey,
             c.AssistantStartKey, c.AssistantPauseKey, c.AssistantPressMode);
     }
 
@@ -719,7 +782,14 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void DoBurstUp() { if (_runner?.Running == true) Stop(); }
 
-    private void DoInsertPause() => Log("插入暂停 " + _cfg.AssistantPauseTime + " 秒");
+    private void DoInsertPause()
+    {
+        //By leewheel 20261230 对齐原版 do_insert_pause：按暂停键插 N 秒暂停（运行中的循环停手，过后自动继续）
+        var sec = Math.Clamp(_cfg.AssistantPauseTime, 1, 600);
+        _runner?.PauseSeconds(sec);
+        Log("插入暂停 " + sec + " 秒");
+        Ui.Toast($"已暂停 {sec} 秒", "info");
+    }
 
     // ---- 循环启停 ----
     private async Task StartAsync()
@@ -737,7 +807,10 @@ public sealed class AssistantViewModel : PageViewModel
                 return Task.CompletedTask;
             }
             var cycle = Cycle.FromIni(path);
-            _runner = new AssistantRunner(_gp, cycle, _keyset, _keyset.Names, new HashSet<int>(),
+            //By leewheel 20261230 键位设置窗口里取消勾选的步骤：持久化读取并传给运行器（跳过这些步）
+            var cycleName = SelectedMyCycle?.Name ?? SelectedSharedCycle?.Name ?? cycle.Name;
+            var disabled = CycleControl.Get(_dataDir, SelectedClass?.Token ?? "", cycleName);
+            _runner = new AssistantRunner(_gp, cycle, _keyset, _keyset.Names, disabled,
                 SelectedClass.Token, m => App.Log.Info("[小助手] " + m));
             //By leewheel 20261230 选项设置页参数生效（对齐原版 cfg interval_ms / hold_ms / background_mode）
             _runner.IntervalSec = Math.Clamp(_cfg.AssistantIntervalMs, 10, 2000) / 1000.0;
@@ -776,10 +849,9 @@ public sealed class AssistantViewModel : PageViewModel
     private void AddCycle()
     {
         if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
-        var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
-        Directory.CreateDirectory(dir);
-        Ui.OpenFolder(dir);
-        Ui.Toast("循环目录已打开：把 .INI 放进去（或点「导入循环」）", "info");
+        //By leewheel 20261230 新增循环打开可视化循环编辑器（对齐原版 _open_cycle_editor），不再只弹目录
+        var ctx = BuildEditorContext(SelectedClass.Cn, "", "", "", "新循环", "");
+        RunCycleEditor(ctx);
     }
 
     private void CopyCycle()
@@ -799,11 +871,92 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void EditCycle()
     {
-        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
-        if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
-        //By leewheel 20261229 用系统默认程序打开 INI（无内置编辑器前的过渡；编辑器后续做）
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(src) { UseShellExecute = true }); }
-        catch (Exception ex) { Ui.Error("打开失败", ex.Message); }
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
+        string path = null, origin = "", initName = "", initDesc = "", text = "";
+        if (SelectedMyCycle != null && File.Exists(SelectedMyCycle.Path))
+        {
+            path = SelectedMyCycle.Path;
+            initName = SelectedMyCycle.Name;
+            initDesc = CycleDesc.Read(path);
+            text = IniText.Read(path);
+        }
+        else if (SelectedSharedCycle != null && _keyset != null)
+        {
+            // 内置脚本 / 共享循环：编辑保存时另存为「我的循环」，不改动原文件
+            var p = _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info);
+            if (p == null || !File.Exists(p)) { Ui.Toast("循环文件缺失", "warn"); return; }
+            origin = "内置脚本";
+            initName = SelectedSharedCycle.Name;
+            initDesc = CycleDesc.Read(p);
+            text = IniText.Read(p);
+        }
+        if (string.IsNullOrEmpty(text)) { Ui.Toast("先选一条循环", "warn"); return; }
+        //By leewheel 20261230 打开可视化循环编辑器（取代原来用系统记事本打开 INI）
+        var ctx = BuildEditorContext(SelectedClass.Cn, path, origin, text, initName, initDesc);
+        RunCycleEditor(ctx);
+    }
+
+    /// <summary>组装循环编辑器入参（键位表 / 技能候选 / 已有循环名 / spell_names）。</summary>
+    private CycleEditorContext BuildEditorContext(string cn, string localPath, string originLabel,
+        string baseText, string initName, string initDesc)
+    {
+        var token = SelectedClass?.Token ?? "";
+        var keys = new Dictionary<string, string>();
+        if (_keyset != null && _keyset.Classes.TryGetValue(token, out var ci))
+        {
+            foreach (var kv in StepInfoMap.FromJson(ci))
+            {
+                var k = kv.Value.Key;
+                if (string.IsNullOrEmpty(k) && kv.Value.Variants != null)
+                    k = kv.Value.Variants.FirstOrDefault(v => !string.IsNullOrEmpty(v.Key))?.Key;
+                if (!string.IsNullOrEmpty(k)) keys[kv.Key] = k;
+            }
+        }
+        var existing = new List<string>();
+        if (_keyset != null)
+            foreach (var c in _keyset.Cycles.Where(c => c.Class == token)) existing.Add(c.Name);
+        var myDir = Path.Combine(_dataDir, "my_cycles", cn);
+        try
+        {
+            if (Directory.Exists(myDir))
+                foreach (var f in Directory.EnumerateFiles(myDir, "*.INI", SearchOption.AllDirectories))
+                    existing.Add(Path.GetFileNameWithoutExtension(f));
+        }
+        catch { }
+        return new CycleEditorContext
+        {
+            ClassCn = cn,
+            ClassToken = token,
+            MyCyclesDir = myDir,
+            LocalPath = localPath ?? "",
+            OriginLabel = originLabel ?? "",
+            BaseText = baseText ?? "",
+            InitName = initName ?? "",
+            InitDesc = initDesc ?? "",
+            KeyBySkill = keys,
+            Names = _keyset?.Names ?? new Dictionary<string, List<int>>(),
+            SkillChoices = keys.Keys.ToList(),
+            ExistingNames = existing,
+            Log = m => Log(m),
+        };
+    }
+
+    /// <summary>打开循环编辑器；保存成功后刷新列表并选中刚保存的循环。</summary>
+    private void RunCycleEditor(CycleEditorContext ctx)
+    {
+        Directory.CreateDirectory(ctx.MyCyclesDir);
+        var owner = System.Windows.Application.Current?.MainWindow;
+        var win = new Views.CycleEditorWindow(owner, ctx);
+        if (win.ShowDialog() != true) return;
+        RefreshCycles();
+        var saved = MyCycles.FirstOrDefault(c =>
+            string.Equals(c.Path, win.SavedPath, StringComparison.OrdinalIgnoreCase));
+        if (saved != null) SelectedMyCycle = saved;
+        else if (!string.IsNullOrEmpty(win.SavedName))
+            SelectedMyCycle = MyCycles.FirstOrDefault(c => c.Name == win.SavedName) ?? SelectedMyCycle;
+        RefreshCycleButtons();
+        OnPropertyChanged(nameof(CanStart));
+        Ui.Toast("已保存循环：" + (win.SavedName ?? ""), "ok");
     }
 
     private void DeleteCycle()
@@ -823,7 +976,12 @@ public sealed class AssistantViewModel : PageViewModel
         var c = EffectiveCycle;
         if (c == null) { Ui.Toast("先选一条循环", "warn"); return; }
         ActiveCycleName = c.Info.Name;
+        //By leewheel 20261230 记住上次启用（职业 + 循环），下次打开小助手自动选回
+        _cfg.AssistantActiveClass = SelectedClass?.Token ?? "";
+        _cfg.AssistantActiveCycle = c.Info.Name;
+        try { App.SettingsStore.Save(_cfg); } catch (Exception ex) { Log("保存启用状态失败：" + ex.Message); }
         RefreshCycles();
+        ApplyHotkeys();   // 该循环若绑定了单独触发键，启用后立刻生效
         StateText = "已启用：" + c.Info.Name;
         OnPropertyChanged(nameof(BottomLeftText));
         Ui.Toast("已启用循环： " + c.Info.Name, "ok");
@@ -848,17 +1006,24 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void ExportCycle()
     {
+        //By leewheel 20261230 对齐原版 do_export_cycle：另存为对话框选路径，按 GB18030 写盘
         var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
         if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
-        //By leewheel 20261229 导出到数据目录（无保存对话框 API 时的稳妥做法：拷到 my_cycles 同目录并打开文件夹）
         try
         {
-            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
-            Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, Path.GetFileName(src));
-            File.Copy(src, dst, true);
-            Ui.OpenFolder(dir);
-            Ui.Toast("已导出： " + dst, "ok");
+            var name = EffectiveCycle?.Info?.Name ?? Path.GetFileNameWithoutExtension(src);
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "导出循环 INI",
+                Filter = "循环文件 (*.INI)|*.INI|所有文件 (*.*)|*.*",
+                FileName = name + ".INI",
+                OverwritePrompt = true,
+            };
+            if (dlg.ShowDialog() != true) return;
+            var text = IniText.Read(src);
+            IniText.WriteGb18030(dlg.FileName, text);
+            Log("已导出循环：" + name + " -> " + dlg.FileName);
+            Ui.Toast("已导出：" + dlg.FileName, "ok");
         }
         catch (Exception ex) { Ui.Error("导出失败", ex.Message); }
     }
@@ -917,27 +1082,51 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void ShowMacros()
     {
-        //By leewheel 20261230 宏管理（对齐原版 do_show_macros + collect_cycle_macros）：
-        //列出当前循环所有 kind=macro 步骤的宏名/键位/步骤/宏体。
+        //By leewheel 20261230 宏管理升级为表格窗口（对齐原版 do_show_macros + collect_cycle_macros）：
+        //  列出当前循环所有 kind=macro 步骤的宏名/键位/对应步骤/宏体，选中看详情，可复制宏体。
         var (cyc, steps) = ResolveCycleSteps();
         if (cyc == null) { Ui.Toast("先选一条循环", "warn"); return; }
-        var lines = new List<string>();
-        var seen = new HashSet<string>();
+        var rows = new List<Views.MacroRow>();
+        var seen = new Dictionary<string, Views.MacroRow>();
         foreach (var st in cyc.Steps)
         {
-            var skill = st.Skill;
-            if (!steps.TryGetValue(skill, out var info) || info.Kind != "macro") continue;
-            var name = info.MacroName ?? "";
-            var body = info.Body ?? "";
+            var skill = st.Skill ?? "";
+            string name = "", body = "", key = "—";
+            if (steps.TryGetValue(skill, out var info))
+            {
+                var eff = StepResolver.Resolve(cyc, info, skill);
+                if (eff?.Kind != "macro") continue;
+                name = eff.MacroName ?? "";
+                body = eff.Body ?? "";
+                if (!string.IsNullOrEmpty(eff.Key)) key = eff.Key;
+            }
+            else if (skill.StartsWith("(宏)"))
+            {
+                name = skill.Substring(3).Trim();
+                var mn = name;
+                if (!cyc.Macros.TryGetValue(mn, out body)) cyc.Macros.TryGetValue(skill, out body);
+                body ??= "";
+            }
+            else continue;
             if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(body)) continue;
-            var key = name + "|" + body;
-            if (!seen.Add(key)) continue;
-            lines.Add($"宏：{name}   键位：{info.Key ?? "-"}   步骤：{skill}\n{body}\n");
+            var k = name + "|" + body;
+            if (seen.TryGetValue(k, out var row))
+            {
+                if (!row.Steps.Contains(skill)) row.Steps += "、" + skill;
+                continue;
+            }
+            row = new Views.MacroRow
+            {
+                Name = string.IsNullOrEmpty(name) ? (string.IsNullOrEmpty(key) ? "（未命名宏）" : key) : name,
+                Key = key,
+                Steps = skill + "（#" + st.Num + "）",
+                Body = body,
+            };
+            seen[k] = row;
+            rows.Add(row);
         }
-        if (lines.Count == 0)
-            Ui.Info("宏管理", $"「{cyc.Name}」当前不需要宏：所有步骤都直接绑定到技能/物品/动作，无需宏。");
-        else
-            Ui.Info("宏管理 - " + cyc.Name, string.Join("\n", lines));
+        var win = new Views.MacrosWindow(System.Windows.Application.Current?.MainWindow, cyc.Name, rows);
+        win.ShowDialog();
     }
 
     private void SharePublish()
@@ -977,12 +1166,40 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void SetKeys()
     {
-        //By leewheel 20261230 设置键位（对齐原版 do_show_keys 的键位表展示部分）：列出选中循环的键位表。
-        var (cyc, steps) = ResolveCycleSteps();
-        if (cyc == null) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
-        var lines = steps.Select(kv => $"{kv.Key,-14} {kv.Value.Key ?? "-",-8} {kv.Value.Kind ?? "-"}").ToList();
-        Ui.Info("设置键位 - " + (SelectedSharedCycle?.Name ?? cyc.Name),
-            lines.Count == 0 ? "该循环无键位条目" : string.Join("\n", lines));
+        //By leewheel 20261230 键位设置窗口（对齐原版 do_show_keys）：启用/禁用步骤（持久化+立即生效）、
+        //  每条循环的单发/连发触发键、实际/期望键位显示与双击修改（写 CoAKeyData.lua）。
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
+        var c = EffectiveCycle;
+        if (c == null) { Ui.Toast("先选一条循环", "warn"); return; }
+        var path = SelectedMyCycle?.Path ?? (_keyset?.FindCycleFile(_dataDir, c.Info));
+        if (path == null || !File.Exists(path)) { Ui.Toast("找不到循环文件", "warn"); return; }
+
+        var ctx = new KeySettingsContext
+        {
+            ClassCn = SelectedClass.Cn,
+            ClassToken = SelectedClass.Token,
+            ClassIndex = SelectedClass.Index,
+            CycleName = SelectedMyCycle?.Name ?? SelectedSharedCycle?.Name ?? c.Info.Name,
+            CyclePath = path,
+            DataDir = _dataDir,
+            ClientDir = ClientDir,
+            Keyset = _keyset,
+            Names = _keyset?.Names ?? new Dictionary<string, List<int>>(),
+            Cfg = _cfg,
+            SaveCfg = () =>
+            {
+                try { App.SettingsStore.Save(_cfg); }
+                catch (Exception ex) { Log("保存设置失败：" + ex.Message); }
+            },
+            Prompt = (t, l, i) => Ui.Prompt(t, l, i),
+            OnDisabledChanged = set => _runner?.SetDisabled(set),
+            Log = m => Log(m),
+            OriginLabel = SelectedMyCycle != null ? "我的循环" : "内置脚本：可设置键位/勾选步骤，编辑会另存为我的循环",
+        };
+        var win = new Views.KeySettingsWindow(System.Windows.Application.Current?.MainWindow, ctx);
+        win.ShowDialog();
+        ApplyHotkeys();
+        OnPropertyChanged(nameof(BottomLeftText));
     }
 
     private void RemoveCache()

@@ -198,6 +198,9 @@ const SERVER_WORDS = {
     gmGmLevels: ["普通玩家", "监督者", "游戏管理员", "管理员"],
     gmJournal: "操作日志", gmJournalEmpty: "本国度暂无操作记录。", gmDone: "已完成", gmFailed: "已拒绝",
     gmConfirm: (what, who) => what + " —— " + who + "？", gmBanned: "已封禁", gmMuted: "已禁言", gmSent: "已发送：",
+    //By leewheel 20261230 补齐上游 3.7 新增中文词条：保存全服数据的确认与大服卡顿提示
+    gmSaveConfirm: "在人数多的国度，保存全服数据可能会让世界卡住几十秒。要继续吗？",
+    gmSaveSent: "已发送，但世界服务器还没有回应：保存可能仍在进行，请不要重复点击。",
     gmOffTools: "GM 工具已在 面板配置文件 中关闭（GM工具开关）。",
   
     gmAdminConfirm: name => "确定把 " + name + " 创建为管理员吗？它将拥有本服的全部权限，包括你的权限。",
@@ -270,6 +273,8 @@ const SERVER_WORDS = {
 const SERVER_VISITOR_WORDS = {
   en: { srvOff: "Measuring is off: only the state of the moment is shown.", gmOffTools: "The GM tools are turned off." },
   fr: { srvOff: "La mesure est coupée : seul l'état du moment s'affiche.", gmOffTools: "Les outils MJ sont coupés." },
+  //By leewheel 20261230 补齐中文词表：访客页的服务器提示（公开页面不带配置项名）
+  zh: { srvOff: "统计已关闭：只显示当前状态。", gmOffTools: "GM 工具已关闭。" },
 };
 const SW = () => {
   const words = SERVER_WORDS[lang] || SERVER_WORDS.en, tips = typeof TIPS === "object" && TIPS;

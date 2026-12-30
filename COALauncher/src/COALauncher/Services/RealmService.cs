@@ -106,8 +106,10 @@ public sealed class RealmService
         },
         new()
         {
-            Key = "living", Id = 5, Name = "Malfurion", Prefix = "rndlv", Step = 4, DefaultBots = 1000,
-            Description = "鲜活世界服：空角色库开局，自营经济与拍卖行曲线，1000 机器人。",
+            //By leewheel 20261230 按老大指定的机器人配置模板恢复鲜活初始人数。
+            Key = "living", Id = 5, Name = "Malfurion", Prefix = "rndlv", Step = 4, DefaultBots = 500,
+            Description = "鲜活世界服：空角色库开局，自营经济与拍卖行曲线，默认 500 机器人。",
+            //End By leewheel
             Keys = new()
             {
                 ["playerbots.conf"] = new() { ["AiPlayerbot.CoaFreshStart.Enable"] = "1", ["AiPlayerbot.CoaEconomy.LaunchCurve.Enable"] = "1" },

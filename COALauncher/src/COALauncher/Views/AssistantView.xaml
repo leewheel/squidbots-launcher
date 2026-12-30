@@ -522,15 +522,15 @@
               <TextBlock Grid.Row="0" Grid.Column="2" Text="按住时长 (ms)" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
               <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding HoldMs, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="1" Grid.Column="0" Text="连发键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
-              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ToggleKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ToggleKey, UpdateSourceTrigger=PropertyChanged}" local:HotkeyCapture.Enabled="True" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="1" Grid.Column="2" Text="单发键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
-              <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding SingleKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding SingleKey, UpdateSourceTrigger=PropertyChanged}" local:HotkeyCapture.Enabled="True" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="2" Grid.Column="0" Text="中止键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
-              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding StopKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding StopKey, UpdateSourceTrigger=PropertyChanged}" local:HotkeyCapture.Enabled="True" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="2" Grid.Column="2" Text="启动热键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
-              <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding StartKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding StartKey, UpdateSourceTrigger=PropertyChanged}" local:HotkeyCapture.Enabled="True" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="3" Grid.Column="0" Text="插入暂停键" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
-              <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PauseKey, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
+              <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PauseKey, UpdateSourceTrigger=PropertyChanged}" local:HotkeyCapture.Enabled="True" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
               <TextBlock Grid.Row="3" Grid.Column="2" Text="暂停时间 (秒)" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
               <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding PauseTime, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"/>
             </Grid>
@@ -635,6 +635,7 @@
                      Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource StrokeStrong}" Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"
                      FontFamily="Consolas"/>
             <Button Content="查询" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding QueryParamCommand}"/>
+            <Button Content="全部参数表…" Style="{StaticResource BtnGhost}" Margin="8,0,0,0" Command="{Binding AllParamsCommand}"/>
             <TextBlock Text="{Binding QueryResult}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}" Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
         </StackPanel>
@@ -668,7 +669,7 @@
           <StackPanel>
             <TextBlock Text="① 首次使用" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
             <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
-                       Text="1. 到「选项设置」填魔兽世界客户端目录，点「部署插件」把 CoA 插件拷进 Interface\AddOns；&#10;2. 用启动器「开始游戏」进世界，角色停在有人物的服务端；&#10;3. 回到「循环管理」点「刷新进程」选中 Ascension.exe（或 CoA64.exe）→「连接」；&#10;4. 左侧选职业，右侧选循环 →「启用循环」→「启动」；按 F9 连发、F8 单发、F11 中止。"/>
+                       Text="1. 到「选项设置」填魔兽世界客户端目录，点「部署插件」把 CoAAssistant 插件拷进 Interface\AddOns\CoAAssistant；&#10;2. 用启动器「开始游戏」进世界，角色停在有人物的服务端；&#10;3. 回到「循环管理」点「刷新进程」选中 Ascension.exe（或 CoA64.exe）→「连接」；&#10;4. 左侧选职业，右侧选循环 →「启用循环」→「启动」；按 F9 连发、F8 单发、F11 中止。"/>
             <TextBlock Text="② 循环是怎么跑的" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
             <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
                        Text="循环是一份 .INI：每行一个技能，自上而下匹配。引擎每 100ms 读一次游戏共享内存里的 GameParams（血量、目标、距离、CD、光环…），从上往下找第一个「条件成立且技能可用」的步骤发键，命中即停。所以循环顺序就是优先级顺序 —— 保命放最前，爆发中间，填充最后。"/>

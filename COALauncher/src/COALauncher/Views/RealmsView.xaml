@@ -51,7 +51,7 @@
                   <CheckBox Content="跟随启动" Style="{StaticResource Switch}" IsChecked="{Binding MainAutostart}" VerticalAlignment="Center" Margin="0,0,14,0"
                             ToolTip="开：一键开服同时启动主服世界服务器。关：一键开服只启动 MySQL、登录服务器和勾了「跟随启动」的国度，不再启动主服世界服务器（至少要有一个国度勾了跟随启动，否则仍会启动主服）。"/>
                   <!--End By leewheel-->
-                  <CheckBox Content="省电模式" Style="{StaticResource Switch}" IsChecked="{Binding MainEcoOn}" VerticalAlignment="Center" ToolTip="连续 10 分钟无真人玩家时机器人自动休眠；一有玩家上线立即恢复"/>
+                  <CheckBox Content="省电模式" Style="{StaticResource Switch}" IsChecked="{Binding MainEcoOn}" VerticalAlignment="Center" ToolTip="旧版按启动器巡检周期请求机器人降载与恢复，不提供实际生效回执"/>
                 </StackPanel>
               </Grid>
               <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -97,12 +97,16 @@
                         <TextBlock Style="{StaticResource Small}">
                           <Run Text="{Binding PortText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding BotsText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
                         </TextBlock>
-                        <TextBlock Text="省电休眠中" Style="{StaticResource Small}" Foreground="{DynamicResource AccentText}" Visibility="{Binding EcoAsleep, Converter={StaticResource BoolVis}}"/>
+                        <!--By leewheel 20261230 显示核心回执或等待原因，不把写入文件视作运行状态。-->
+                        <TextBlock Text="{Binding EcoDetail}" Style="{StaticResource Small}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap"/>
+                        <!--End By leewheel-->
                       </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                       <CheckBox Content="跟随启动" Style="{StaticResource Switch}" IsChecked="{Binding Autostart}" VerticalAlignment="Center" ToolTip="主服世界服启动时（包括手动从脚本拉起）自动跟着启动此国度"/>
-                      <CheckBox Content="省电模式" Style="{StaticResource Switch}" IsChecked="{Binding EcoOn}" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="连续 10 分钟无真人玩家时让此国度的机器人休眠，有真人上线立即恢复"/>
+                      <!--By leewheel 20261230 省电只调节机器人，玩法刷新不受此开关控制。-->
+                      <CheckBox Content="自动省电" Style="{StaticResource Switch}" IsChecked="{Binding EcoOn}" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="连续 10 分钟无人时给远处机器人降载，不降低地图或战斗的刷新率。以卡片上的运行确认状态为准。"/>
+                      <!--End By leewheel-->
                     </StackPanel>
                   </Grid>
                   <WrapPanel Grid.Row="1" Margin="0,14,0,0">

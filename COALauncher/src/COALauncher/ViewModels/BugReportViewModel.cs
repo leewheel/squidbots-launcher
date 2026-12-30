@@ -116,9 +116,12 @@ public sealed class BugReportViewModel : PageViewModel
         private bool _expanded;
 
         public string Code { get; init; } = "";
-        public string Title { get; init; } = "";
+        //By leewheel 20261230 标题/单号允许刷新后回填（服务端返回的标题、单号可能补上本地缺失的值）
+        private string _title = "";
+        private int _serverId;
+        public string Title { get => _title; set => Set(ref _title, value); }
         public string CreatedText { get; init; } = "";
-        public int ServerId { get; init; }
+        public int ServerId { get => _serverId; set => Set(ref _serverId, value); }
 
         /// <summary>剩余冷却秒数，0 表示可刷新</summary>
         public int Cooldown
@@ -304,6 +307,9 @@ public sealed class BugReportViewModel : PageViewModel
             }
             row.StatusText = string.IsNullOrWhiteSpace(it.StatusText) ? it.Status : it.StatusText;
             row.StatusTone = it.Status;
+            //By leewheel 20261230 用服务端返回的标题/单号回填，保证界面「编号 → 标题」始终对得上
+            if (!string.IsNullOrWhiteSpace(it.Title)) row.Title = it.Title;
+            if (it.Id > 0 && it.Id != row.ServerId) row.ServerId = it.Id;
             //By leewheel 20261230 摘要优先级：管理员写的处理说明 > 最新一条处理进展 > 空。
             // 以前只取 fix_note，管理员只加进展没写说明时列表就一片空白，
             // 而状态文案又写着「具体见处理说明」，玩家自然找不到说明在哪。

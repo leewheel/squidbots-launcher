@@ -1,0 +1,95 @@
+<Window x:Class="COALauncher.Views.AllParamsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="全部参数表" Width="860" Height="620" MinWidth="700" MinHeight="480"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource BgBase}" Icon="Assets/app.ico"
+        FontFamily="Microsoft YaHei UI" FontSize="12.5"
+        TextOptions.TextFormattingMode="Ideal" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style x:Key="CellHead" TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{DynamicResource PanelAlt}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StrokeSoft}"/>
+      <Setter Property="BorderThickness" Value="0,0,1,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style x:Key="CellText" TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="8,0,8,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid Margin="18,14,18,14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock Text="全部参数表" FontSize="16" FontWeight="SemiBold"
+                 Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
+      <TextBlock x:Name="TxtCount" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
+                 Margin="12,0,0,0" VerticalAlignment="Bottom"/>
+    </StackPanel>
+
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,10" Margin="0,12,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="搜索（分组 / 编号 / 含义）" Foreground="{DynamicResource TextTertiary}"
+                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <TextBox x:Name="EdSearch" Grid.Column="1" Style="{StaticResource Input}" Height="32"
+                 TextChanged="OnSearchChanged"/>
+        <Button x:Name="BtnRefresh" Grid.Column="2" Content="刷新当前值" Style="{StaticResource BtnGhost}"
+                Margin="10,0,0,0" Click="OnRefresh"/>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="1" Margin="0,10,0,0">
+      <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False"
+                SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+                GridLinesVisibility="None" RowHeight="28"
+                Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
+                RowBackground="{DynamicResource SurfaceDeep}" AlternatingRowBackground="{DynamicResource SurfaceAlt}"
+                CellStyle="{StaticResource CellText}" ColumnHeaderStyle="{StaticResource CellHead}"
+                MouseDoubleClick="OnGridDoubleClick">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="分组" Width="170" Binding="{Binding Group}"/>
+          <DataGridTextColumn Header="编号" Width="70" Binding="{Binding Id}"/>
+          <DataGridTextColumn Header="含义" Width="*" Binding="{Binding Name}"/>
+          <DataGridTextColumn Header="当前值" Width="100" Binding="{Binding Value}"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <Grid Grid.Row="3" Margin="0,12,0,0">
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
+                 VerticalAlignment="Center"
+                 Text="双击任意行复制 Param[编号]（条件表达式里直接粘贴使用）"/>
+      <Button Content="关闭" Style="{StaticResource BtnPrimary}" Width="104" HorizontalAlignment="Right"
+              IsCancel="True" Click="OnClose"/>
+    </Grid>
+  </Grid>
+</Window>

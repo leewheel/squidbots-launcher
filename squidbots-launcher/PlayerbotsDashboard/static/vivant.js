@@ -351,7 +351,32 @@ const VIVANT_WORDS = {
     stuckList: "卡住的机器人", noStuck: "没有机器人卡住。", since: "自", tickChart: "tick（毫秒），6 小时", botsChart: "在线机器人，6 小时", curveWait: "曲线随读数自己生长：这一页打开时每 5 分钟一个点。",
     actionsSoon: "对机器人的指令（停止、恢复、召唤、解卡）会随模块一起到来，通过世界控制台执行。",
   
-    bgBought: (p, shop) => "今日购买的荣誉装备：" + p + " 场模拟战场" + (shop === null ? "" : "，" + shop + " 次荣誉轮次（真实战场）"),},
+    bgBought: (p, shop) => "今日购买的荣誉装备：" + p + " 场模拟战场" + (shop === null ? "" : "，" + shop + " 次荣誉轮次（真实战场）"),
+    //By leewheel 20261230 补齐上游 3.7 新增中文词条（36 条）：竞技场目标/在线、等级分布、人口新血、副本清理判定、团队副本安排
+    arenaGoal: (p, m) => p !== "0" ? "参加竞技场的机器人（正在对战或排队）：服务器目标是 " + p + " % 的机器人" + (m ? "，最多 " + m + " % 的在线 60 级机器人。" : "。") : "目标 0%：机器人之间不进行 2v2 或 3v3 对战；机器人队伍仍会与玩家对战。",
+    arenaNow: (n, p) => "当前在竞技场：" + n + " 个机器人，占在线机器人的 " + p + " %。",
+    bgBracket: "战场等级段", bossSkipped: n => "跳过 " + n + " 个首领",
+    skippedWhy: { unreachable: "无法到达", player: "玩家要求" },
+    clearOf: n => "可判断的 " + n + " 次运行中", clearNone: "这些副本无法给出该信息",
+    clearHelp: "已通关：最后一个首领已倒下。显示为短横线：游戏无法判断，例如队伍中途进入只打掉部分区域，或开始运行时首领已死亡。",
+    countedAgo: t => t + " 前统计",
+    dayHead: "今日：", dayRuns: (t, n) => "今日副本 " + t + " 次", dayRaid: r => "团队副本 " + r + " 次",
+    dayBg: (t, n) => "今日战场 " + t + " 场", dayTop: (t, n) => "今日 60 级机器人新增 " + t + " 个",
+    pctName: { p10: "10% 的机器人处于该等级或以下", p50: "半数机器人处于该等级或以下", p90: "90% 的机器人处于该等级或以下" },
+    people: "新血", peopleOn: "在线", peopleOff: "储备中",
+    peopleMade: (n, d) => "自开服以来共有 " + n + " 个角色从 1 级重新开始" + (d === null ? "" : "，最近一天 " + d + " 个"),
+    peopleProtected: n => n + " 个受保护、永不替换（例如与玩家关联的）",
+    peopleRecycled: (n, d) => n + " 个练到 60 级并被替换，今日 " + d + " 个",
+    perfNone: "未统计（性能监控未开启）",
+    raidDaily: "每晚", raidNights: d => "已进行：" + d, raidDays: (d, h) => "计划：" + d + h,
+    raidGroups: (a, h) => "队伍：" + a + " · " + h,
+    spreadTitle: "机器人等级分布（逐日）", spreadHelp: "至少玩过一次的机器人（不论在线与否）。每天一个点，保留 90 天。",
+    spreadGroups: { to19: "1-19 级", to39: "20-39 级", to59: "40-59 级", cap: "60 级" },
+    spreadOld: { to19: "1-20 级", to39: "21-40 级" }, spreadMerged: "41-60 级",
+    spreadSplit: day => day + " 之前的统计没有单独区分 60 级，且分段高了一级（1-20、21-40、41-60）。",
+    spreadLow: p => "只有 " + p + " % 的机器人低于 20 级：新玩家遇到的同等级机器人很少。",
+    spreadShare: p => p + " %", spreadWeek: (n, days) => (n > 0 ? "+" : "") + num(n) + "，共 " + days + " 天",
+    waiting: what => "正在等待第一次统计（" + what + "）：服务器在页面请求后写入，通常两分钟内完成。",},
 };
 const bgName = (w, name) => (w.bgNames || {})[name] || name;     // the server gives the English one
 // A visitor of the public page is never told what to set on the server: same facts, no option nor file name.
@@ -366,6 +391,12 @@ const VISITOR_WORDS = {
     raidsNone: "Pas encore de raid du soir cette semaine.", perfOff: "Pas de coût par stratégie sur ce royaume.", soulsOff: "Les âmes sont coupées sur ce royaume.",
     capNone: "Rien de noté pour l’instant sur les places des capitales (une fois par heure).", enchNone: "Rien de noté pour l’instant sur les enchanteurs (une fois par heure).",
     logHelp: "Les dernières lignes du serveur, relues toutes les 15 s.", noLog: "Rien à montrer ici.", perfNone: "non mesuré", files: {} },
+  //By leewheel 20261230 补齐中文词表：访客页的世界生活提示（公开页面不带配置项名）
+  zh: { waiting: () => "正在等待第一次统计。", missing: "这里暂时还没有数据。", buysNone: "还没有采购记录。",
+    catchOff: "已关闭追赶：机器人按正常速度升级。", lootOff: "还没有掉落记录。", simOff: "模拟副本已关闭。",
+    raidsNone: "本周还没有晚间团队副本。", perfOff: "本国度没有按策略的开销统计。", soulsOff: "本国度已关闭灵魂系统。",
+    capNone: "主城广场暂时还没有记录（每小时一次）。", enchNone: "附魔师暂时还没有记录（每小时一次）。",
+    logHelp: "服务器最新日志，每 15 秒重读一次。", noLog: "这里没有可显示的内容。", perfNone: "未统计", files: {} },
 };
 // The shared page: the sentences above, given back by the server to a signed-in administrator only (access.js, /tips).
 let TIPS = null;

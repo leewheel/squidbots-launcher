@@ -40,7 +40,8 @@ public sealed class Cycle
 
     public static Cycle FromIni(string path)
     {
-        var text = System.IO.File.ReadAllText(path, Encoding.UTF8);
+        //By leewheel 20261230 读循环 INI 走 IniText（UTF-8/GB18030 自动识别），编辑器另存的 GB18030 循环才不会乱码
+        var text = IniText.Read(path);
         var ini = ParseIniSections(text);
         var special = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "MACROS", "IDMAP-USER", "IDMAP", "IDMAP2", "IDMAP-USER2" };
         var names = ini.Keys.Where(s => !special.Contains(s)).ToList();
@@ -231,11 +232,11 @@ public static class CycleDesc
         try
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "";
-            using var sr = new StreamReader(path, Encoding.UTF8);
-            for (int i = 0; i < 5; i++)
+            //By leewheel 20261230 同样走 IniText：GB18030 的循环说明也要能读出来
+            var lines = IniText.Read(path).Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < Math.Min(5, lines.Length); i++)
             {
-                var line = sr.ReadLine();
-                if (line == null) break;
+                var line = lines[i];
                 if (line.StartsWith("Desc=", StringComparison.OrdinalIgnoreCase))
                     return line.Substring(5).Trim();
             }

@@ -143,6 +143,15 @@ public static class CliCommandRunner
             case "set": return await SetConfAsync(app, a).ConfigureAwait(false);
             case "config-sync": return await ConfigSyncAsync(app, a).ConfigureAwait(false);
             case "exec": return await ExecAsync(app, a).ConfigureAwait(false);
+            //By leewheel 20261230 兼容旧快捷脚本，仅修改鲜活自动省电偏好。
+            case "eco":
+                if (a.Get("target", "living") != "living") throw new InvalidOperationException("此命令只支持鲜活世界。");
+                var enabled = a.Get("enabled", "");
+                if (!bool.TryParse(enabled, out var ecoOn)) throw new InvalidOperationException("请传入 --enabled true 或 false。");
+                await app.Eco.SetEnabledAsync("living", ecoOn).ConfigureAwait(false);
+                var eco = app.Eco.StatusOf("living");
+                return new JsonObject { ["ok"] = true, ["saved"] = true, ["enabled"] = eco.On, ["asleep"] = eco.Asleep, ["status"] = eco.Detail };
+            //End By leewheel
             case "gate": return await GateAsync(app, a).ConfigureAwait(false);
             case "selftest-base": return SelfTestBase(app);
             default:
@@ -163,6 +172,9 @@ public static class CliCommandRunner
                 "start   --target <mysql|auth|main|all|国度key[,...]> [--timeout 1200]  启动指定服务或国度（自动确保 mysql/auth 先就绪）",
                 "stop    --target <mysql|auth|main|all|国度key[,...]> [--timeout 360]   优雅停止指定服务或国度",
                 "restart --target <main|国度key>                              先停后起",
+                //By leewheel 20261230 记录只保存偏好、不伪造生效回执的命令。
+                "eco     --target living --enabled <true|false>                保存鲜活自动省电偏好并查询实际运行状态",
+                //End By leewheel
                 "get     --target <main|国度key> [--file worldserver.conf] [--key X]     读取配置值",
                 "set     --target <main|国度key> --file F --key K --value V [--kind raw|quoted] [--persist true]  修改配置项（自动备份，国度同步 settings.json）",
                 "set     --target <main|国度key> --json '{\"worldserver.conf\":{\"K\":\"V\"}}'   批量改配置（可选 --kinds '{\"K\":\"quoted\"}'）",
