@@ -17,7 +17,7 @@ namespace COALauncher.Services;
 
 //By leewheel 20261214 BUG 反馈（对齐原版 launcher/src/bug-report.cjs）：
 // 1) 收集环境信息（启动器/服务端/客户端/系统/最近崩溃）；
-// 2) 打一个 zip：BUG信息.txt、环境信息.json、截图\、日志\（日志尾部）；
+// 2) 打一个 zip：BUG信息.txt、环境信息.json、截图\、日志\（主服+每个国度的完整 logs 整目录）；
 // 3) 以 multipart 上传到 BUG 服务，字段名与服务端约定一致，product 固定 COA。
 // 另外保留「只打包不上传」的用法，服务器连不上时玩家可以直接把 zip 发出来。
 public sealed class BugReportService
@@ -29,7 +29,6 @@ public sealed class BugReportService
     //By leewheel 20261230 老大要求：接收服务器连不上时，弹窗不暴露任何服务器信息
     //（地址/端口/异常详情/状态码/响应体一律不显示），只给这一句提示
     public const string ServerFaultText = "BUG提交服务器故障，暂时可不用，请稍后再试";
-    private const long MaxLogTail = 2 * 1024 * 1024;
     private const long MaxShotBytes = 20 * 1024 * 1024;
     //By leewheel 20261231 老大要求：BUG 提交收集客户端 WTF（键位/宏/插件配置，实测仅几 MB）
     //  与 Client\Errors 当天的崩溃文件（Crash.txt/.dmp，单个几百 KB）。防呆上限：
@@ -37,6 +36,10 @@ public sealed class BugReportService
     private const long MaxWtfFileBytes = 20 * 1024 * 1024;
     private const long MaxWtfTotalBytes = 80L * 1024 * 1024;
     private const long MaxErrorFileBytes = 50 * 1024 * 1024;
+    //By leewheel 20261231 老大拍板：服务端日志整目录全打包（主服 + 国度），不挑文件。
+    //  防呆只兜底：单文件 50MB / 日志总量 300MB，超限跳过并写进 附件说明.txt。
+    private const long MaxServerLogFileBytes = 50 * 1024 * 1024;
+    private const long MaxLogTotalBytes = 300L * 1024 * 1024;
 
     private readonly AppServices _app;
 
@@ -73,6 +76,11 @@ public sealed class BugReportService
         //By leewheel 20261231 老大要求：BUG 包附带客户端 WTF 与当天 Errors（数量统计进 Env）
         public bool HasClientWtf { get; set; }
         public int TodayErrorFiles { get; set; }
+        //End By leewheel
+        //By leewheel 20261231 老大实测反馈 bug_337：反馈包里只有主服 coa 的日志，玩家实际游玩的国度
+        //  （如 WCR = reborn，RealmID 3）日志完全没进包，无法回放现场。
+        //  老大拍板：不做任何挑选/推断，把整个 logs 全打包回来（主服 + 每个国度），附清单进 Env。
+        public List<string> RealmLogs { get; set; } = new();
         //End By leewheel
         public List<string> RecentCrashes { get; set; } = new();
     }
@@ -314,26 +322,46 @@ public sealed class BugReportService
             catch { /* 单张失败不影响整包 */ }
         }
 
+        //By leewheel 20261231 老大拍板：别再挑文件，把整个 logs 全打包回来。
+        //  bug_337 实测：原来只收主服 4 份日志尾部，玩家玩的国度（WCR=reborn）日志没进包，没法回放现场。
+        //  现在收：主服 Server\logs 整目录 + Server\Crashes + 每个国度 Royaumes\<key>\Logs 整目录。
+        //  目录名：日志\主服、日志\主服崩溃、日志\国度-<key>；防呆只兜底（单文件 50MB / 总量 300MB）。
+        var skipped = new List<string>();
         if (includeLogs)
         {
-            var logs = Path.Combine(_app.Paths.ServerDir, "logs");
-            foreach (var name in new[] { "Server.log", "Errors.log", "launcher-world.log", "Playerbots.log" })
-                CopyTail(Path.Combine(logs, name), Path.Combine(logDir, name), MaxLogTail);
-            try
+            long total = 0;
+            var mainLogs = Path.Combine(_app.Paths.ServerDir, "logs");
+            if (Directory.Exists(mainLogs))
             {
-                var today = DateTime.Today;
-                var crashes = Directory.Exists(logs)
-                    ? Directory.GetFiles(logs).Where(f => (f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase))
-                                                         && File.GetLastWriteTime(f).Date == today).Take(2).ToList()
-                    : new List<string>();
-                if (crashes.Count > 0)
+                var copied = CopyDirAll(mainLogs, Path.Combine(logDir, "主服"), skipped,
+                    MaxServerLogFileBytes, "主服logs", total);
+                total += copied;
+                if (copied == 0) try { Directory.Delete(Path.Combine(logDir, "主服"), true); } catch { }
+                else env.RealmLogs.Add("主服");
+            }
+            var mainCrashes = Path.Combine(_app.Paths.ServerDir, "Crashes");
+            if (Directory.Exists(mainCrashes))
+            {
+                var copied = CopyDirAll(mainCrashes, Path.Combine(logDir, "主服崩溃"), skipped,
+                    MaxServerLogFileBytes, "主服Crashes", total);
+                total += copied;
+                if (copied == 0) try { Directory.Delete(Path.Combine(logDir, "主服崩溃"), true); } catch { }
+            }
+            var realmsRoot = Path.Combine(_app.Paths.ServerDir, "Royaumes");
+            if (Directory.Exists(realmsRoot))
+            {
+                foreach (var dir in Directory.GetDirectories(realmsRoot).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
                 {
-                    var dir = Path.Combine(logDir, "崩溃报告");
-                    Directory.CreateDirectory(dir);
-                    foreach (var file in crashes) File.Copy(file, Path.Combine(dir, Path.GetFileName(file)), true);
+                    var realmLogs = Path.Combine(dir, "Logs");
+                    if (!Directory.Exists(realmLogs)) continue;
+                    var key = Path.GetFileName(dir);
+                    var target = Path.Combine(logDir, "国度-" + key);
+                    var copied = CopyDirAll(realmLogs, target, skipped, MaxServerLogFileBytes, "国度" + key, total);
+                    total += copied;
+                    if (copied == 0) try { Directory.Delete(target, true); } catch { }
+                    else env.RealmLogs.Add(key);
                 }
             }
-            catch { /* 崩溃报告可选 */ }
         }
         else
         {
@@ -342,14 +370,13 @@ public sealed class BugReportService
 
         //By leewheel 20261231 老大要求1：客户端 WTF 一起打包（键位/宏/插件设置都在里面，定位问题必需）
         //  强制附带（不给选）；超限的文件跳过并在 WTF附件说明.txt 里记录原因。
-        var wtfSkipped = new List<string>();
-        if (includeLogs) CopyClientWtf(Path.Combine(temp, "客户端WTF"), wtfSkipped);
+        if (includeLogs) CopyClientWtf(Path.Combine(temp, "客户端WTF"), skipped);
         // 老大要求2：Client\Errors 只收当天的错误文件（Crash.txt / .dmp），非当天的不要。
-        if (includeLogs) CopyTodayClientErrors(Path.Combine(temp, "客户端错误"), wtfSkipped);
-        if (wtfSkipped.Count > 0)
+        if (includeLogs) CopyTodayClientErrors(Path.Combine(temp, "客户端错误"), skipped);
+        if (skipped.Count > 0)
         {
             try { File.WriteAllText(Path.Combine(temp, "附件说明.txt"),
-                "以下文件因超过大小上限未打包：\n" + string.Join("\n", wtfSkipped), new UTF8Encoding(true)); }
+                "以下文件未打包进附件（超过大小上限或复制失败）：\n" + string.Join("\n", skipped), new UTF8Encoding(true)); }
             catch { }
         }
         //End By leewheel
@@ -405,6 +432,12 @@ public sealed class BugReportService
         sb.AppendLine($"  客户端WTF : {(env.HasClientWtf ? "已附在包内「客户端WTF」目录" : "未找到 WTF 目录")}");
         sb.AppendLine($"  当天错误  : {(env.TodayErrorFiles > 0 ? $"已附 {env.TodayErrorFiles} 个当天文件在包内「客户端错误」目录" : "当天没有客户端错误文件")}");
         //End By leewheel
+        //By leewheel 20261231 服务端日志整目录全打包：主服 + 每个国度的完整 logs（老大拍板，不挑文件）
+        var realmKeys = env.RealmLogs.Where(x => x != "主服").ToList();
+        sb.AppendLine($"服务端日志 : {(env.RealmLogs.Count > 0
+            ? $"已整包附带（主服 + {realmKeys.Count} 个国度：{string.Join("、", realmKeys)}）在包内「日志」目录"
+            : "未找到服务端日志")}");
+        //End By leewheel
         if (env.RecentCrashes.Count > 0)
         {
             sb.AppendLine();
@@ -414,18 +447,46 @@ public sealed class BugReportService
         return sb.ToString();
     }
 
-    private static void CopyTail(string source, string target, long maxBytes)
+    //By leewheel 20261231 服务端日志整目录复制（保留相对结构），老大拍板：整个 logs 全打包，不挑文件。
+    //  防呆只兜底：单文件 perFileMax / 全包日志总量 MaxLogTotalBytes，超限跳过并记入 skipped。
+    //  复制失败的文件也记入 skipped（不影响整包）。返回实际复制的字节数。
+    private static long CopyDirAll(string source, string targetDir, List<string> skipped,
+        long perFileMax, string tag, long totalBefore)
     {
+        long copied = 0;
         try
         {
-            if (!File.Exists(source)) return;
-            using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var start = Math.Max(0, input.Length - maxBytes);
-            input.Seek(start, SeekOrigin.Begin);
-            using var output = File.Create(target);
-            input.CopyTo(output);
+            if (!Directory.Exists(source)) return 0;
+            var all = totalBefore;
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var info = new FileInfo(file);
+                    var rel = Path.GetRelativePath(source, file);
+                    if (info.Length > perFileMax)
+                    {
+                        skipped.Add($"[{tag}] {rel}（{info.Length / 1048576.0:0.0} MB 超过单文件上限）");
+                        continue;
+                    }
+                    if (all + copied + info.Length > MaxLogTotalBytes)
+                    {
+                        skipped.Add($"[{tag}] {rel}（日志总量超上限，未打包）");
+                        continue;
+                    }
+                    var target = Path.Combine(targetDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target) ?? targetDir);
+                    File.Copy(file, target, true);
+                    copied += info.Length;
+                }
+                catch (Exception ex)
+                {
+                    skipped.Add($"[{tag}] {Path.GetFileName(file)}（复制失败：{ex.Message}）");
+                }
+            }
         }
-        catch { /* 单份日志失败不影响整包 */ }
+        catch { /* 整目录失败不影响整包 */ }
+        return copied;
     }
 
     //By leewheel 20261231 客户端 WTF 整目录收集：保留相对结构；跳过超限文件。
