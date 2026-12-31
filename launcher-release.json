@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202612311336",
-  "title": "COA-LAUNCHER-1.0.202612311336",
-  "tag": "v1.0.202612311336",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612311336/CoA-Launcher-1.0.202612311336.exe",
-  "asset": "CoA-Launcher-1.0.202612311336.exe",
-  "size": 70898050,
-  "sha256": "dde1c8bfb8f511b1235eb2bcb07f0f6429524f6a0a7febaccbabf0caf7ee1024",
-  "notes": "本次更新（1.0.202612311336）\n\n1. 新增：小助手「使用帮助」页追加 ⑤《循环编辑器 · 流程图视图》图文说明书——嵌入真实界面截图，逐项讲清流程图怎么读（开始/不满足↓下一步/满足→发键/回到第1步循环、键位芯片、无GCD徽章、红边错误提示）、怎么编辑（单击选中在右侧详情改、条件子句逐条拼、双击进步骤编辑器、上下移调优先级、快捷键）、保存与生效规则（另存「我的循环」不改原文件、导出分享、校验）。\n2. （1221 已含）循环编辑器流程图视图；1150 深色样式；1140 更新死循环根治、下载卡死根治、BUG 提交强制附带日志。\n\nCoA-Launcher-1.0.202612311336.exe sha256=dde1c8bfb8f511b1235eb2bcb07f0f6429524f6a0a7febaccbabf0caf7ee1024\n",
-  "at": "2026-12-31T05:37:51Z"
+  "version": "1.0.202612311956",
+  "title": "COA-LAUNCHER-1.0.202612311956",
+  "tag": "v1.0.202612311956",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612311956/CoA-Launcher-1.0.202612311956.exe",
+  "asset": "CoA-Launcher-1.0.202612311956.exe",
+  "size": 70899386,
+  "sha256": "00eba255993e41d6ba2b366e2de38301170688e3856eff1c25df21189b1e32e2",
+  "notes": "本次更新（1.0.202612311956）\n\n1. 修复：BUG 提交包里的服务端日志改为整目录全打包——原来只收主服 4 份日志尾部，玩家实际游玩的国度（如 WCR）日志不在包里，问题没法回放。现在主服 logs、主服崩溃、每个国度（reborn/wildcard/living/dawnrise 等）的完整日志全部随包附带，BUG信息.txt 里列明带了哪些。\n2. （1336 已含）小助手「使用帮助」⑤《循环编辑器 · 流程图视图》图文说明书；1221 流程图视图；1150 深色样式；1140 更新死循环根治、下载卡死根治、BUG 提交强制附带日志。\n\nCoA-Launcher-1.0.202612311956.exe sha256=00eba255993e41d6ba2b366e2de38301170688e3856eff1c25df21189b1e32e2\n",
+  "at": "2026-12-31T11:56:58Z"
 }
