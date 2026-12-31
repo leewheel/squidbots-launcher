@@ -1212,6 +1212,18 @@
                               ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                               Margin="{TemplateBinding Padding}"
                               HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <!--By leewheel 20261231 手输型下拉（IsEditable=True）此前根本没有 PART_EditableTextBox：
+                 循环编辑器的技能下拉/表达式选择器在界面上显示不出当前文字（箭头在、字空白）。
+                 补上标准命名的可编辑 TextBox，IsEditable=False 时隐藏走 ContentSite 展示。-->
+            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Focusable="True"
+                     Background="Transparent" BorderThickness="0"
+                     Margin="{TemplateBinding Padding}" Padding="0"
+                     HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                     FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                     Foreground="{TemplateBinding Foreground}" CaretBrush="{DynamicResource Accent}"
+                     SelectionBrush="{DynamicResource AccentSelection}"
+                     IsReadOnly="{TemplateBinding IsReadOnly}"
+                     Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
             <!--By leewheel 20261226 修复 1816「配额不足，无法处理此命令」与切页卡死：
                  AllowsTransparency=True 的分层 Popup 在展开/位移时逐帧调用 UpdateLayeredWindow（吃 GDI/桌面堆配额），
                  叠加 Fade 动画和软件 DropShadowEffect 会放大配额消耗；一旦桌面堆吃紧抛 1816，异常栈弹模态框即锁死整机。
@@ -1229,6 +1241,11 @@
             <!--End By leewheel-->
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsEditable" Value="True">
+              <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="toggle" Property="Focusable" Value="False"/>
+            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.45"/>
               <Setter Property="Cursor" Value="Arrow"/>

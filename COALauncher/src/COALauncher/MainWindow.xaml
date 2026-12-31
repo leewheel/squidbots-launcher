@@ -133,6 +133,12 @@
                        IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=settings, Mode=TwoWay}">
             <TextBlock Text="&#xF6AA;" FontFamily="{StaticResource IconFont}"/>
           </RadioButton>
+          <!--By leewheel 20261231 帮助：书本 = COA 玩家手册（启动器/国度/职业/玩法/世界探索/小助手）-->
+          <RadioButton Style="{StaticResource NavIconBtn}" ToolTip="帮助：COA 玩家手册（图文并茂）" AutomationProperties.Name="帮助"
+                       IsChecked="{Binding SelectedTab, Converter={StaticResource EqCheck}, ConverterParameter=help, Mode=TwoWay}">
+            <TextBlock Text="&#xE8F4;" FontFamily="{StaticResource IconFont}"/>
+          </RadioButton>
+          <!--End By leewheel-->
         </StackPanel>
       </Grid>
     </Border>

@@ -179,9 +179,10 @@
               <DataGridTemplateColumn Header="技能 / 动作" Width="158">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
+                    <!--By leewheel 20261231 修复：原来绑定的 SkillText 属性不存在，表格技能列一直显示空白；改绑 RowItem.Skill-->
                     <ComboBox Style="{StaticResource ComboDark}" IsEditable="True" FontSize="12"
                               ItemsSource="{Binding SkillChoices}"
-                              Text="{Binding SkillText, UpdateSourceTrigger=LostFocus}"
+                              Text="{Binding Skill, UpdateSourceTrigger=LostFocus}"
                               Background="Transparent" BorderThickness="0"
                               ToolTip="直接输入或下拉选择技能名"/>
                   </DataTemplate>

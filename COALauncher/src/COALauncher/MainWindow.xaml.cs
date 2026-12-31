@@ -116,6 +116,9 @@ public partial class MainWindow : Window
         "transfer" => new Views.TransferView { DataContext = _vm.TransferPage },
         "console" => new Views.ConsoleView { DataContext = _vm.ConsolePage },
         "wizard" => new Views.WizardView { DataContext = _vm.WizardPage },
+        //By leewheel 20261231 COA 玩家手册（无 VM 依赖，自足页面）
+        "help" => new Views.HelpView(),
+        //End By leewheel
         _ => new Views.PlayView { DataContext = _vm.Play },
     };
     //End By leewheel
