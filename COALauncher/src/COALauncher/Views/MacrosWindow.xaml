@@ -84,6 +84,7 @@
       <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="BtnSync" Content="同步宏到游戏" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Click="OnSyncToGame"/>
         <Button Content="复制宏体" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Click="OnCopyBody"/>
         <Button Content="关闭" Style="{StaticResource BtnPrimary}" Width="104" IsCancel="True" Click="OnClose"/>
       </StackPanel>

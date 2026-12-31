@@ -44,6 +44,8 @@ public sealed class LauncherSettings
     public string AssistantActiveClass { get; set; } = "";
     public string AssistantActiveCycle { get; set; } = "";
     public string AssistantAuthorName { get; set; } = "";
+    //By leewheel 20261231 官方 COA小助手 配置/我的循环是否已迁移（一次性）
+    public bool AssistantMigrated { get; set; }
     //End By leewheel
     //By leewheel 20261230 网络代理（玩家可自填，绝不写死）：
     //  ProxyMode: auto=自动识别（系统代理/环境变量/常见端口）、manual=只用填写的地址、direct=强制直连

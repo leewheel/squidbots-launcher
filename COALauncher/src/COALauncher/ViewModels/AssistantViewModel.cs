@@ -61,6 +61,30 @@ public sealed class AssistantViewModel : PageViewModel
         ClearLogCommand = new RelayCommand(() => LogLines.Clear());
         //By leewheel 20261229 列表不依赖游戏：进页就有 21 职业 / 70 循环可选
         LoadAllData();
+        //By leewheel 20261231 配置迁移（官方 COA小助手 gui_config.json + 我的循环，一次性）+ 客户端目录自动带出
+        try
+        {
+            var migrated = AssistantMigrate.MigrateOfficial(_cfg, DataDir);
+            if (migrated != null)
+            {
+                Log(migrated);
+                App.SettingsStore.Save(_cfg);
+                LoadAllData();
+            }
+            if (string.IsNullOrWhiteSpace(_cfg.AssistantClientDir))
+            {
+                var auto = AssistantMigrate.DetectClientDir();
+                if (!string.IsNullOrEmpty(auto))
+                {
+                    ClientDir = auto;
+                    Log("已自动带出客户端目录：" + auto);
+                    App.SettingsStore.Save(_cfg);
+                }
+            }
+        }
+        catch (Exception ex) { Log("小助手配置迁移失败：" + ex.Message); }
+        //By leewheel 20261231 启动器启动即自动部署插件（缺失/版本旧才部署，不再要求手动点）
+        try { AutoDeployPluginIfNeeded(); } catch (Exception ex) { Log("插件自动部署失败：" + ex.Message); }
     }
 
     /// <summary>老大要求：界面上必须写清楚作者与 QQ。</summary>
@@ -429,32 +453,83 @@ public sealed class AssistantViewModel : PageViewModel
         //  包内 Interface\AddOns\CoAAssistant → 客户端\Interface\AddOns\CoAAssistant
         //  目录名固定 CoAAssistant：插件 SavedVariables、bindings-cache 匹配、/coa 命令都按这个名字找，
         //  不能写成 CoA（上一版两处都写成 CoA 且包里根本没有 Interface 目录，导致必弹「缺插件资源」）。
-        var dir = ClientDir;
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { Ui.Toast("先选一个存在的客户端目录", "warn"); return; }
-        var addons = Path.Combine(dir, "Interface", "AddOns");
+        if (string.IsNullOrWhiteSpace(ClientDir) || !Directory.Exists(ClientDir)) { Ui.Toast("先选一个存在的客户端目录", "warn"); return; }
+        if (DeployPluginCore(out var err))
+        {
+            DeployStatus = "已部署  " + Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant");
+            Log("插件已部署：" + Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant"));
+            Ui.Toast("插件已部署（进游戏或 /reload 后生效）", "ok");
+            RefreshSettingsStatus();
+        }
+        else Ui.Error("部署失败", err);
+    }
+
+    /// <summary>部署插件核心（DeployPlugin 与自动部署共用）。失败返回 false 并带原因。</summary>
+    private bool DeployPluginCore(out string error)
+    {
+        error = "";
+        var addons = Path.Combine(ClientDir, "Interface", "AddOns");
         if (!Directory.Exists(addons))
         {
-            Ui.Error("找不到插件目录", "客户端目录下没有 Interface\\AddOns：\n" + addons + "\n请确认选的是 3.3.5 客户端根目录。");
-            return;
+            error = "客户端目录下没有 Interface\\AddOns：\n" + addons + "\n请确认选的是 3.3.5 客户端根目录。";
+            return false;
         }
         var src = Path.Combine(DataDir, "Interface", "AddOns", "CoAAssistant");
         if (!Directory.Exists(src))
         {
-            Ui.Error("缺插件资源", "未找到 " + src + "\n（启动器内置的小助手数据缺 Interface\\AddOns\\CoAAssistant，请重新安装启动器）");
-            return;
+            error = "未找到 " + src + "\n（启动器内置的小助手数据缺 Interface\\AddOns\\CoAAssistant，请重新安装启动器）";
+            return false;
         }
-        var dst = Path.Combine(addons, "CoAAssistant");
         try
         {
+            var dst = Path.Combine(addons, "CoAAssistant");
             // 先删旧目录再拷，避免上一版残留的旧 lua 混在里面（原版 do_deploy 同样先 rmtree）
             if (Directory.Exists(dst)) Directory.Delete(dst, true);
             CopyDir(src, dst);
-            DeployStatus = "已部署  " + dst;
-            Log("插件已部署：" + dst);
-            Ui.Toast("插件已部署：" + dst + "（进游戏或 /reload 后生效）", "ok");
-            RefreshSettingsStatus();
+            return true;
         }
-        catch (Exception ex) { Ui.Error("部署失败", ex.Message + "\n如果游戏正在运行，请先完全退出游戏再部署。"); }
+        catch (Exception ex) { error = ex.Message + "\n如果游戏正在运行，请先完全退出游戏再部署。"; return false; }
+    }
+
+    /// <summary>读插件 toc 的 ## Version（缺文件返回 ""）。</summary>
+    private static string PluginVersion(string tocPath)
+    {
+        try
+        {
+            if (!File.Exists(tocPath)) return "";
+            foreach (var ln in File.ReadAllLines(tocPath))
+                if (ln.StartsWith("## Version:", StringComparison.OrdinalIgnoreCase))
+                    return ln.Substring("## Version:".Length).Trim();
+        }
+        catch { }
+        return "";
+    }
+
+    /// <summary>By leewheel 20261231 插件版本校验：客户端部署版本 ≠ 内置版本（或缺文件）返回 true。</summary>
+    private bool PluginOutOfDate()
+    {
+        var src = Path.Combine(DataDir, "Interface", "AddOns", "CoAAssistant", "CoAAssistant.toc");
+        var dst = Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant", "CoAAssistant.toc");
+        if (!File.Exists(dst)) return true;
+        var v1 = PluginVersion(src);
+        var v2 = PluginVersion(dst);
+        return v1.Length > 0 && v1 != v2;
+    }
+
+    /// <summary>By leewheel 20261231 自动部署：客户端目录就绪且插件缺失/版本旧时，随启动器自动部署（对齐作者诉求 7）。</summary>
+    private void AutoDeployPluginIfNeeded()
+    {
+        if (string.IsNullOrWhiteSpace(ClientDir) || !Directory.Exists(ClientDir)) return;
+        if (!Directory.Exists(Path.Combine(ClientDir, "Interface", "AddOns"))) return;
+        if (!Directory.Exists(Path.Combine(DataDir, "Interface", "AddOns", "CoAAssistant"))) return;
+        if (!PluginOutOfDate()) return;
+        if (DeployPluginCore(out var err))
+        {
+            Log("插件版本更新，已自动部署到客户端（进游戏或 /reload 后生效）："
+                + Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant"));
+            Ui.Toast("小助手插件已自动更新到客户端（/reload 生效）", "ok");
+        }
+        else Log("插件自动部署失败：" + err);
     }
 
     private static void CopyDir(string src, string dst)
@@ -474,7 +549,9 @@ public sealed class AssistantViewModel : PageViewModel
             ? "未设置"
             : (Directory.Exists(ClientDir) ? "就绪  " + ClientDir : "目录不存在  " + ClientDir);
         var addon = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant");
-        DeployStatus = Directory.Exists(addon) ? "已部署  " + addon : "未部署";
+        DeployStatus = Directory.Exists(addon)
+            ? (PluginOutOfDate() ? "已部署但版本旧（会自动更新）  " + addon : "已部署（版本一致）  " + addon)
+            : "未部署";
         var wtf = string.IsNullOrWhiteSpace(ClientDir) ? "" : Path.Combine(ClientDir, "WTF", "Account");
         BindPath = Directory.Exists(wtf) ? wtf : "未找到 WTF\\Account";
         BindCounts = "运行时由插件分配（进游戏后 /coa 查看）";
@@ -904,6 +981,22 @@ public sealed class AssistantViewModel : PageViewModel
             if (_gp == null) { Ui.Toast("先连接游戏进程", "warn"); return Task.CompletedTask; }
             var cur = EffectiveCycle;
             if (cur == null) { Ui.Toast("先选一个循环", "warn"); return Task.CompletedTask; }
+            //By leewheel 20261231 对齐原版 class_match 拦截：插件把玩家职业写进 Param[0111]（职业ID-1），
+            //  游戏角色职业 ≠ 所选职业时拒绝启动，避免按出错误技能
+            try
+            {
+                int gameCls = (int)_gp.Param(111) + 1;
+                if (gameCls > 0 && SelectedClass != null && gameCls != SelectedClass.Index)
+                {
+                    var gameCn = Classes.FirstOrDefault(c => c.Index == gameCls)?.Cn ?? ("职业ID " + gameCls);
+                    Ui.Error("职业不一致",
+                        "游戏当前角色职业是「" + gameCn + "」，但小助手当前选的是「" + SelectedClass.Cn + "」。\n\n" +
+                        "为避免按错键，请先在左侧切换到游戏正在玩的职业，或在游戏内 /reload 后重试。");
+                    Log($"职业不一致：游戏={gameCn}，助手={SelectedClass.Cn}，已阻止启动");
+                    return Task.CompletedTask;
+                }
+            }
+            catch { /* 读不到职业参数时不拦截（插件未写入/老版本） */ }
             //By leewheel 20261229 我的循环直接用自身文件路径，共享循环才走 keyset 查找
             //By leewheel 20261231 共享服务器缓存条目直接用缓存文件路径（FindCycleFile 只认内置）
             var path = SelectedMyCycle?.Path
@@ -919,6 +1012,10 @@ public sealed class AssistantViewModel : PageViewModel
             var disabled = CycleControl.Get(_dataDir, SelectedClass?.Token ?? "", cycleName);
             _runner = new AssistantRunner(_gp, cycle, _keyset, _keyset.Names, disabled,
                 SelectedClass.Token, m => App.Log.Info("[小助手] " + m));
+            //By leewheel 20261231 对齐原版：订阅发键动作刷新「当前动作」；脱战/GameParams 丢失自动停止时复位状态栏
+            _runner.ActionFired += (s, k) => Dispatcher(nameof(ActionLabel),
+                () => ActionLabel = "当前动作：" + s + " [" + k + "]");
+            _runner.AutoStopped += msg => Dispatcher(nameof(StateText), () => DoAutoStopped(msg));
             //By leewheel 20261231 读玩家游戏内实际绑定（bindings-cache.wtf）覆盖静态键位：
             //  玩家改键 /reload 后助手跟着新键走，不再发旧键
             var overlay = BindingOverlay.Load(ClientDir);
@@ -959,6 +1056,23 @@ public sealed class AssistantViewModel : PageViewModel
         catch (Exception ex) { Ui.Error("停止失败", ex.Message); }
     }
 
+    /// <summary>By leewheel 20261231 Runner 自动停止（脱战/GameParams 丢失）回调：复位状态栏与按钮（对齐原版 _handle_game_lost）。</summary>
+    private void DoAutoStopped(string msg)
+    {
+        try
+        {
+            _runner?.Stop();
+            _runner?.Dispose();
+            _runner = null;
+            if (_gp != null) { StateText = "已连接"; StateDot = "running"; }
+            ActionLabel = msg.Contains("GameParams") ? "当前动作：GameParams 丢失，循环已停止" : "当前动作：—";
+            Log(msg);
+            Ui.Toast(msg, "warn");
+            RaiseAll();
+        }
+        catch (Exception ex) { Ui.Error("自动停止处理失败", ex.Message); }
+    }
+
     // ---- 原版按钮排实现（新增/复制/编辑/删除/启用/导入/导出）----
     //By leewheel 20261229 对齐 coa_qt.py：新增=打开循环编辑器（占位：先弹提示，编辑器后续做）；
     //复制/编辑/删除=基于 my_cycles 文件操作；启用=记录 ActiveCycleName 并刷新状态列。
@@ -972,25 +1086,30 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void CopyCycle()
     {
-        //By leewheel 20261231 只读副本不能复制（防止源码泄露）；共享服务器缓存条目直接用缓存路径
-        if (SelectedMyCycle?.Readonly == true) { Ui.Toast("只读副本不能复制", "warn"); return; }
-        var src = SelectedMyCycle?.Path
-            ?? (SelectedSharedCycle != null
-                ? (SelectedSharedCycle.Source == "共享服务器" && File.Exists(SelectedSharedCycle.Info.Path)
-                    ? SelectedSharedCycle.Info.Path
-                    : _keyset?.FindCycleFile(_dataDir, SelectedSharedCycle.Info))
-                : null);
-        if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
-        if (SelectedSharedCycle?.Readonly == true) { Ui.Toast("未公开源码的共享循环不能复制", "warn"); return; }
-        var dstDir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
-        Directory.CreateDirectory(dstDir);
-        var baseName = Path.GetFileNameWithoutExtension(src) + " - 副本";
-        var dst = Path.Combine(dstDir, baseName + ".INI");
-        var i = 2;
-        while (File.Exists(dst)) dst = Path.Combine(dstDir, Path.GetFileNameWithoutExtension(src) + $" - 副本{i++}.INI");
-        File.Copy(src, dst);
-        LoadAllData();
-        Ui.Toast("已复制： " + Path.GetFileName(dst), "ok");
+        //By leewheel 20261231 对齐原版 do_copy_cycle：复制=打开循环编辑器另存「X - 副本」
+        //  （此前直接 File.Copy 不改 INI [段名]，副本的循环名和原版不一致）
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
+        string path = null, origin = "", initName = "", initDesc = "", text = "";
+        if (SelectedMyCycle != null && File.Exists(SelectedMyCycle.Path))
+        {
+            if (SelectedMyCycle.Readonly) { Ui.Toast("只读副本不能复制（防止源码泄露）", "warn"); return; }
+            path = SelectedMyCycle.Path; origin = "我的循环";
+            initName = SelectedMyCycle.Name; initDesc = CycleDesc.Read(path); text = IniText.Read(path);
+        }
+        else if (SelectedSharedCycle != null)
+        {
+            if (SelectedSharedCycle.Readonly) { Ui.Toast("未公开源码的共享循环不能复制", "warn"); return; }
+            path = SelectedSharedCycle.Source == "共享服务器" && File.Exists(SelectedSharedCycle.Info.Path)
+                ? SelectedSharedCycle.Info.Path
+                : _keyset?.FindCycleFile(_dataDir, SelectedSharedCycle.Info);
+            if (path == null || !File.Exists(path)) { Ui.Toast("循环文件缺失", "warn"); return; }
+            origin = SelectedSharedCycle.Source;
+            initName = SelectedSharedCycle.Name; initDesc = CycleDesc.Read(path); text = IniText.Read(path);
+        }
+        if (string.IsNullOrEmpty(text)) { Ui.Toast("先选一条循环", "warn"); return; }
+        // 保存时编辑器会按新 [段名] 渲染文本（Render），与原版 render_cycle_doc 一致
+        var ctx = BuildEditorContext(SelectedClass.Cn, "", origin, text, initName + " - 副本", initDesc);
+        RunCycleEditor(ctx);
     }
 
     private void EditCycle()
@@ -1120,18 +1239,74 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void ImportCycle()
     {
+        //By leewheel 20261231 对齐原版 do_import_cycle：解析校验 + 无[段名]报错 +
+        //  同名循环覆盖确认（本地的确认覆盖/改名，只读或非本地的自动改名），不再静默覆盖
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
         var p = Ui.PickFile("导入循环 INI", "循环文件 (*.INI)|*.INI;*.ini|所有文件 (*.*)|*.*");
         if (string.IsNullOrEmpty(p)) return;
         try
         {
+            var txt = IniText.Read(p);
+            var doc = CycleDoc.Parse(txt);
+            if (string.IsNullOrWhiteSpace(doc.Name)) { Ui.Error("导入失败", "没有找到 [循环名] 段"); return; }
+
+            // 解析校验（与编辑器同口径），有错误先确认
+            var errs = new List<string>();
+            foreach (var st in doc.Steps)
+            {
+                var e = ConditionText.Validate(st.Expr);
+                if (e != null) errs.Add($"[{st.Skill}] {e}");
+            }
+            if (errs.Count > 0)
+            {
+                var ans = System.Windows.MessageBox.Show($"循环有 {errs.Count} 个条件解析错误：\n{string.Join("\n", errs.Take(5))}\n\n仍然导入？",
+                    "存在解析错误", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+                if (ans != System.Windows.MessageBoxResult.Yes) return;
+            }
+
             var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
             Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, Path.GetFileName(p));
-            File.Copy(p, dst, true);
+            var name = doc.Name;
+            string overwritePath = null;
+            var exist = MyCycles.FirstOrDefault(c => string.Equals(c.Name, doc.Name, StringComparison.OrdinalIgnoreCase));
+            if (exist != null && File.Exists(exist.Path))
+            {
+                if (exist.Readonly)
+                {
+                    name = SharedCyclesService.UniqueLocalName(doc.Name, dir).Replace("-我的", "-导入");
+                }
+                else
+                {
+                    var ov = System.Windows.MessageBox.Show($"当前职业已存在同名循环「{doc.Name}」：\n{exist.Path}\n\n覆盖该循环？（选「否」自动改名导入）",
+                        "覆盖同名循环", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+                    if (ov == System.Windows.MessageBoxResult.Yes) overwritePath = exist.Path;
+                    else name = SharedCyclesService.UniqueLocalName(doc.Name, dir).Replace("-我的", "-导入");
+                }
+            }
+
+            string outPath;
+            var txt2 = txt;
+            if (overwritePath != null) { outPath = overwritePath; }
+            else
+            {
+                if (!string.Equals(name, doc.Name, StringComparison.Ordinal))
+                    txt2 = doc.Render(name, doc.Desc);
+                outPath = Path.Combine(dir, SafeName(name) + ".INI");
+            }
+            IniText.WriteGb18030(outPath, txt2);
             LoadAllData();
-            Ui.Toast("已导入： " + Path.GetFileName(dst), "ok");
+            Log($"已导入循环：{name} -> {outPath}（步骤 {doc.Steps.Count}，错误 {errs.Count}）");
+            Ui.Toast("已导入： " + name, "ok");
         }
         catch (Exception ex) { Ui.Error("导入失败", ex.Message); }
+    }
+
+    /// <summary>文件名净化（与编辑器 SafeFileName 同口径）。</summary>
+    private static string SafeName(string s)
+    {
+        foreach (var ch in "\\/:*?\"<>|") s = s.Replace(ch, '_');
+        s = (s ?? "").Trim();
+        return s.Length == 0 ? "cycle" : s;
     }
 
     private void ExportCycle()
@@ -1309,8 +1484,36 @@ public sealed class AssistantViewModel : PageViewModel
             seen[k] = row;
             rows.Add(row);
         }
-        var win = new Views.MacrosWindow(System.Windows.Application.Current?.MainWindow, cyc.Name, rows);
+        var win = new Views.MacrosWindow(System.Windows.Application.Current?.MainWindow, cyc.Name, rows,
+            SyncMacrosToGame);
         win.ShowDialog();
+    }
+
+    /// <summary>By leewheel 20261231 对齐原版 add_to_game：未连接先连接，走 CTRL_MACRO_REQ 同步宏与键位；
+    ///  插件未响应时重连一次再试（/reload 会重建 Lua 表，旧缓存地址可能失效）。</summary>
+    private (bool Ok, int Created, int Updated, int Existed, int Failed, string Error) SyncMacrosToGame()
+    {
+        if (_gp == null) ConnectAsync().Wait(8000);
+        if (_gp == null) return (false, 0, 0, 0, 0, "未连接游戏：请先点「连接 / 探针」进入游戏世界后再同步");
+        var res = _gp.RequestAddMacros(2.0, syncBind: true);
+        if (!res.Ok && res.Error != null && res.Error.Contains("未响应"))
+        {
+            // /reload 后旧 GameParams 地址可能失效：重连一次再试
+            try
+            {
+                _gp = null;
+                ConnectAsync().Wait(8000);
+                if (_gp != null)
+                {
+                    Log("宏管理重新连接游戏成功：pid=" + _gp.Pid);
+                    res = _gp.RequestAddMacros(2.0, syncBind: true);
+                }
+            }
+            catch (Exception ex) { Log("宏管理重新连接失败：" + ex.Message); }
+        }
+        if (res.Ok) Log($"同步宏到游戏：created={res.Created} updated={res.Updated} existed={res.Existed} failed={res.Failed}");
+        else Log("同步宏到游戏失败：" + res.Error);
+        return res;
     }
 
     private void SharePublish()

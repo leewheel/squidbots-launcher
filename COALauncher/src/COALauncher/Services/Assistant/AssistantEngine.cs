@@ -257,6 +257,55 @@ public sealed class AssistantEngine
             }
         }
 
+        //By leewheel 20261231 CTRL 宏同步通道（对齐原版 coa_engine.py CTRL_MACRO_* 2088-2094）
+        public const int CtrlMacroReq = 2088;      // 外部写入请求序号
+        public const int CtrlMacroType = 2089;     // 1=确保宏存在/最新 2=同时重新校对宏与键位绑定
+        public const int CtrlMacroAck = 2090;      // 插件写入已处理序号
+        public const int CtrlMacroCreated = 2091;
+        public const int CtrlMacroUpdated = 2092;
+        public const int CtrlMacroExisted = 2093;
+        public const int CtrlMacroFailed = 2094;
+
+        /// <summary>写单个 GameParams 槽位（double，1-based，与原版 write_slot 一致；index&lt;12 拒绝）。</summary>
+        public bool WriteSlot(int index, double value)
+        {
+            if (Base == IntPtr.Zero || Proc == null || !Proc.CanWrite) return false;
+            if (index < 12 || index > GpSize) return false;
+            var ok = Proc.Write(Base + new IntPtr(Stride * (index - 1)), BitConverter.GetBytes(value));
+            if (ok) Arr[index] = value;
+            return ok;
+        }
+
+        /// <summary>请求插件校对/同步当前职业宏（对齐原版 request_add_macros；返回 计数与错误）。</summary>
+        public (bool Ok, int Created, int Updated, int Existed, int Failed, string Error) RequestAddMacros(
+            double timeout = 2.0, bool syncBind = true)
+        {
+            if (Proc == null) return (false, 0, 0, 0, 0, "未连接游戏进程");
+            if (!Proc.CanWrite) return (false, 0, 0, 0, 0, "无法写入游戏进程（请以管理员身份运行，且与游戏权限一致）");
+            try
+            {
+                Refresh();
+                double cur = Arr[CtrlMacroReq];
+                int seq = (cur >= 0 && cur < 1e9) ? (int)cur : 0;
+                seq = (seq % 1000000) + 1;
+                if (!WriteSlot(CtrlMacroType, syncBind ? 2.0 : 1.0))
+                    return (false, 0, 0, 0, 0, "写入请求类型失败（OpenProcess 无写权限）");
+                if (!WriteSlot(CtrlMacroReq, seq))
+                    return (false, 0, 0, 0, 0, "写入请求序号失败（OpenProcess 无写权限）");
+                var deadline = DateTime.UtcNow.AddSeconds(Math.Max(0.2, timeout));
+                while (DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(80);
+                    try { Refresh(); } catch { /* 读取失败继续等 ACK */ }
+                    if ((int)Arr[CtrlMacroAck] == seq)
+                        return (true, (int)Arr[CtrlMacroCreated], (int)Arr[CtrlMacroUpdated],
+                                (int)Arr[CtrlMacroExisted], (int)Arr[CtrlMacroFailed], "");
+                }
+                return (false, 0, 0, 0, 0, "插件未响应：请确认已部署新版插件并在游戏内 /reload");
+            }
+            catch (Exception ex) { return (false, 0, 0, 0, 0, ex.Message); }
+        }
+
         /// <summary>参数解码：vi=p/100, off=(p%100)/10, ln=p%10；ln&gt;4 时 ln-=4、scale=10（与 Python param() 一致）。</summary>
         public double Param(int p)
         {

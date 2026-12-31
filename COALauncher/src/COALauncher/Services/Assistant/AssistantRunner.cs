@@ -70,6 +70,8 @@ public sealed class AssistantRunner : IDisposable
 
     public bool Running => _running;
     public event Action<string, string> ActionFired;   // (skill, key)
+    /// <summary>By leewheel 20261231 自动停止通知（脱战/GameParams 丢失），VM 收到后复位状态栏与按钮。</summary>
+    public event Action<string>? AutoStopped;
 
     public AssistantRunner(AssistantEngine.GameParams gp, Cycle cycle, Keyset keyset,
         Dictionary<string, List<int>> names, HashSet<int> disabled, string classToken, Action<string> log)
@@ -131,7 +133,18 @@ public sealed class AssistantRunner : IDisposable
         {
             try
             {
-                _gp.Refresh();
+                //By leewheel 20261231 对齐原版 _handle_game_lost：GameParams 不可用（读条/reload/角色选择/游戏退出）
+                //  立即停止循环并通知 VM；此前只无限刷 "runner error" 日志，界面一直显示运行中
+                try { _gp.Refresh(); }
+                catch (Exception exGp)
+                {
+                    var gpMsg = "读取 GameParams 失败：" + exGp.Message + "，循环已自动停止；进入世界后请点「连接 / 探针」重新连接";
+                    _log(gpMsg);
+                    _running = false;
+                    _cts.Cancel();
+                    AutoStopped?.Invoke(gpMsg);
+                    break;
+                }
                 if (!_running) { Thread.Sleep((int)(IntervalSec * 1000)); continue; }
 
                 //By leewheel 20261230 暂停插入期间不施法
@@ -187,8 +200,12 @@ public sealed class AssistantRunner : IDisposable
                 else if (evc == "leftover") _log("leftover combat flag cleared -> continue rotation");
                 else if (evc == "stop")
                 {
-                    _log("out of combat (621=0) -> stop");
+                    //By leewheel 20261231 对齐原版 7029：脱战自动停止用原版中文文案，并通知 VM 复位状态栏
+                    //  （此前只改内部 _running，界面仍显示「运行中」）
+                    var oocMsg = "检测到脱战（Param[0621]=0），自动停止循环；选中下一个目标后按连发键继续";
+                    _log(oocMsg);
                     _running = false; lastAction = null;
+                    AutoStopped?.Invoke(oocMsg);
                     Thread.Sleep((int)(IntervalSec * 1000)); continue;
                 }
                 if (StopOutOfCombat && tracker.PrevIn == false && !oocWait)

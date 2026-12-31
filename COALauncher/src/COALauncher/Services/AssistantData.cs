@@ -20,6 +20,12 @@ public static class AssistantData
     private static readonly object Gate = new();
     private static string _dir;
 
+    /// <summary>
+    /// By leewheel 20261231 内置数据版本：每次启动器更新了内置循环/键位/插件时必须递增，
+    /// 落地目录 .version 不一致就会整体重释放（tar 不含 my_cycles，玩家自建循环不受影响）。
+    /// </summary>
+    public const string DataVersion = "202612311100";
+
     /// <summary>释放并返回数据目录（exe 旁 assistant\）；失败返回 null。</summary>
     public static string EnsureDir(AppLog log)
     {
@@ -36,9 +42,17 @@ public static class AssistantData
                 //  主体数据（json / 循环 / 图标）已就位就绝不重解包（玩家可能改过循环）；
                 //  插件目录（Interface\AddOns\CoAAssistant）缺失时单独补齐，不动其它文件。
                 //  旧版 tar 里没有插件，老包释放过的 assistant\ 就靠这条自动补上。
-                var needMain = !IsReady(dir);
-                var needAddon = !IsAddonReady(dir);
-                if (!needMain && !needAddon) { _dir = dir; return dir; }
+                //By leewheel 20261231 增加版本标记：启动器更新内置数据（DataVersion 递增）后，
+                //  老用户落地目录整体重释放到新版，不再停在旧数据（tar 无 my_cycles，玩家自建循环不受影响）。
+                var marker = Path.Combine(dir, ".version");
+                var needUpgrade = !File.Exists(marker) || File.ReadAllText(marker).Trim() != DataVersion;
+                var needMain = !IsReady(dir) || needUpgrade;
+                var needAddon = !IsAddonReady(dir) || needUpgrade;
+                if (!needMain && !needAddon)
+                {
+                    _dir = dir;
+                    return dir;
+                }
 
                 var asm = Assembly.GetExecutingAssembly();
                 using var st = asm.GetManifestResourceStream(ResourceName)
@@ -63,8 +77,12 @@ public static class AssistantData
                     files++;
                 }
                 Directory.CreateDirectory(dir);
+                //By leewheel 20261231 写版本标记（供下次判断是否需要随启动器升级重释放）
+                try { File.WriteAllText(marker, DataVersion); } catch { }
                 _dir = dir;
-                log?.Info($"小助手数据已释放到 {dir}（{files} 个文件 / {dirs} 个目录）");
+                log?.Info(needUpgrade && IsReady(dir)
+                    ? $"小助手内置数据已更新到 {DataVersion}（覆盖内置循环/键位/插件；你的 my_cycles 自建循环不受影响）"
+                    : $"小助手数据已释放到 {dir}（{files} 个文件 / {dirs} 个目录）");
                 return dir;
             }
             catch (Exception ex)

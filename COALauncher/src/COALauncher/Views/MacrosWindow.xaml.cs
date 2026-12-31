@@ -29,14 +29,19 @@ public sealed class MacroRow
 public partial class MacrosWindow : Window
 {
     private readonly List<MacroRow> _rows;
+    //By leewheel 20261231 同步宏到游戏回调（VM 提供，内部走 CTRL_MACRO_REQ 通道）；null 时隐藏按钮
+    private readonly Func<(bool Ok, int Created, int Updated, int Existed, int Failed, string Error)> _sync;
 
-    public MacrosWindow(Window owner, string cycleName, IEnumerable<MacroRow> rows)
+    public MacrosWindow(Window owner, string cycleName, IEnumerable<MacroRow> rows,
+        Func<(bool Ok, int Created, int Updated, int Existed, int Failed, string Error)> syncMacros = null)
     {
         InitializeComponent();
         if (owner != null) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
         Title = "宏管理 · " + (cycleName ?? "");
         TxtSub.Text = "循环：" + (cycleName ?? "");
         _rows = (rows ?? Enumerable.Empty<MacroRow>()).ToList();
+        _sync = syncMacros;
+        BtnSync.Visibility = _sync != null ? Visibility.Visible : Visibility.Collapsed;
         Grid.ItemsSource = _rows;
         if (_rows.Count > 0) Grid.SelectedIndex = 0;
         else
@@ -44,6 +49,27 @@ public partial class MacrosWindow : Window
             TxtBody.Text = "该循环当前不需要宏：所有步骤都直接绑定到技能/物品/动作，无需宏。";
             TxtDetailHead.Text = "说明";
         }
+    }
+
+    /// <summary>By leewheel 20261231 对齐原版 add_to_game：写 CTRL_MACRO_REQ 请求插件创建/更新宏并绑定键位。</summary>
+    private async void OnSyncToGame(object sender, RoutedEventArgs e)
+    {
+        if (_sync == null) return;
+        BtnSync.IsEnabled = false;
+        TxtStatus.Text = "正在同步宏到游戏…";
+        var res = await System.Threading.Tasks.Task.Run(_sync);
+        BtnSync.IsEnabled = true;
+        if (!res.Ok)
+        {
+            TxtStatus.Text = "同步失败：" + res.Error;
+            MessageBox.Show(this, res.Error, "同步宏到游戏", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        TxtStatus.Text = $"已同步宏与键位：新建 {res.Created}，更新 {res.Updated}，已存在 {res.Existed}，失败 {res.Failed}";
+        MessageBox.Show(this,
+            $"已同步当前职业的宏与键位：新建 {res.Created} 个，更新 {res.Updated} 个，已存在 {res.Existed} 个，失败 {res.Failed} 个。\n\n" +
+            "插件宏由插件自动创建、原地更新并绑定键位，无需手动添加到游戏宏，也无需把宏拖到动作条；直接启动循环即可使用。",
+            "同步宏到游戏", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
