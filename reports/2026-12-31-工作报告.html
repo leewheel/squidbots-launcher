@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COA 启动器 · 工作报告 2026-12-31</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg2: #161b22; --card: #1a2230; --line: #2a3444;
+    --fg: #e6edf3; --soft: #9aa7b8; --acc: #b39ddb; --acc2: #7c4dff;
+    --ok: #4caf7d; --warn: #e0a34e; --err: #e05c5c; --mono: 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.75 "Microsoft YaHei", "PingFang SC", sans-serif; padding: 40px 20px 80px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-left: 4px solid var(--acc2); padding: 8px 0 8px 20px; margin-bottom: 36px; }
+  header h1 { font-size: 26px; letter-spacing: 1px; }
+  header .sub { color: var(--soft); font-size: 13px; margin-top: 6px; }
+  h2 { font-size: 19px; margin: 44px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--acc); }
+  h2 .no { color: var(--soft); font-size: 13px; margin-right: 10px; font-family: var(--mono); }
+  h3 { font-size: 15.5px; margin: 22px 0 10px; color: var(--fg); }
+  p, li { color: var(--fg); }
+  .muted { color: var(--soft); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th { background: var(--bg2); color: var(--soft); text-align: left; padding: 9px 12px; border: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+  td { padding: 9px 12px; border: 1px solid var(--line); vertical-align: top; }
+  tr:hover td { background: rgba(179,157,219,.05); }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--bg2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; word-break: break-all; }
+  .tag { display: inline-block; font-size: 12px; border-radius: 20px; padding: 1px 10px; margin-right: 6px; border: 1px solid; vertical-align: 1px; }
+  .t-ok  { color: var(--ok);  border-color: var(--ok); }
+  .t-fix { color: var(--err); border-color: var(--err); }
+  .t-new { color: var(--acc); border-color: var(--acc); }
+  .t-wip { color: var(--warn); border-color: var(--warn); }
+  .root { border-left: 3px solid var(--err); background: rgba(224,92,92,.07); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 10px 0; }
+  .root b { color: var(--err); }
+  .plan { border-left: 3px solid var(--ok); background: rgba(76,175,125,.07); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 10px 0; }
+  ul { padding-left: 22px; } li { margin: 5px 0; }
+  .tl { list-style: none; padding-left: 0; }
+  .tl li { position: relative; padding-left: 26px; }
+  .tl li::before { content: ''; position: absolute; left: 6px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc2); }
+  footer { margin-top: 60px; color: var(--soft); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>COA 启动器工作报告 · 2026-12-31</h1>
+  <div class="sub">范围：启动器（COALauncher，WPF）· 今日发布 3 个版本线：v1.0.202612311039 → v1.0.202612311112 → v1.0.202612311140</div>
+</header>
+
+<h2><span class="no">01</span>今日成果总览</h2>
+<div class="card">
+  <ul class="tl">
+    <li><b>原作者 34 行问题清单 7 大项 + 次要项全部清零</b>（职业拦截 / 数据·插件自动部署 / 宏同步到游戏 / 状态联动 / 复制·导入对齐原版 / 配置迁移 / PressMode 对齐）</li>
+    <li><b>双端入口级审核完成</b>：原版 COA小助手 全部功能入口在 C# 版均有对应实现</li>
+    <li><b>更新死循环根治</b>：玩家「下载了更新还是提示更新」的根因定位并修复（版本号未随构建注入）</li>
+    <li><b>下载卡死根治</b>：测速后卡在 6% 不动的根因定位并修复（响应头无超时，代理黑洞挂满 5 分钟/源）</li>
+    <li><b>BUG 提交日志强制附带</b>：取消「附带服务端日志」开关，服务端日志 + 客户端 WTF + 当天错误强制进包</li>
+    <li><b>DialogResult 崩溃根治</b>：全项目 11 处用点加固，非模态窗口保存不再弹错</li>
+    <li><b>GitHub Release 清理</b>：按老大要求只保留最新版本，历史版本连同 tag 删除</li>
+  </ul>
+</div>
+
+<h2><span class="no">02</span>两个线上级 BUG 的根因与修复</h2>
+
+<h3>BUG 一：玩家「下载了更新还是提示更新」无限循环</h3>
+<div class="root">
+  <b>根因（实锤）</b>：csproj 里 <code>&lt;InformationalVersion&gt;1.0.202612302003&lt;/InformationalVersion&gt;</code> 是硬编码，昨晚发布 1039 / 1112 时 <b>忘了改它</b>。已发布 exe 的 ProductVersion 实测均为 <code>1.0.202612302003+…</code>——玩家更新完，新启动器自检仍报旧版本号，与线上清单一比又「发现新版」，死循环。
+</div>
+<div class="plan">
+  <b>修复</b>：
+  <ul>
+    <li>csproj 版本号改为发布时注入：<code>-p:LaunchVer=1.0.yyyyMMddHHmm</code>，未注入时落 <code>0.0.0-dev</code> 占位（本地调试可辨识）；</li>
+    <li>发布流程新增强制校验：产物 ProductVersion 必须等于目标版本才允许上传 Release（本次 1140 实测 <code>1.0.202612311140+2e61cd4</code> 通过）；</li>
+    <li>玩家恢复路径：再点一次「立即更新」装到 1140 即脱困（更新说明里已写明）。</li>
+  </ul>
+</div>
+
+<h3>BUG 二：检测更新 / 下载「卡住就不动了」（老大截图：卡在测速 6%）</h3>
+<div class="root">
+  <b>根因</b>：下载主循环里 <code>SendAsync</code>（等 HTTP 响应头阶段）<b>没有超时保护</b>——只有「读数据」阶段有 5 秒看门狗。代理黑洞 / 半开网关时，一个下载源的响应头能挂满 HttpClient 全局 5 分钟超时，12 个候选源排队最坏几十分钟；界面又恰好停在测速文案上，看起来就是「卡死」。测速阶段本身有 9 秒硬窗口，不是卡点。
+</div>
+<div class="plan">
+  <b>修复（三路径全加固，<code>HeaderTimeoutMs = 10s</code>）</b>：
+  <ul>
+    <li>分段下载 <code>DownloadSegmentedAsync</code>：响应头 10 秒拿不到 → 判废源，重试 3 次后切下一通道；</li>
+    <li>单源下载 <code>DownloadSingleAsync</code>：同上，超时直接切下一通道；</li>
+    <li>多站点抢块 <code>DownloadMultiSourceBlocksAsync</code>：块请求响应头 10 秒超时 → 块退回队列由快源接手；</li>
+    <li>超时统一转成「普通失败」而非「取消」，绝不会误伤整体更新流程；开着代理直连 GitHub 的玩家下载体验会明显变快。</li>
+  </ul>
+</div>
+
+<h2><span class="no">03</span>原作者问题清单清零明细（1112 版已带）</h2>
+<table>
+  <tr><th style="width:200px">问题</th><th>实现方式</th><th style="width:70px">状态</th></tr>
+  <tr><td>#58 按压模式 / 单发键 / 热键</td><td>UI 三项文案与原版逐字对齐核实（default 2 = index 1）；运行语义（按住连发 / 按下切换 / 开始+中止键）逐条核对一致；精确修饰键匹配已修 ALT+F9 误触</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#59 职业不匹配拦截</td><td>插件把玩家职业写内存参数 <code>Param[0111]</code>（=ClassID−1），与 keyset class index 同空间；启动循环前读参比对，不一致拒绝发键并弹窗提示</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#60 数据 / 插件部署更新</td><td>内置数据版本化（<code>DataVersion</code> + <code>.version</code> 标记，升级整体重释放，玩家自建 my_cycles 不动）；启动器启动即自动部署插件（toc <code>## Version</code> 校验，旧了自动更新）；ClientDir 为空自动从运行中游戏进程 / 整合包带出</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#61 宏「同步到游戏」</td><td>引擎实现 <code>CTRL_MACRO_*</code> 2088–2094 通道（TYPE/REQ 写入 + ACK 轮询统计 created/updated/existed/failed），宏管理窗口新增「同步宏到游戏」按钮，未响应自动重连一次再试</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#62 运行状态联动</td><td>「当前动作」实时显示发键内容（订阅 ActionFired）；脱战（Param[0621]=0）停止用原版同款文案；GameParams 丢失（读条/reload/退出角色）立即停循环 + 弹提示 + 界面状态复位（对齐原版 _handle_game_lost，此前会无限刷错误日志）</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#63 复制 / 导入循环</td><td>复制 = 打开编辑器另存「X - 副本」（<code>[段名]</code> 与 Name 同步改写，对齐原版 do_copy_cycle）；导入 = 先解析校验确认、同名覆盖前询问或自动改名「-导入」，GB18030 写盘</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#64 官方配置迁移</td><td>新增 <code>AssistantMigrate</code>：检测官方 COA小助手 数据（gui_config.json + 我的循环）一次性迁入（键位/参数/循环触发键/自建循环，cycle_keys 结构逐字段对齐）；只迁移一次，有标记防重</td><td><span class="tag t-ok">✅ 清零</span></td></tr>
+  <tr><td>#65 双端审核</td><td>入口级全对比：原版 4 页导航 / 顶栏启动 / 循环管理 10 按钮 / 共享 6 按钮 / 设置 / 监控，C# 版全部有对应；唯一差距「关于」弹窗（C# 顶栏已常驻作者+版本，信息等价）</td><td><span class="tag t-ok">✅ 通过</span></td></tr>
+</table>
+
+<h2><span class="no">04</span>其它修复与调整</h2>
+<div class="card">
+  <ul>
+    <li><b>配色翻车返工（老大截图骂醒）</b>：循环编辑器「条件子句」表选中行白底白字、弹窗标题栏系统默认白色——根因是全应用<b>没有任何 DataGridRow/DataGridCell 样式</b>，选中行走 WPF 系统浅色高亮。修复：SciFi 主题补 DataGridRow/DataGridCell 全局隐式深色样式（选中=主题强调色软底、悬停深色、文字主题浅色），编辑器/参数/键位/宏全部表格生效；新增 <code>DarkTitleBar</code>（DWM <code>DWMWA_USE_IMMERSIVE_DARK_MODE</code>），App 启动挂类处理器，所有窗口含弹窗自动深色标题栏。STA harness 截图验证：标题栏深色 ✓、子句表选中行主题色软底文字清晰 ✓。</li>
+    <li><b>DialogResult 崩溃根治</b>：老大截图的「保存失败：只能在创建 Window…设置 DialogResult」——排查确认截图窗口是冒烟测试 harness（非模态）触发，正式路径本就是模态 ShowDialog；仍做了根治：新增 <code>DialogSafe</code>，全项目 11 处设结果的地方改为「模态设结果、非模态直接关窗」。验证：非模态保存自动关窗不弹错 / 模态 ShowDialog=true / 安全关闭，3 场景全过。</li>
+    <li><b>BUG 提交强制附带日志</b>（老大圈图指定）：移除「附带服务端日志」开关 UI，<code>IncludeLogs</code> 恒为 true——服务端日志（最后 2MB）+ 客户端 WTF 配置 + 当天客户端错误文件强制进包，界面文案同步改写，服务端注释措辞同步更新。</li>
+    <li><b>P1 验证 harness</b>：数据版本升级 / 官方迁移 / ClientDir 自动带出 17 场景全 PASS；临时 harness 已全部清理（/tmp 下无残留）。</li>
+  </ul>
+</div>
+
+<h2><span class="no">05</span>发布记录</h2>
+<table>
+  <tr><th>版本</th><th>内容</th><th>Release / 资产</th><th>SHA256（前 16 位）</th></tr>
+  <tr><td>v1.0.202612311039</td><td>循环编辑器专业版 + 小助手 P1 修复 + BUG 打包收 WTF/当天错误 + DialogResult 加固</td><td>id 504821243（<b>已删</b>）</td><td><code>98a5167827899176</code></td></tr>
+  <tr><td>v1.0.202612311112</td><td>原作者问题清单全部清零（03 节全部内容）</td><td>id 504846907（<b>已删</b>）</td><td><code>9b8cfdfb…2cb02</code></td></tr>
+  <tr><td>v1.0.202612311130</td><td>版本注入修复首试（发现需再修下载卡死，<b>发布 4 分钟内即删</b>，Release+tag 均已 204）</td><td>id 504857115（已删）</td><td><code>9850acc5e308c498</code></td></tr>
+  <tr><td><b>v1.0.202612311140</b></td><td>更新死循环根治（版本注入+产物校验）+ 下载头阻塞卡死根治（响应头 10s 超时三路径）+ BUG 日志强制附带</td><td>id 504868882（<b>已删</b>）· asset 975739226</td><td><code>f298a9e92e1a7def</code></td></tr>
+  <tr><td><b>v1.0.202612311150</b></td><td><b>当前线上唯一版本</b>：全应用 DataGrid 深色样式（选中行白底白字根治）+ 全窗口 DWM 深色标题栏；并含 1140 全部内容</td><td>id 504877114 · asset 70,803,756 B</td><td><code>38bbc820b58788ee</code></td></tr>
+</table>
+<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）。<code>launcher-release.json</code> 已指向 1150。</p>
+
+<h2><span class="no">06</span>验证清单</h2>
+<table>
+  <tr><th>验证项</th><th>方式</th><th>结果</th></tr>
+  <tr><td>发布产物版本号</td><td>ProductVersion 逐字节比对（1130/1140 两次发布均校验）</td><td>✅ 1.0.202612311140+2e61cd4</td></tr>
+  <tr><td>编译</td><td>dotnet build/publish Release，0 错误</td><td>✅</td></tr>
+  <tr><td>DialogSafe 三场景</td><td>STA harness：非模态保存 / 模态保存 / 安全关闭</td><td>✅ ALL PASS</td></tr>
+  <tr><td>数据版本化 + 迁移 + ClientDir</td><td>harness 17 场景</td><td>✅ ALL PASS</td></tr>
+  <tr><td>GitHub Release 清理</td><td>API 列表核对：删除 1039/1112/1130（含 tag），仅存 1140</td><td>✅ 仅剩 1 条</td></tr>
+  <tr><td>下载通道验证</td><td>官方直链 Range 206 + gh-proxy 镜像 206（1039/1112 时点均验过，1140 资产上传后补验）</td><td>✅ / 待补验 1140</td></tr>
+  <tr><td>整合包替换</td><td>G:\WOW-COA\COA-PUBLISH-REPACK 已替换；G:\COA-RECHECK-PACK 被运行中启动器占用</td><td>⚠️ RECHECK 待老大退出后补</td></tr>
+</table>
+
+<h2><span class="no">07</span>待办与风险</h2>
+<div class="card">
+  <ul>
+    <li><span class="tag t-wip">等待老大</span> <b>RECHECK 包替换</b>：启动器正在运行占用 exe（screenshot 时点 PID 16008/22740），老大完全退出后说一声即替换为 1140 并校验 SHA256；</li>
+    <li><span class="tag t-wip">实测</span> <b>行为级一致性</b>：小助手职业拦截 / 宏同步 / 脱战停止 / 自动匹配键位等需要游戏内实测（代码级已验证，游戏运行时行为需老大环境确认）；</li>
+    <li><span class="tag t-wip">旧账</span> 服务端 bugreport.go 状态文案部署（另一台机器）；服务控制台核验；部署说明.md 安全模型章节；</li>
+    <li><span class="tag t-new">流程固化</span> 发布流程从本版起固定三步：注入版本 → 校验产物版本 → 上传后验下载 206；GitHub 只保留最新版（旧 Release + tag 同步删）。</li>
+  </ul>
+</div>
+
+<footer>
+  COA 启动器工作报告 · 生成于 2026-12-31 11:40 · 由 WorkBuddy（吴八哥）整理 · 覆盖今日全部工作项
+</footer>
+</div>
+</body>
+</html>
