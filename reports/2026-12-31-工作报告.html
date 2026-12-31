@@ -126,9 +126,10 @@
   <tr><td>v1.0.202612311221</td><td>循环编辑器「流程图」视图（竖向优先级链 + 节点卡片 + 选中/详情联动 + 与表格一键切换）</td><td>id 504901706（<b>已删</b>）· asset 70,805,378 B</td><td><code>2bd620738611a33e</code></td></tr>
   <tr><td>v1.0.202612311336</td><td>使用帮助页追加 ⑤《循环编辑器 · 流程图视图》图文说明书（嵌入真实界面截图 + 图例 + 操作步骤 + 保存规则）；并含 1221 全部内容</td><td>id 504958744（<b>已删</b>）· asset 70,898,050 B</td><td><code>dde1c8bfb8f511b1</code></td></tr>
   <tr><td>v1.0.202612311956</td><td>BUG 反馈服务端日志改整目录全打包（主服 logs + 主服 Crashes + 每个国度完整 Logs，详见 06c 节）</td><td>id 505304374（<b>已删</b>）· asset 977794757（70,899,386 B）</td><td><code>00eba255993e41d6</code></td></tr>
-  <tr><td><b>v1.0.202612312047</b></td><td><b>当前线上唯一版本</b>：TextBox 全局隐式深色样式——裸输入框白底黑字根治（发布循环弹窗「作者名/共享服务器地址」+ 小助手路径/共享/查询框等 8 处，详见 06d 节）；并含 1956 全部内容</td><td>id 505363258 · asset 978066546（70,899,400 B）</td><td><code>dc921f96d0dada43</code></td></tr>
+  <tr><td>v1.0.202612312047</td><td>TextBox 全局隐式深色样式——裸输入框白底黑字根治（发布循环弹窗「作者名/共享服务器地址」+ 小助手路径/共享/查询框等 8 处，详见 06d 节）</td><td>id 505363258（<b>已删</b>）· asset 978066546（70,899,400 B）</td><td><code>dc921f96d0dada43</code></td></tr>
+  <tr><td><b>v1.0.202612312344</b></td><td><b>当前线上唯一版本</b>：侧栏新增「帮助」页，集成《COA 玩家手册》图文完整版（详见 06e 节）；并修复循环编辑器技能下拉/表格列文字空白；并含 2047 全部内容</td><td>id 505534885 · asset 70,901,236 B</td><td><code>f8203ff6d3d41b54</code></td></tr>
 </table>
-<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）→ <code>cdfa47c</code>（日志整打包 1956）→ <code>afeb7bf</code>（清单 1956）→ <code>a7909c8</code>（TextBox 深色 2047）。<code>launcher-release.json</code> 已指向 2047。</p>
+<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）→ <code>cdfa47c</code>（日志整打包 1956）→ <code>afeb7bf</code>（清单 1956）→ <code>a7909c8</code>（TextBox 深色 2047）→ <code>34a27b1</code>（帮助页+编辑器修复 2344）。<code>launcher-release.json</code> 已指向 2344。</p>
 
 <h2><span class="no">05b</span>追加功能：循环编辑器「流程图」视图（1221 版）</h2>
 <div class="card">
@@ -188,6 +189,20 @@
     <li><b>受影响面清点</b>：真白底 8 处全修——发布弹窗 2 处、小助手路径框 / 共享地址 / 共享 Token / 查询码框；而宏内容框 / 详情源码框 / 更新说明框等手动设了 Background 的本地属性优先，不受污染；PasswordBox 全项目无裸用，职业 ListBox 已配 RowItem 项样式，均无需动；</li>
     <li><b>验证</b>：STA harness 实例化发布弹窗——断言 EdAuthor/EdServer 背景 = 深色 #07131D、高度收口 34px，ALL PASS；RenderTargetBitmap 实拍截图肉眼复核（深色圆角输入框 + 白字清晰 + 复选框深底青勾），harness 用后即删；</li>
     <li><b>发布</b>：v1.0.202612312047，SHA256 <code>dc921f96…</code>，ProductVersion 校验 <code>1.0.202612312047+a7909c8</code>；GitHub 首传资产卡 starter（老通病）→ DELETE 重传 state=uploaded、digest 一致；gh-proxy 镜像 206 + MZ 头终验（直链仍被本机代理网关挡 000）；两处整合包替换 SHA 一致；1956 Release + tag 已删，线上仅存 2047。</li>
+  </ul>
+</div>
+
+<h2><span class="no">06e</span>追加：侧栏「帮助」页集成《COA 玩家手册》（2344 版）</h2>
+<div class="card">
+  <p>老大要求：把 COA 玩家手册集成到启动器的帮助 TAB，图文并茂、事无巨细——启动器各功能（含小助手循环与编辑器）、21 职业/技能/天赋玩法、全部区域/任务/挑战系统。落法：</p>
+  <ul>
+    <li><b>手册底稿</b>：以 <code>Document\COA玩家手册.html</code>（13.8 万字符、12 章）为底——已覆盖启动器五分钟入门 + 15 页逐页详解、五个国度、21 职业 70 专精（每职业技能图+专精图）、机器人 v3.7.1、玩法大全、经济专业、小助手、FAQ、路线、命令速查；</li>
+    <li><b>补写三块缺口</b>：① c8 内新增《循环编辑器：把循环改成你自己的（图文详解）》——界面总览/流程图读法/三种改法/步骤详情逐项（技能下拉、公共GCD、条件子句表、原始表达式实时校验）/常用表达式速查表（9 条）/表格视图/优先级与快捷键/保存与生效规则；② 新增第 5B 章《世界探索：区域、地图与任务》——四块大陆与等级段表（东部王国/卡利姆多/外域/诺森德）、主城与交通、任务系统八条详解（接/交/追踪/共享/机器人协同/自适应/日常/放弃）；③ c5 挑战与试炼节扩充（怎么开一局四步 + 词条叠加思路 + 排行榜）；目录插入 05B、c6–c12 显示序号顺延；</li>
+    <li><b>配图</b>：新补 5 张——循环编辑器流程图/表格两张真实截图（STA harness 渲染，含键位芯片与选中高亮）+ 世界地图/任务板/挑战试炼三张插画；手册配图共 208 张（22.3MB）；</li>
+    <li><b>分发方式</b>：手册 22MB 不塞进 exe——随整合包放在 <code>Document\COA玩家手册\</code>（HTML+素材目录，两处整合包均已放入），更新包流程天然覆盖；exe 不膨胀（70.9MB）；</li>
+    <li><b>帮助页</b>：新增 <code>HelpView</code>（WebView2，复用 Dashboard 的全局 Environment 单例与可见才加载模式），<code>SetVirtualHostNameToFolderMapping("manual.local", 手册目录)</code> 映射后导航——相对路径素材原样可用；手册缺失时显示指引占位（引导更新整合包），不白屏；侧栏加「帮助」书本图标；</li>
+    <li><b>顺手修掉两个真 BUG</b>：① ComboDark 模板没有 <code>PART_EditableTextBox</code>——所有 <code>IsEditable</code> 下拉（编辑器技能下拉/表达式选择器）一直显示不出文字；② 编辑器表格「技能/动作」列绑定到不存在的 <code>SkillText</code> 属性，列文字空白——改绑 <code>Skill</code> 后实拍验证 5 行技能名全部显示；</li>
+    <li><b>验证</b>：Edge headless 实拍手册渲染（目录 05B 顺延/职业速查图标/截图插图全正常）+ 编辑器两视图截图肉眼复核；编译 0 错误；发版 v1.0.202612312344（SHA256 <code>f8203ff6…</code>，ProductVersion 校验通过），gh-proxy 206+MZ 终验，两处整合包 exe 已替换且手册目录就位，2047 Release+tag 已删，线上仅存 2344。</li>
   </ul>
 </div>
 
