@@ -134,15 +134,15 @@
   <tr><td>DialogSafe 三场景</td><td>STA harness：非模态保存 / 模态保存 / 安全关闭</td><td>✅ ALL PASS</td></tr>
   <tr><td>数据版本化 + 迁移 + ClientDir</td><td>harness 17 场景</td><td>✅ ALL PASS</td></tr>
   <tr><td>GitHub Release 清理</td><td>API 列表核对：删除 1039/1112/1130（含 tag），仅存 1140</td><td>✅ 仅剩 1 条</td></tr>
-  <tr><td>下载通道验证</td><td>官方直链 Range 206 + gh-proxy 镜像 206（1039/1112 时点均验过，1140 资产上传后补验）</td><td>✅ / 待补验 1140</td></tr>
-  <tr><td>整合包替换</td><td>G:\WOW-COA\COA-PUBLISH-REPACK 已替换；G:\COA-RECHECK-PACK 被运行中启动器占用</td><td>⚠️ RECHECK 待老大退出后补</td></tr>
+  <tr><td>下载通道验证</td><td>官方直链 Range 206 + gh-proxy 镜像 206（1150：官方 206 MZ 头正确、镜像 206；首传资产卡 starter 重传解决）</td><td>✅</td></tr>
+  <tr><td>整合包替换</td><td>G:\WOW-COA 与 G:\COA-RECHECK-PACK 两处均已替换为 1150（SHA256 一致 <code>38bbc820…</code>；RECHECK 在启动器退出后补上）</td><td>✅ 两处完成</td></tr>
 </table>
 
 <h2><span class="no">07</span>待办与风险</h2>
 <div class="card">
   <ul>
     <li><span class="tag t-wip">等待老大</span> <b>RECHECK 包替换</b>：启动器正在运行占用 exe（screenshot 时点 PID 16008/22740），老大完全退出后说一声即替换为 1140 并校验 SHA256；</li>
-    <li><span class="tag t-wip">实测</span> <b>行为级一致性</b>：小助手职业拦截 / 宏同步 / 脱战停止 / 自动匹配键位等需要游戏内实测（代码级已验证，游戏运行时行为需老大环境确认）；</li>
+    <li><span class="tag t-wip">实测</span> <b>行为级一致性</b>：小助手职业拦截 / 宏同步 / 脱战停止 / 自动匹配键位等需要游戏内实测（代码级已验证，游戏运行时行为需老大环境确认）；1150 的配色修复也请老大实际点开编辑器复核；</li>
     <li><span class="tag t-wip">旧账</span> 服务端 bugreport.go 状态文案部署（另一台机器）；服务控制台核验；部署说明.md 安全模型章节；</li>
     <li><span class="tag t-new">流程固化</span> 发布流程从本版起固定三步：注入版本 → 校验产物版本 → 上传后验下载 206；GitHub 只保留最新版（旧 Release + tag 同步删）。</li>
   </ul>
