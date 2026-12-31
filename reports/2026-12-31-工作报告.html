@@ -127,9 +127,10 @@
   <tr><td>v1.0.202612311336</td><td>使用帮助页追加 ⑤《循环编辑器 · 流程图视图》图文说明书（嵌入真实界面截图 + 图例 + 操作步骤 + 保存规则）；并含 1221 全部内容</td><td>id 504958744（<b>已删</b>）· asset 70,898,050 B</td><td><code>dde1c8bfb8f511b1</code></td></tr>
   <tr><td>v1.0.202612311956</td><td>BUG 反馈服务端日志改整目录全打包（主服 logs + 主服 Crashes + 每个国度完整 Logs，详见 06c 节）</td><td>id 505304374（<b>已删</b>）· asset 977794757（70,899,386 B）</td><td><code>00eba255993e41d6</code></td></tr>
   <tr><td>v1.0.202612312047</td><td>TextBox 全局隐式深色样式——裸输入框白底黑字根治（发布循环弹窗「作者名/共享服务器地址」+ 小助手路径/共享/查询框等 8 处，详见 06d 节）</td><td>id 505363258（<b>已删</b>）· asset 978066546（70,899,400 B）</td><td><code>dc921f96d0dada43</code></td></tr>
-  <tr><td><b>v1.0.202612312344</b></td><td><b>当前线上唯一版本</b>：侧栏新增「帮助」页，集成《COA 玩家手册》图文完整版（详见 06e 节）；并修复循环编辑器技能下拉/表格列文字空白；并含 2047 全部内容</td><td>id 505534885 · asset 70,901,236 B</td><td><code>f8203ff6d3d41b54</code></td></tr>
+  <tr><td><b>v1.0.202612312344</b></td><td>侧栏新增「帮助」页，集成《COA 玩家手册》图文完整版（详见 06e 节）；并修复循环编辑器技能下拉/表格列文字空白；并含 2047 全部内容</td><td>id 505534885 · asset 70,901,236 B</td><td><code>f8203ff6d3d41b54</code></td></tr>
+  <tr><td><b>v1.0.202701010609</b></td><td><b>当前线上唯一版本</b>：更新包 Document（COA 玩家手册）随更新差异同步到整合包根（详见 06f 节）；并含 2344 全部内容</td><td>id 505871046 · asset 70,903,239 B</td><td><code>fbd814edec708ca1</code></td></tr>
 </table>
-<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）→ <code>cdfa47c</code>（日志整打包 1956）→ <code>afeb7bf</code>（清单 1956）→ <code>a7909c8</code>（TextBox 深色 2047）→ <code>34a27b1</code>（帮助页+编辑器修复 2344）。<code>launcher-release.json</code> 已指向 2344。</p>
+<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）→ <code>cdfa47c</code>（日志整打包 1956）→ <code>afeb7bf</code>（清单 1956）→ <code>a7909c8</code>（TextBox 深色 2047）→ <code>34a27b1</code>（帮助页+编辑器修复 2344）→ <code>e207da7</code>（手册差异同步 0609）。<code>launcher-release.json</code> 已指向 0609。</p>
 
 <h2><span class="no">05b</span>追加功能：循环编辑器「流程图」视图（1221 版）</h2>
 <div class="card">
@@ -203,6 +204,24 @@
     <li><b>帮助页</b>：新增 <code>HelpView</code>（WebView2，复用 Dashboard 的全局 Environment 单例与可见才加载模式），<code>SetVirtualHostNameToFolderMapping("manual.local", 手册目录)</code> 映射后导航——相对路径素材原样可用；手册缺失时显示指引占位（引导更新整合包），不白屏；侧栏加「帮助」书本图标；</li>
     <li><b>顺手修掉两个真 BUG</b>：① ComboDark 模板没有 <code>PART_EditableTextBox</code>——所有 <code>IsEditable</code> 下拉（编辑器技能下拉/表达式选择器）一直显示不出文字；② 编辑器表格「技能/动作」列绑定到不存在的 <code>SkillText</code> 属性，列文字空白——改绑 <code>Skill</code> 后实拍验证 5 行技能名全部显示；</li>
     <li><b>验证</b>：Edge headless 实拍手册渲染（目录 05B 顺延/职业速查图标/截图插图全正常）+ 编辑器两视图截图肉眼复核；编译 0 错误；发版 v1.0.202612312344（SHA256 <code>f8203ff6…</code>，ProductVersion 校验通过），gh-proxy 206+MZ 终验，两处整合包 exe 已替换且手册目录就位，2047 Release+tag 已删，线上仅存 2344。</li>
+  </ul>
+</div>
+
+<h2><span class="no">06f</span>追加：更新包 Document（玩家手册）随更新差异同步（0609 版）</h2>
+<div class="card">
+  <p><b>背景</b>：手册 208 张配图 / 22.3MB 不进 exe，随整合包 <code>Document\COA玩家手册\</code> 分发。老大把手册放进了全量更新包预制目录（<code>G:\WOW-COA\update-packages\2027.01.01\CoA-Update-2027.01.01-all\Document</code>），要求启动器更新时：判断帮助有没有更新 → 有差异才同步到用户整合包；没有文件必须补齐。</p>
+  <ul>
+    <li><b>根因预防</b>：更新包顶层目录的通用映射里 <code>Document</code> 原本不在名单内，会被错拷到 <code>Server\Document</code>——已加入排除名单，改由专用同步阶段处理；</li>
+    <li><b>差异同步算法</b>（<code>UpdateService.SyncDocumentManual</code>，装包文件阶段末尾执行）：
+      <ul>
+        <li>包内没有 <code>Document</code> → 直接跳过，老包（12.29/12.30 等）零影响；</li>
+        <li>包内文件 SHA256 清单 vs 本地清单 <code>Document\.coa-manifest.json</code>：键集合一致且逐文件实际哈希一致 → 跳过，不白拷 20+MB；</li>
+        <li>有差异 → 逐文件按<b>磁盘实际内容哈希</b>判断，只拷差异/缺失文件（补齐）；包内已删除且本地清单登记过的文件自动清理；玩家自放文件（无清单记录）永不误删；</li>
+        <li>玩家改坏的文件以包内版本为准覆盖；清单缺失/损坏 → 全量补齐兜底；</li>
+      </ul></li>
+    <li><b>harness 六场景实测 ALL PASS</b>：全量补齐 4/0、无变化跳过、差异更新 2/0（新内容落地）、移除清理 0/1、玩家自放文件保留、玩家改动被包覆盖。harness 顺带抓出一个真 bug：快路径只比内容不比键集合，会漏掉「包内删了文件但本地还留着」的清理——已修（键集合一致 + 内容一致双条件）；</li>
+    <li><b>同步目标与帮助页同源</b>：<code>&lt;PackRoot&gt;\Document</code>（<code>HelpView.ManualDir</code> 同一个解析），装完更新侧栏「帮助」立即读到新版手册；</li>
+    <li><b>发布</b>：v1.0.202701010609（id 505871046，70,903,239 B，一次上传 state=uploaded，digest 与本地一致），sha256 <code>fbd814ed…</code>，ProductVersion <code>1.0.202701010609+e207da7</code>；2344 Release+tag 已删线上仅存 0609；两处整合包 exe 替换 SHA 一致；gh-proxy 镜像 MZ 头终验通过。</li>
   </ul>
 </div>
 
