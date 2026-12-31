@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202612311956",
-  "title": "COA-LAUNCHER-1.0.202612311956",
-  "tag": "v1.0.202612311956",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612311956/CoA-Launcher-1.0.202612311956.exe",
-  "asset": "CoA-Launcher-1.0.202612311956.exe",
-  "size": 70899386,
-  "sha256": "00eba255993e41d6ba2b366e2de38301170688e3856eff1c25df21189b1e32e2",
-  "notes": "本次更新（1.0.202612311956）\n\n1. 修复：BUG 提交包里的服务端日志改为整目录全打包——原来只收主服 4 份日志尾部，玩家实际游玩的国度（如 WCR）日志不在包里，问题没法回放。现在主服 logs、主服崩溃、每个国度（reborn/wildcard/living/dawnrise 等）的完整日志全部随包附带，BUG信息.txt 里列明带了哪些。\n2. （1336 已含）小助手「使用帮助」⑤《循环编辑器 · 流程图视图》图文说明书；1221 流程图视图；1150 深色样式；1140 更新死循环根治、下载卡死根治、BUG 提交强制附带日志。\n\nCoA-Launcher-1.0.202612311956.exe sha256=00eba255993e41d6ba2b366e2de38301170688e3856eff1c25df21189b1e32e2\n",
-  "at": "2026-12-31T11:56:58Z"
+  "version": "1.0.202612312047",
+  "title": "COA-LAUNCHER-1.0.202612312047",
+  "tag": "v1.0.202612312047",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202612312047/CoA-Launcher-1.0.202612312047.exe",
+  "asset": "CoA-Launcher-1.0.202612312047.exe",
+  "size": 70899400,
+  "sha256": "dc921f96d0dada4362e7a55b1c943fe40ddea18bfba07944d209643ef65b9647",
+  "notes": "本次更新（1.0.202612312047）\n\n1. 修复：弹窗里的输入框白底黑字（发布循环到共享服务器的「作者名」「共享服务器地址」，以及小助手路径/共享配置等输入框）——根因是裸 TextBox 没有全局深色样式兜底，现在统一为与其它输入框一致的深底圆角+焦点描边样式。\n2. （1956 已含）BUG 提交服务端日志整目录全打包（主服 + 每个国度的完整 logs）。\n\nCoA-Launcher-1.0.202612312047.exe sha256=dc921f96d0dada4362e7a55b1c943fe40ddea18bfba07944d209643ef65b9647\n",
+  "at": "2026-12-31T12:55:24Z"
 }
