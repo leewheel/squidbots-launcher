@@ -63,11 +63,12 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="12" Foreground="{DynamicResource TextSoft}"/>
-            <TextBlock Text="服务端日志默认带最后 2MB（Server.log / Errors.log / launcher-world.log / Playerbots.log）。"
+            <!--By leewheel 20261231 老大定规：日志强制附带不给选（开关已取消）——
+                自动带当日服务端日志（最后 2MB）+ 客户端 WTF 配置 + 当天客户端错误文件-->
+            <TextBlock Text="提交时强制附带：服务端日志最后 2MB（Server.log / Errors.log / launcher-world.log / Playerbots.log）+ 客户端 WTF 配置 + 当天客户端错误文件，无需勾选。"
                        Style="{StaticResource Small}" FontSize="10.5" Margin="0,4,0,0"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-            <CheckBox Content="附带服务端日志 / 客户端配置(WTF) / 当天客户端错误" Style="{StaticResource Switch}" IsChecked="{Binding IncludeLogs}" Margin="0,0,16,0" VerticalAlignment="Center"/>
             <Button Content="选截图" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PickShotsCommand}"/>
             <Button Content="清空" Style="{StaticResource BtnGhost}" Command="{Binding ClearShotsCommand}"/>
           </StackPanel>

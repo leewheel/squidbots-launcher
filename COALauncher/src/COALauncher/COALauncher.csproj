@@ -17,9 +17,12 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
-    <!--By leewheel 20261224 自更新用精确到分钟的 InformationalVersion（1.0.yyyyMMddHHmm 与原版一致；数字段超 65535 故不塞 AssemblyVersion 防编译 CS7034）-->
-    <InformationalVersion>1.0.202612302003</InformationalVersion>
-    <FileVersion>1.0.2506.0</FileVersion>
+    <!--By leewheel 20261231 发布时必须用 -p:LaunchVer=1.0.yyyyMMddHHmm 注入（发布脚本已做注入+产物校验，
+        防止再出现「发出去的 exe 自报旧版本号 → 玩家更新后无限提示更新」的事故）。
+        本地 Debug/未注入时才落到这个占位值。-->
+    <InformationalVersion Condition="'$(LaunchVer)'!=''">$(LaunchVer)</InformationalVersion>
+    <InformationalVersion Condition="'$(LaunchVer)'==''">0.0.0-dev</InformationalVersion>
+    <FileVersion Condition="'$(LaunchVer)'==''">1.0.2506.0</FileVersion>
     <Product>征服艾泽拉斯 启动器</Product>
     <AssemblyTitle>征服艾泽拉斯 启动器</AssemblyTitle>
     <Company>leewheel</Company>

@@ -183,7 +183,7 @@ public sealed class BugReportService
             AuthServerPath = auth,
             AuthServerExists = File.Exists(auth),
             ClientInfo = string.IsNullOrEmpty(clientInfo) ? "未找到客户端" : clientInfo,
-            //By leewheel 20261231 WTF/当天错误统计（跟「附带日志」勾选一起打包）
+            //By leewheel 20261231 WTF/当天错误统计（强制随包一起打包）
             HasClientWtf = Directory.Exists(Path.Combine(client ?? "", "WTF")),
             TodayErrorFiles = CountTodayErrors(Path.Combine(client ?? "", "Errors")),
             //End By leewheel
@@ -341,7 +341,7 @@ public sealed class BugReportService
         }
 
         //By leewheel 20261231 老大要求1：客户端 WTF 一起打包（键位/宏/插件设置都在里面，定位问题必需）
-        //  跟随「附带日志」勾选；超限的文件跳过并在 WTF附件说明.txt 里记录原因。
+        //  强制附带（不给选）；超限的文件跳过并在 WTF附件说明.txt 里记录原因。
         var wtfSkipped = new List<string>();
         if (includeLogs) CopyClientWtf(Path.Combine(temp, "客户端WTF"), wtfSkipped);
         // 老大要求2：Client\Errors 只收当天的错误文件（Crash.txt / .dmp），非当天的不要。

@@ -77,8 +77,8 @@ public sealed class BugReportViewModel : PageViewModel
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private bool _includeLogs = true;
-    public bool IncludeLogs { get => _includeLogs; set => Set(ref _includeLogs, value); }
+    //By leewheel 20261231 老大定规：服务端日志/WTF/当天错误强制附带，不给玩家选（UI 开关已移除）
+    public bool IncludeLogs => true;
 
     public ObservableCollection<string> Screenshots { get; } = new();
 
