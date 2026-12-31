@@ -54,6 +54,8 @@
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\emblem.png" />
+    <!--By leewheel 20261231 使用帮助页「流程图编辑器」章节插图（真实界面截图）-->
+    <Resource Include="Assets\help-flow-editor.png" />
     <!--By leewheel 20261225 顶部导航改用图标：引入 WPF-UI（wpfui）同款 Fluent System Icons 字体，内嵌进 exe，不依赖系统字体-->
     <Resource Include="Assets\FluentSystemIcons-Regular.ttf" />
     <!--End By leewheel-->

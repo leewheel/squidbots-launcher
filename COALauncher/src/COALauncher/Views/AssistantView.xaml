@@ -680,8 +680,29 @@
             <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,14"
                        Text="插件在运行时给循环技能自动分配键位，被占用的键顺延到下一个空闲键，不覆盖你自己的按键设置；实际键位存在 客户端\WTF\Account\&lt;账号&gt;\bindings-cache.wtf，引擎实时读取。改完键位进游戏 /reload 或重新部署插件即可生效，/coa 可看插件诊断。"/>
             <TextBlock Text="④ 常见问题" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
-            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20"
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,18"
                        Text="· 连接不上：游戏没进世界、插件没加载，或启动器没用管理员权限跑。&#10;· 进程列表是空的：客户端进程没起来（32 位 Ascension.exe / 64 位 CoA64.exe 都认）。&#10;· 循环不发光：先看目标是否存在、是否在近战范围、GCD 与 CD；「参数监控」页能看到每一项实时值。&#10;· 按键没反应：检查是不是被输入法抢了焦点；后台模式（PostMessage）可以切窗口继续输出。&#10;· 改了循环不生效：.INI 改完要重新「启用循环」并重启循环。"/>
+
+            <!--By leewheel 20261231 ⑤ 流程图编辑器图文说明（老大要求集成到使用说明下面）-->
+            <TextBlock Text="⑤ 循环编辑器 · 流程图视图（推荐新手）" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="20" Margin="0,0,0,10"
+                       Text="在「循环管理」页双击任意循环（或点「新增循环」）打开编辑器，默认就是流程图视图 —— 整条循环被画成一张「运行逻辑图」，看不懂条件表达式也能看明白循环怎么跑、并且直接改。左上角「流程图 / 表格」芯片可随时切回表格视图，两边是同一份数据，怎么改都一致。"/>
+            <Border Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
+                    CornerRadius="8" Padding="8" Margin="0,0,0,12" HorizontalAlignment="Left">
+              <Image Source="pack://application:,,,/COALauncher;component/Assets/help-flow-editor.png"
+                     MaxWidth="660" Stretch="Uniform" HorizontalAlignment="Left"
+                     ToolTip="循环编辑器 · 流程图视图（左侧流程链 + 右侧步骤详情面板）"/>
+            </Border>
+            <TextBlock Text="看懂这张图（从上往下）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="21" Margin="0,0,0,14">
+              <Run Text="· ▶ 开始：每轮循环从第 1 步开始，按从上到下的顺序逐条检查；越靠上的步骤优先级越高 —— "/><Run Text="保命放最前，爆发中间，填充最后。" Foreground="#E5C36B"/>&#10;· 节点卡片：圆徽章数字 = 步骤顺序；<Run Text="技能名"/><Run Text=" 旁的 " Foreground="{DynamicResource TextPrimary}"/><Run Text="键 ALT-X" Foreground="#6BE6FC"/><Run Text=" 芯片 = 这步命中时会按下游戏里的这个键（键位由插件自动分配，见 ③ 键位机制）；金色的 " Foreground="{DynamicResource TextPrimary}"/><Run Text="无GCD" Foreground="#E5C36B"/><Run Text=" 徽章 = 该技能不受公共冷却限制（表达式里的 * 号）；卡片下方一行" Foreground="{DynamicResource TextPrimary}"/><Run Text="中文"/><Run Text=" = 这步的触发条件；" Foreground="{DynamicResource TextPrimary}"/>&#10;· 节点之间的连线写着「不满足 ↓ 下一步」：这一步条件不成立，就往下走；右侧绿字 <Run Text="✓ 满足 → 发键" Foreground="#7CE0A8"/>：哪一步条件先成立，就按它的键发出去，发完回到第 1 步继续下一轮；&#10;· ↺ 走完一轮回到第 1 步：所有条件都不满足就空转一轮；有错误的节点会<Run Text="红边框 + 错误说明" Foreground="#E58BA0"/>，保存前记得先修。
+            </TextBlock>
+            <TextBlock Text="怎么编辑（都在右侧「步骤详情」面板）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="21" Margin="0,0,0,14"
+                       Text="· 单击节点：选中这一步，右侧详情面板同步显示 —— 可以改技能（下拉可选可输入）、勾/取消「公共GCD」、在「原始表达式」框里直接改条件（改完立即翻译成中文并校验，流程图节点实时跟着变）；&#10;· 条件子句表：把条件拆成一条条「子句」，逐条 ＋添加 / 编辑 / 删除，双击子句行打开表达式选择器（全中文选项拼条件，不用背语法）；&#10;· 双击节点：打开独立的「步骤编辑器」窗口，技能 + 条件一次性改完；&#10;· 上移 / 下移：调整优先级顺序（也可 Ctrl+↑ / Ctrl+↓）；新增步骤（Insert）、删除步骤（Delete）按按钮或快捷键均可。"/>
+            <TextBlock Text="保存与生效" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimary}" LineHeight="21" Margin="0,0,0,14"
+                       Text="· Ctrl+S 或右下「保存」：有解析错误会先列出来询问；「校验」按钮可随时检查整条循环；&#10;· 打开的是内置循环 / 共享循环时，保存会自动另存为「我的循环」副本，绝不改动原文件；&#10;· 「导出…」可把循环导出成 .INI 分享给别人，「从文件导入」可导入别人的循环；&#10;· 「高级源码…」给熟手直接改 INI 全文；「推荐天赋」跳转天赋模拟器。"/>
           </StackPanel>
         </Border>
       </StackPanel>
