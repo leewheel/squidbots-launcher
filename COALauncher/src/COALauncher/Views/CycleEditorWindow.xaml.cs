@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
 using COALauncher.Services.Assistant;
 using Microsoft.Win32;
 
@@ -40,34 +41,70 @@ public sealed class CycleEditorContext
     public Action<string> Log;
 }
 
-//By leewheel 20261230 循环编辑器（对齐原版 COA小助手_v1.0.0 gui/coa_qt.py _open_cycle_editor）：
-//  名称/说明 + 步骤表（# / 技能·动作 / 键位 / 公共GCD / 条件说明中文 / 原始表达式）
-//  + 新增/编辑/删除/上移/下移/高级源码/从文件导入/导出/校验/保存（GB18030）。
-//  内置脚本与共享循环编辑保存时另存为「我的循环」，不改动原文件（同名自动加 -我的 后缀）。
+//By leewheel 20261230 循环编辑器（对齐原版 COA小助手_v1.0.0 gui/coa_qt.py _open_cycle_editor）。
+//By leewheel 20261231 专业版升级（老大要求"高大上的专用编辑器"）：
+//  · 双面板：左侧步骤表全内联编辑（技能下拉/公共GCD勾选/原始表达式行内改），右侧选中步骤详情面板；
+//  · 表格内改动实时翻译中文说明 + 行内校验状态列 + 顶部统计徽章（总步数/有GCD/无GCD/异常数）；
+//  · 详情面板直接改同一份数据：原始表达式实时校验、条件子句表（增删改/双击表达式选择器）；
+//  · 快捷键：Ctrl+S 保存 / Insert 新增 / Delete 删除 / Ctrl+↑↓ 移动；
+//  · 保存 GB18030、内置/共享另存「我的循环」等行为与上一版完全一致。
 public partial class CycleEditorWindow : Window
 {
     private sealed class RowItem : INotifyPropertyChanged
     {
+        public CycleEditorWindow _owner;
         public CycleStepDoc Step = new();
-        public int Index { get; init; }
-        public string Skill => Step.Skill;
-        public string Key { get; init; } = "—";
-        public string Desc { get; init; } = "";
+        public int Index { get; set; }
+        public string Key { get; set; } = "—";
+        public string Desc { get; set; } = "";
+        public string Error { get; set; } = "";
+        public bool HasError => !string.IsNullOrEmpty(Error);
+        public string Status => string.IsNullOrEmpty(Error) ? "✓" : Error;
+        /// <summary>技能下拉候选（所有行共享同一份）。</summary>
+        public IList<string> SkillChoices { get; set; }
+
+        public string Skill
+        {
+            get => Step.Skill;
+            set => _owner?.CommitSkill(this, value);
+        }
         public bool NoGcd
         {
             get => Step.NoGcd;
-            set
-            {
-                if (Step.NoGcd == value) return;
-                Step.NoGcd = value;
-                OnPropertyChanged(nameof(NoGcd));
-                OnPropertyChanged(nameof(Raw));
-            }
+            set => _owner?.CommitGcd(this, value);
         }
-        public string Raw => Step.FullExpr;
+        public string RawText
+        {
+            get => Step.FullExpr;
+            set => _owner?.CommitRaw(this, value, fromDetail: false);
+        }
+
+        /// <summary>由窗口在数据变更后统一刷新行视图。</summary>
+        public void Refresh(string key, string desc, string error)
+        {
+            Key = key;
+            Desc = desc;
+            Error = error;
+            OnPropertyChanged(nameof(Skill));
+            OnPropertyChanged(nameof(NoGcd));
+            OnPropertyChanged(nameof(RawText));
+            OnPropertyChanged(nameof(Key));
+            OnPropertyChanged(nameof(Desc));
+            OnPropertyChanged(nameof(Error));
+            OnPropertyChanged(nameof(HasError));
+            OnPropertyChanged(nameof(Status));
+        }
 
         public event PropertyChangedEventHandler PropertyChanged;
-        private void OnPropertyChanged(string n) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+        public void OnPropertyChanged(string n) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+    }
+
+    private sealed class ClauseRow
+    {
+        public string Join { get; set; } = "";
+        public string Raw { get; set; } = "";
+        public string Desc { get; set; } = "";
+        public int Index { get; set; }
     }
 
     private const string DefaultTalentUrl = "https://fourcourtjester.github.io/CoAC-Hourglass/#/";
@@ -75,7 +112,10 @@ public partial class CycleEditorWindow : Window
     private readonly CycleEditorContext _ctx;
     private CycleDoc _doc;
     private readonly ObservableCollection<RowItem> _rows = new();
-    private readonly HashSet<string> _skillChoices = new(StringComparer.Ordinal);
+    private readonly ObservableCollection<ClauseRow> _clauseRows = new();
+    private readonly List<string> _skillList = new();
+    private bool _detailSync;      // 详情面板编程赋值时不触发反向提交
+    private bool _rebuilding;      // 表格重建时不触发选中变化联动
 
     public string SavedPath { get; private set; }
     public string SavedName { get; private set; }
@@ -92,18 +132,23 @@ public partial class CycleEditorWindow : Window
         TxtClass.Text = "职业：" + (_ctx.ClassCn ?? "");
 
         foreach (var s in _ctx.SkillChoices ?? Enumerable.Empty<string>())
-            if (!string.IsNullOrWhiteSpace(s)) _skillChoices.Add(s.Trim());
+            if (!string.IsNullOrWhiteSpace(s) && !_skillList.Contains(s.Trim())) _skillList.Add(s.Trim());
         foreach (var k in _ctx.KeyBySkill?.Keys ?? Enumerable.Empty<string>())
-            if (!string.IsNullOrWhiteSpace(k)) _skillChoices.Add(k.Trim());
+            if (!string.IsNullOrWhiteSpace(k) && !_skillList.Contains(k.Trim())) _skillList.Add(k.Trim());
 
         var text = string.IsNullOrEmpty(_ctx.BaseText) ? CycleTemplate(_ctx.InitName, _ctx.InitDesc) : _ctx.BaseText;
         _doc = CycleDoc.Parse(text);
         foreach (var st in _doc.Steps)
-            if (!string.IsNullOrWhiteSpace(st.Skill)) _skillChoices.Add(st.Skill.Trim());
+            if (!string.IsNullOrWhiteSpace(st.Skill) && !_skillList.Contains(st.Skill.Trim())) _skillList.Add(st.Skill.Trim());
 
         TxtName.Text = string.IsNullOrEmpty(_ctx.InitName) ? _doc.Name ?? "" : _ctx.InitName;
         TxtDesc.Text = string.IsNullOrEmpty(_ctx.InitDesc) ? _doc.Desc ?? "" : _ctx.InitDesc;
         GridSteps.ItemsSource = _rows;
+        GridDetailClauses.ItemsSource = _clauseRows;
+        CbDetailSkill.ItemsSource = _skillList.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+        CbDetailSkill.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnDetailSkillTextChanged));
+        ChkDetailGcd.Checked += (_, _) => CommitGcd(SelectedRow(), true, fromDetail: true);
+        ChkDetailGcd.Unchecked += (_, _) => CommitGcd(SelectedRow(), false, fromDetail: true);
 
         if (!string.IsNullOrEmpty(_ctx.OriginLabel))
             SetInfo($"来源：{_ctx.OriginLabel} —— 保存会另存为「我的循环」，不改动原文件");
@@ -130,40 +175,247 @@ public partial class CycleEditorWindow : Window
 
     private void RebuildRows(int selectIdx)
     {
+        _rebuilding = true;
         var idmap = Idmap();
         var rows = new List<RowItem>();
         for (int i = 0; i < _doc.Steps.Count; i++)
         {
             var st = _doc.Steps[i];
-            string key = "—";
-            if (_ctx.KeyBySkill != null && _ctx.KeyBySkill.TryGetValue(st.Skill ?? "", out var k) && !string.IsNullOrWhiteSpace(k))
-                key = k;
+            string key = KeyOfSkill(st.Skill);
+            string err = ValidateStep(st);
             rows.Add(new RowItem
             {
+                _owner = this,
                 Step = st,
                 Index = i + 1,
                 Key = key,
                 Desc = ConditionText.Describe(st.FullExpr, idmap, _ctx.Names),
+                Error = err,
+                SkillChoices = _skillList,
             });
         }
         _rows.Clear();
         foreach (var r in rows) _rows.Add(r);
         if (selectIdx >= 0 && selectIdx < _rows.Count) GridSteps.SelectedIndex = selectIdx;
         else if (_rows.Count > 0 && GridSteps.SelectedIndex < 0) GridSteps.SelectedIndex = 0;
+        _rebuilding = false;
+        UpdateStats();
+        SyncDetailFromRow(SelectedRow());
     }
 
-    private void SetInfo(string text)
+    private string KeyOfSkill(string skill)
     {
-        TxtStatus.Text = text ?? "";
+        if (_ctx.KeyBySkill != null && _ctx.KeyBySkill.TryGetValue(skill ?? "", out var k) && !string.IsNullOrWhiteSpace(k))
+            return k;
+        return "—";
     }
 
-    private int SelectedRow()
+    private static string ValidateStep(CycleStepDoc st)
+    {
+        if (string.IsNullOrWhiteSpace(st.Skill)) return "缺技能名";
+        return ConditionText.Validate(st.Expr) ?? "";
+    }
+
+    private void UpdateStats()
+    {
+        int n = _doc.Steps.Count;
+        int noGcd = _doc.Steps.Count(s => s.NoGcd);
+        int errs = _rows.Count(r => r.HasError);
+        TxtStats.Text = $"{n} 步 · 有GCD {n - noGcd} · 无GCD {noGcd}";
+        if (errs > 0)
+        {
+            TxtErrBadge.Text = $"{errs} 处异常";
+            ChkErrBadge.Visibility = Visibility.Visible;
+        }
+        else ChkErrBadge.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetInfo(string text) => TxtStatus.Text = text ?? "";
+
+    private RowItem SelectedRow()
     {
         int i = GridSteps.SelectedIndex;
-        return i >= 0 && i < _doc.Steps.Count ? i : -1;
+        return i >= 0 && i < _rows.Count ? _rows[i] : null;
     }
 
-    private IEnumerable<string> SortedSkills() => _skillChoices.OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<string> SortedSkills() => _skillList.OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
+
+    // ==================== 行内提交（表格 ⇄ 数据 ⇄ 详情面板 三方同步） ====================
+    private void CommitSkill(RowItem row, string value)
+    {
+        if (row == null) return;
+        row.Step.Skill = (value ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(row.Step.Skill) && !_skillList.Contains(row.Step.Skill))
+            _skillList.Add(row.Step.Skill);
+        row.Refresh(KeyOfSkill(row.Step.Skill), row.Desc, ValidateStep(row.Step));
+        UpdateStats();
+        if (ReferenceEquals(row, SelectedRow()) && !_detailSync)
+        {
+            _detailSync = true;
+            if (!string.Equals(CbDetailSkill.Text, row.Step.Skill, StringComparison.Ordinal)) CbDetailSkill.Text = row.Step.Skill;
+            _detailSync = false;
+        }
+    }
+
+    private void CommitGcd(RowItem row, bool value, bool fromDetail = false)
+    {
+        if (row == null) return;
+        row.Step.NoGcd = value;
+        RefreshRowComputed(row);
+        if (!fromDetail) SyncDetailFromRow(row);
+        UpdateStats();
+    }
+
+    private void CommitRaw(RowItem row, string raw, bool fromDetail)
+    {
+        if (row == null) return;
+        raw = raw ?? "";
+        var trimmed = raw.TrimStart();
+        bool noGcd = trimmed.StartsWith("*");
+        if (noGcd) trimmed = trimmed[1..].Trim();
+        row.Step.NoGcd = noGcd;
+        row.Step.Expr = trimmed;
+        RefreshRowComputed(row);
+        if (!fromDetail) SyncDetailFromRow(row);   // 表格编辑 → 详情面板跟随
+        UpdateStats();
+    }
+
+    private void RefreshRowComputed(RowItem row)
+    {
+        var idmap = Idmap();
+        row.Refresh(KeyOfSkill(row.Step.Skill), ConditionText.Describe(row.Step.FullExpr, idmap, _ctx.Names), ValidateStep(row.Step));
+    }
+
+    private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_rebuilding) return;
+        SyncDetailFromRow(SelectedRow());
+    }
+
+    /// <summary>把选中行数据铺到右侧详情面板（编程赋值，不触发反向提交）。</summary>
+    private void SyncDetailFromRow(RowItem row)
+    {
+        _detailSync = true;
+        try
+        {
+            if (row == null)
+            {
+                TxtDetailNo.Text = "";
+                CbDetailSkill.Text = "";
+                CbDetailSkill.IsEnabled = ChkDetailGcd.IsEnabled = EdDetailRaw.IsEnabled = GridDetailClauses.IsEnabled = false;
+                ChkDetailGcd.IsChecked = false;
+                EdDetailRaw.Text = "";
+                TxtDetailError.Text = "";
+                TxtDetailDesc.Text = "在左侧选择一行步骤后，这里可以直接编辑它的条件。";
+                _clauseRows.Clear();
+                return;
+            }
+            int r = GridSteps.SelectedIndex;
+            TxtDetailNo.Text = "第 " + (r + 1) + " / " + _rows.Count + " 步";
+            CbDetailSkill.IsEnabled = ChkDetailGcd.IsEnabled = EdDetailRaw.IsEnabled = GridDetailClauses.IsEnabled = true;
+            if (!string.Equals(CbDetailSkill.Text, row.Step.Skill, StringComparison.Ordinal)) CbDetailSkill.Text = row.Step.Skill;
+            ChkDetailGcd.IsChecked = row.Step.NoGcd;
+            EdDetailRaw.Text = row.RawText;
+            RebuildClauses(row);
+            TxtDetailError.Text = row.Error;
+            TxtDetailDesc.Text = row.Desc;
+        }
+        finally { _detailSync = false; }
+    }
+
+    private void RebuildClauses(RowItem row)
+    {
+        _clauseRows.Clear();
+        var idmap = Idmap();
+        var (_, clauses) = ConditionText.SplitClauses(row.RawText);
+        for (int i = 0; i < clauses.Count; i++)
+        {
+            var c = clauses[i];
+            _clauseRows.Add(new ClauseRow
+            {
+                Index = i,
+                Join = string.IsNullOrEmpty(c.Join) ? "—当" : c.Join,
+                Raw = c.Raw,
+                Desc = ConditionText.Describe(c.Raw, idmap, _ctx.Names),
+            });
+        }
+    }
+
+    // ---- 表格内联编辑回调 ----
+    private void OnDetailSkillTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_detailSync) return;
+        CommitSkill(SelectedRow(), CbDetailSkill.Text);
+    }
+
+    private void OnDetailRawChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_detailSync) return;
+        var row = SelectedRow();
+        if (row == null) return;
+        // 实时解析写回数据并刷新左侧行（但不回写本框，避免光标跳动）
+        var raw = EdDetailRaw.Text ?? "";
+        var trimmed = raw.TrimStart();
+        bool noGcd = trimmed.StartsWith("*");
+        if (noGcd) trimmed = trimmed[1..].Trim();
+        row.Step.NoGcd = noGcd;
+        row.Step.Expr = trimmed;
+        RefreshRowComputed(row);
+        TxtDetailError.Text = row.Error;
+        TxtDetailDesc.Text = row.Desc;
+        RebuildClauses(row);
+        UpdateStats();
+    }
+
+    // ---- 详情面板：表达式选择器 / 子句增删改 ----
+    private void OnDetailPickExpr(object sender, RoutedEventArgs e)
+    {
+        var row = SelectedRow();
+        if (row == null) { MessageBox.Show(this, "请先选择一行步骤。", "提示", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var dlg = new ExprPickerWindow(this, SortedSkills(), Idmap(), _ctx.Names, row.RawText, "选择表达式 · " + (row.Step.Skill ?? ""));
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.ResultDsl))
+            CommitRaw(row, dlg.ResultDsl, fromDetail: false);
+    }
+
+    private void OnDetailAddClause(object sender, RoutedEventArgs e) => DetailClauseOp(addNew: true);
+    private void OnDetailEditClause(object sender, RoutedEventArgs e) => DetailClauseOp(addNew: false);
+    private void OnDetailClauseDoubleClick(object sender, MouseButtonEventArgs e) => DetailClauseOp(addNew: false);
+
+    private void DetailClauseOp(bool addNew)
+    {
+        var row = SelectedRow();
+        if (row == null) { MessageBox.Show(this, "请先选择一行步骤。", "提示", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var (_, clauses) = ConditionText.SplitClauses(row.RawText);
+        int editIdx = addNew ? -1 : GridDetailClauses.SelectedIndex;
+        if (!addNew && (editIdx < 0 || editIdx >= clauses.Count))
+        {
+            MessageBox.Show(this, "请先在子句表里选择一条子句。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var initial = addNew ? "" : clauses[editIdx].Raw;
+        var dlg = new ExprPickerWindow(this, SortedSkills(), Idmap(), _ctx.Names, initial,
+            addNew ? "添加子句 · " + (row.Step.Skill ?? "") : "编辑子句 · " + (row.Step.Skill ?? ""));
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.ResultDsl)) return;
+        if (addNew) clauses.Add(("", dlg.ResultDsl));
+        else clauses[editIdx] = (clauses[editIdx].Join, dlg.ResultDsl);
+        CommitRaw(row, ConditionText.ComposeClauses(row.Step.NoGcd, clauses), fromDetail: false);
+    }
+
+    private void OnDetailDelClause(object sender, RoutedEventArgs e)
+    {
+        var row = SelectedRow();
+        if (row == null) return;
+        int idx = GridDetailClauses.SelectedIndex;
+        var (_, clauses) = ConditionText.SplitClauses(row.RawText);
+        if (idx < 0 || idx >= clauses.Count)
+        {
+            MessageBox.Show(this, "请先在子句表里选择一条子句。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        clauses.RemoveAt(idx);
+        CommitRaw(row, ConditionText.ComposeClauses(row.Step.NoGcd, clauses), fromDetail: false);
+        SetInfo($"已删除子句 #{idx + 1}");
+    }
 
     // ==================== 工具栏 ====================
     private void OnAddStep(object sender, RoutedEventArgs e)
@@ -173,7 +425,8 @@ public partial class CycleEditorWindow : Window
         if (dlg.ShowDialog() == true && dlg.ResultStep != null)
         {
             _doc.Steps.Add(dlg.ResultStep);
-            if (!string.IsNullOrWhiteSpace(dlg.ResultStep.Skill)) _skillChoices.Add(dlg.ResultStep.Skill.Trim());
+            if (!string.IsNullOrWhiteSpace(dlg.ResultStep.Skill) && !_skillList.Contains(dlg.ResultStep.Skill.Trim()))
+                _skillList.Add(dlg.ResultStep.Skill.Trim());
             RebuildRows(_doc.Steps.Count - 1);
             SetInfo("已添加步骤：" + dlg.ResultStep.Skill);
         }
@@ -181,11 +434,9 @@ public partial class CycleEditorWindow : Window
 
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e) => EditSelected();
 
-    private void OnEditStep(object sender, RoutedEventArgs e) => EditSelected();
-
     private void EditSelected()
     {
-        int r = SelectedRow();
+        int r = GridSteps.SelectedIndex;
         if (r < 0)
         {
             MessageBox.Show(this, "请先选择一行步骤。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -197,14 +448,15 @@ public partial class CycleEditorWindow : Window
         if (dlg.ShowDialog() == true && dlg.ResultStep != null)
         {
             _doc.Steps[r] = dlg.ResultStep;
-            if (!string.IsNullOrWhiteSpace(dlg.ResultStep.Skill)) _skillChoices.Add(dlg.ResultStep.Skill.Trim());
+            if (!string.IsNullOrWhiteSpace(dlg.ResultStep.Skill) && !_skillList.Contains(dlg.ResultStep.Skill.Trim()))
+                _skillList.Add(dlg.ResultStep.Skill.Trim());
             RebuildRows(r);
         }
     }
 
     private void OnDelStep(object sender, RoutedEventArgs e)
     {
-        int r = SelectedRow();
+        int r = GridSteps.SelectedIndex;
         if (r < 0)
         {
             MessageBox.Show(this, "请先选择要删除的步骤。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -225,11 +477,43 @@ public partial class CycleEditorWindow : Window
 
     private void MoveStep(int delta)
     {
-        int r = SelectedRow();
+        int r = GridSteps.SelectedIndex;
         int j = r + delta;
         if (r < 0 || j < 0 || j >= _doc.Steps.Count) return;
         (_doc.Steps[r], _doc.Steps[j]) = (_doc.Steps[j], _doc.Steps[r]);
         RebuildRows(j);
+    }
+
+    /// <summary>窗口快捷键：Ctrl+S 保存 / Insert 新增 / Delete 删除 / Ctrl+↑↓ 移动。</summary>
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        // 焦点在文本框/下拉里时，Delete/Insert 交给正常编辑，不抢
+        bool editing = Keyboard.FocusedElement is TextBox or ComboBox && !(Keyboard.Modifiers == ModifierKeys.Control);
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            OnSave(null, null);
+        }
+        else if (e.Key == Key.Insert && !editing)
+        {
+            e.Handled = true;
+            OnAddStep(null, null);
+        }
+        else if (e.Key == Key.Delete && !editing)
+        {
+            e.Handled = true;
+            OnDelStep(null, null);
+        }
+        else if (e.Key == Key.Up && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            MoveStep(-1);
+        }
+        else if (e.Key == Key.Down && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            MoveStep(1);
+        }
     }
 
     private void OnTalent(object sender, RoutedEventArgs e)
@@ -357,7 +641,7 @@ public partial class CycleEditorWindow : Window
         var bCancel = new Button { Content = "取消", Width = 92, Margin = new Thickness(0, 0, 8, 0), Style = St("BtnGhost"), IsCancel = true };
         var bApply = new Button { Content = "应用到可视化", Width = 132, Style = St("BtnPrimary") };
         bVal.Click += (_, _) => DoValidate();
-        bCancel.Click += (_, _) => win.DialogResult = false;
+        bCancel.Click += (_, _) => DialogSafe.Close(win, false);
         bApply.Click += (_, _) =>
         {
             var txt2 = ed.Text ?? "";
@@ -374,10 +658,10 @@ public partial class CycleEditorWindow : Window
             if (!string.IsNullOrWhiteSpace(newDoc.Name)) TxtName.Text = newDoc.Name;
             TxtDesc.Text = newDoc.Desc ?? "";
             foreach (var st in _doc.Steps)
-                if (!string.IsNullOrWhiteSpace(st.Skill)) _skillChoices.Add(st.Skill.Trim());
+                if (!string.IsNullOrWhiteSpace(st.Skill) && !_skillList.Contains(st.Skill.Trim())) _skillList.Add(st.Skill.Trim());
             RebuildRows(0);
             SetInfo("已应用高级源码：动作步骤 " + _doc.Steps.Count);
-            win.DialogResult = true;
+            DialogSafe.Close(win, true);
         };
         bar.Children.Add(bVal);
         bar.Children.Add(bCancel);
@@ -408,7 +692,7 @@ public partial class CycleEditorWindow : Window
             if (!string.IsNullOrWhiteSpace(newDoc.Name)) TxtName.Text = newDoc.Name;
             TxtDesc.Text = newDoc.Desc ?? "";
             foreach (var st in _doc.Steps)
-                if (!string.IsNullOrWhiteSpace(st.Skill)) _skillChoices.Add(st.Skill.Trim());
+                if (!string.IsNullOrWhiteSpace(st.Skill) && !_skillList.Contains(st.Skill.Trim())) _skillList.Add(st.Skill.Trim());
             RebuildRows(0);
             SetInfo($"已导入 {Path.GetFileName(dlg.FileName)}（步骤 {n}，错误 {errs.Count}）");
         }
@@ -553,7 +837,7 @@ public partial class CycleEditorWindow : Window
             SavedName = name;
             _ctx.Log?.Invoke("已保存循环：" + name + " -> " + outPath);
             SetInfo("已保存：" + outPath);
-            DialogResult = true;
+            DialogSafe.Close(this, true);
         }
         catch (Exception ex)
         {
@@ -561,5 +845,5 @@ public partial class CycleEditorWindow : Window
         }
     }
 
-    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogSafe.Close(this, false);
 }

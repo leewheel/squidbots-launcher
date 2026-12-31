@@ -54,6 +54,9 @@ public sealed class AssistantRunner : IDisposable
     /// <summary>By leewheel 20261230 单发模式：只按 RequestSingleStep 放一步（连发键关掉时用）。</summary>
     public bool SingleStepMode;
 
+    /// <summary>By leewheel 20261231 玩家实际键位覆盖（bindings-cache.wtf）；启动循环/改键后随时可整体替换。</summary>
+    public BindingOverlay KeyOverlay;
+
     private readonly AssistantEngine.GameParams _gp;
     private readonly Cycle _cycle;
     private readonly Keyset _keyset;
@@ -146,6 +149,34 @@ public sealed class AssistantRunner : IDisposable
                     if ((int)fpid != _gp.Pid) { Thread.Sleep((int)(IntervalSec * 1000)); continue; }
                 }
 
+                //By leewheel 20261231 单发键请求在连跑模式下也消费：独立放一步后继续连跑
+                //  （对齐原版 do_single_step；此前 RequestSingleStep 只在 SingleStepMode 有效，普通模式按了没反应）
+                if (!SingleStepMode && StepPending)
+                {
+                    Interlocked.Exchange(ref _stepPending, 0);
+                    try
+                    {
+                        var ev1 = new Evaluator(_gp, _cycle, _names, _keyset, _disabled, false, false, true, _log, KeyOverlay);
+                        var r1 = ev1.Choose(_classToken);
+                        if (r1.HasValue)
+                        {
+                            var (sk1, k1, _) = r1.Value;
+                            if (IsUnsafeCombo(k1)) _log("WARN 拒绝发送不安全组合键 " + k1);
+                            else
+                            {
+                                if (Background) SendComboBackground(k1, HoldMs, ref hwnd);
+                                else SendCombo(k1, HoldMs);
+                                ActionFired?.Invoke(sk1, k1);
+                                _log("单发按键 " + k1 + " -> " + sk1);
+                            }
+                        }
+                        else _log("单发：无可用步骤");
+                    }
+                    catch (Exception ex1) { _log("单发失败: " + ex1.Message); }
+                    Thread.Sleep((int)(IntervalSec * 1000));
+                    continue;
+                }
+
                 // 换目标：重置步骤锁存
                 var tk = TargetKey();
                 if (tk != lastTKey) { lastTKey = tk; lastAction = null; }
@@ -185,7 +216,7 @@ public sealed class AssistantRunner : IDisposable
 
                 var now = DateTime.UtcNow;
                 bool gcdReady = (NoGcdWait || GcdLeft() <= GcdQueue) && (lastPressAt == 0 || now.TimeOfDay.TotalSeconds - lastPressAt >= 0.55);
-                var ev = new Evaluator(_gp, _cycle, _names, _keyset, _disabled, false, false, gcdReady, _log);
+                var ev = new Evaluator(_gp, _cycle, _names, _keyset, _disabled, false, false, gcdReady, _log, KeyOverlay);
                 //By leewheel 20261230 单发模式：没按下单发键就待机（连发照常跑）
                 if (SingleStepMode && !StepPending) { Thread.Sleep((int)(IntervalSec * 1000)); continue; }
 

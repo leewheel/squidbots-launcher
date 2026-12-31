@@ -40,13 +40,24 @@ public sealed class Cycle
 
     public static Cycle FromIni(string path)
     {
+        //By leewheel 20261231 只读私有副本（.coacyc，SecureChannel 封包）先解封再解析
+        if (path != null && path.EndsWith(".coacyc", StringComparison.OrdinalIgnoreCase))
+        {
+            var sealedB64 = System.IO.File.ReadAllText(path, Encoding.UTF8).Trim();
+            var plain = SecureChannel.Open(sealedB64) ?? throw new InvalidOperationException("只读循环副本解密失败：" + path);
+            return FromText(plain, Path.GetFileNameWithoutExtension(path));
+        }
         //By leewheel 20261230 读循环 INI 走 IniText（UTF-8/GB18030 自动识别），编辑器另存的 GB18030 循环才不会乱码
         var text = IniText.Read(path);
+        return FromText(text, Path.GetFileName(path));
+
+        Cycle FromText(string text, string fileName)
+        {
         var ini = ParseIniSections(text);
         var special = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "MACROS", "IDMAP-USER", "IDMAP", "IDMAP2", "IDMAP-USER2" };
         var names = ini.Keys.Where(s => !special.Contains(s)).ToList();
         if (names.Count == 0) throw new InvalidOperationException("no cycle section in " + path);
-        var c = new Cycle { Name = names[0] }; c.File = Path.GetFileName(path);
+        var c = new Cycle { Name = names[0] }; c.File = fileName;
         if (!ini.TryGetValue(c.Name, out var section))
         {
             var cand = names.FirstOrDefault(s => s.Contains(c.Name) || c.Name.Contains(s));
@@ -91,7 +102,12 @@ public sealed class Cycle
         {
             try
             {
-                var ast = AssistantEngine.Parser.Parse(expr);
+                //By leewheel 20261231 原版 * 前缀 = 不需公共 GCD：解析时剥掉存 CycleStep.NoGcd，
+                //  运行时 Evaluator.IsNoGcdStep 才能跳过 GCD 等待（此前词法器遇到 * 直接跳过，标记被丢弃）。
+                var body = expr.TrimStart();
+                bool noGcd = body.StartsWith("*");
+                if (noGcd) body = body[1..].Trim();
+                var ast = AssistantEngine.Parser.Parse(body);
                 if (skill.StartsWith("{") && skill.EndsWith("}") && skill.Count(ch => ch == '{') == 1)
                 {
                     c.Groups[skill[1..^1].Trim()] = ast;
@@ -102,7 +118,7 @@ public sealed class Cycle
                     c.Vars[skill[1..].Trim()] = ast;
                     continue;
                 }
-                c.Steps.Add(new CycleStep { Num = num, Skill = skill, Expr = expr, Ast = ast });
+                c.Steps.Add(new CycleStep { Num = num, Skill = skill, Expr = expr, Ast = ast, NoGcd = noGcd });
             }
             catch (Exception ex)
             {
@@ -110,6 +126,7 @@ public sealed class Cycle
             }
         }
         return c;
+        }
     }
 
     /// <summary>与 Python parse_ini_sections 一致：[节] 分组，k=v 收进当前节；非节内行丢弃。</summary>
@@ -144,6 +161,8 @@ public sealed class CycleStep
     public string Skill;
     public string Expr;
     public AssistantEngine.Node Ast;
+    /// <summary>By leewheel 20261231 原版 * 前缀：此步骤不需等公共 GCD（IDLE/停止按键也视为无 GCD）。</summary>
+    public bool NoGcd;
 }
 
 /// <summary>keyset 加载结果：职业表 + 循环索引。</summary>

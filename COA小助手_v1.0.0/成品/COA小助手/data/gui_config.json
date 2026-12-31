@@ -1,0 +1,22 @@
+{
+  "client_dir": "E:\\COA\\COA-20261120\\COA-PUBLISH-REPACK\\Client",
+  "interval_ms": 100,
+  "hold_ms": 60,
+  "toggle_key": "F9",
+  "single_key": "F8",
+  "stop_key": "F11",
+  "pause_key": "F10",
+  "pause_time": 5,
+  "press_mode": 2,
+  "start_key": "",
+  "background_mode": false,
+  "stop_out_of_combat": true,
+  "active_class": "WITCHHUNTER",
+  "active_cycle": "",
+  "cycle_keys": {},
+  "my_cycles_seeded": false,
+  "author_name": "",
+  "share_server_url": "",
+  "share_server_token": "",
+  "window_geometry": "AdnQywADAAAAAAGfAAAAJQAABsYAAAOAAAABnwAAAEMAAAbGAAADgAAAAAAAAAAACPUAAAGfAAAAQwAABsYAAAOA"
+}

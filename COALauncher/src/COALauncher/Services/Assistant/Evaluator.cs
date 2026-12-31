@@ -23,21 +23,26 @@ public sealed class Evaluator
     private readonly HashSet<string> _unknownFuncs = new();
     private readonly Action<string> _log;
     private bool _gcdReady = true;
+    /// <summary>By leewheel 20261231 玩家实际绑定覆盖（bindings-cache.wtf），非空时 keyset 键位被其覆盖。</summary>
+    private readonly BindingOverlay _overlay;
 
     public bool OocOnly { get; set; }
     public bool OocStart { get; set; }
     public CycleStep LastStep { get; private set; }
 
-    /// <summary>该步骤是否「不需公共冷却时间」（与 Python is_no_gcd_step 一致）。</summary>
+    /// <summary>该步骤是否「不需公共冷却时间」（与 Python is_no_gcd_step 一致）。
+    ///  By leewheel 20261231 补上 * 前缀标记：此前 * 被词法器丢弃，编辑器勾选的「不需公共GCD」运行时不生效。</summary>
     public static bool IsNoGcdStep(CycleStep st) =>
-        st != null && st.Skill?.Trim() is "IDLE" or "idle" or "停止按键";
+        st != null && (st.NoGcd || st.Skill?.Trim() is "IDLE" or "idle" or "停止按键");
 
     public Evaluator(AssistantEngine.GameParams gp, Cycle cycle, Dictionary<string, List<int>> names,
-        Keyset keyset, HashSet<int> disabled, bool oocOnly, bool oocStart, bool gcdReady, Action<string> log)
+        Keyset keyset, HashSet<int> disabled, bool oocOnly, bool oocStart, bool gcdReady, Action<string> log,
+        BindingOverlay overlay = null)
     {
         _gp = gp; _cycle = cycle; _names = names ?? new(); _keyset = keyset;
         _disabled = disabled ?? new(); _log = log ?? (_ => { });
         OocOnly = oocOnly; OocStart = oocStart; _gcdReady = gcdReady;
+        _overlay = overlay;
         Update();
     }
 
@@ -51,10 +56,11 @@ public sealed class Evaluator
         ObserveHistory();
     }
 
-    /// <summary>按 1033/1056（成功）与 933/966（施放）维护逐法术时间戳（Unix 秒）。</summary>
+    /// <summary>按 1033/1056（成功）与 933/966（施放）维护逐法术时间戳。
+    ///  By leewheel 20261231 时间戳与已流逝时长都用浮点秒（此前整秒截断，短窗口条件变粗，与官方 float 秒不一致）。</summary>
     private void ObserveHistory()
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        double now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         foreach (var (pid, epid, hist) in new[]
         {
             (1033, 1056, _gp.SuccessHist),
@@ -67,7 +73,7 @@ public sealed class Evaluator
                 double el = _gp.Param(epid);
                 if (sid > 0 && el >= 0.0 && el < 900.0)
                 {
-                    long ts = now - (long)el;
+                    double ts = now - el;
                     if (!hist.TryGetValue(sid, out var old) || ts > old + 0.02)
                         hist[sid] = ts;
                 }
@@ -78,7 +84,7 @@ public sealed class Evaluator
 
     private double ElapsedFor(IEnumerable<int> ids, Dictionary<int, double> hist)
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        double now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         double? best = null;
         foreach (var sid in ids)
         {
@@ -289,6 +295,11 @@ public sealed class Evaluator
             if (skill is "IDLE" or "idle" or "停止按键") return null;
             if (!stepsMap.TryGetValue(skill, out var info)) continue;
             info = StepResolver.Resolve(_cycle, info, skill);
+            //By leewheel 20261231 玩家实际绑定优先（对齐原版 apply_bind_overlay）：
+            //  bindings-cache.wtf 里该技能/宏有真实绑定且非移动键时，用它覆盖 keyset 静态键位，
+            //  玩家在游戏里改键 /reload 后助手立刻跟着新键走。
+            if (_overlay != null && _overlay.TryGetKey(info.Kind, skill, info.MacroName, out var realKey))
+                info.Key = realKey;
             if (string.IsNullOrEmpty(info.Key) || info.Kind == "none") continue;
             LastStep = st;
             return (skill, info.Key, info.Kind ?? "");

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using COALauncher.ViewModels;
 
@@ -18,6 +18,16 @@ public partial class AssistantView : UserControl
         DataContextChanged += (_, _) => _vm = DataContext as AssistantViewModel;
         //By leewheel 20261229 进页刷新进程列表（连游戏用）
         IsVisibleChanged += (_, _) => { if (IsVisible) _vm?.RefreshProcesses(); };
+    }
+
+    /// <summary>By leewheel 20261231 共享循环双击：简介弹窗（对齐原版 do_open_shared_cycle_info）。</summary>
+    private void OnSharedGridDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not System.Windows.DependencyObject d) return;
+        // 只在数据行上双击才触发（排除列头/空白区）
+        var row = System.Windows.Controls.ItemsControl.ContainerFromElement(sender as System.Windows.Controls.DataGrid, d) as System.Windows.Controls.DataGridRow;
+        if (row?.Item is not ViewModels.AssistantViewModel.SharedCycleItem it) return;
+        if (DataContext is ViewModels.AssistantViewModel vm) vm.ShowSharedInfo(it);
     }
 
     private void OnRefreshProcesses(object sender, RoutedEventArgs e) => _vm?.RefreshProcesses();

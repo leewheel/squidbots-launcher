@@ -348,6 +348,11 @@ public static class ConditionText
         var e = raw;
         while (e.StartsWith("*")) e = e.Substring(1).Trim();
         if (e.Length == 0) return null;
+        //By leewheel 20261231 Parser 对悬空运算符宽容，但编辑器里这些就是输入残缺，要当场报错
+        if (Regex.IsMatch(e, @"(&|\|)\s*$")) return "表达式以运算符结尾（缺右操作数）";
+        if (Regex.IsMatch(e, @"^\s*(&|\|)")) return "表达式以运算符开头（缺左操作数）";
+        if (Regex.IsMatch(e, @"\(\s*\)")) return "存在空括号 ()";
+        if (Regex.IsMatch(e, @"\[\s*\]")) return "存在空方括号 []";
         try { AssistantEngine.Parser.Parse(e); return null; }
         catch (Exception ex) { return ex.Message; }
     }

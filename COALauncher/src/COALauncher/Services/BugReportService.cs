@@ -31,6 +31,12 @@ public sealed class BugReportService
     public const string ServerFaultText = "BUG提交服务器故障，暂时可不用，请稍后再试";
     private const long MaxLogTail = 2 * 1024 * 1024;
     private const long MaxShotBytes = 20 * 1024 * 1024;
+    //By leewheel 20261231 老大要求：BUG 提交收集客户端 WTF（键位/宏/插件配置，实测仅几 MB）
+    //  与 Client\Errors 当天的崩溃文件（Crash.txt/.dmp，单个几百 KB）。防呆上限：
+    //  WTF 单文件 20MB / 总量 80MB，超限跳过并在包里写说明；Errors 只收当天，非当天一律不带。
+    private const long MaxWtfFileBytes = 20 * 1024 * 1024;
+    private const long MaxWtfTotalBytes = 80L * 1024 * 1024;
+    private const long MaxErrorFileBytes = 50 * 1024 * 1024;
 
     private readonly AppServices _app;
 
@@ -64,6 +70,10 @@ public sealed class BugReportService
         public string AuthServerPath { get; set; } = "";
         public bool AuthServerExists { get; set; }
         public string ClientInfo { get; set; } = "";
+        //By leewheel 20261231 老大要求：BUG 包附带客户端 WTF 与当天 Errors（数量统计进 Env）
+        public bool HasClientWtf { get; set; }
+        public int TodayErrorFiles { get; set; }
+        //End By leewheel
         public List<string> RecentCrashes { get; set; } = new();
     }
 
@@ -173,6 +183,10 @@ public sealed class BugReportService
             AuthServerPath = auth,
             AuthServerExists = File.Exists(auth),
             ClientInfo = string.IsNullOrEmpty(clientInfo) ? "未找到客户端" : clientInfo,
+            //By leewheel 20261231 WTF/当天错误统计（跟「附带日志」勾选一起打包）
+            HasClientWtf = Directory.Exists(Path.Combine(client ?? "", "WTF")),
+            TodayErrorFiles = CountTodayErrors(Path.Combine(client ?? "", "Errors")),
+            //End By leewheel
             RecentCrashes = crashes,
         };
     }
@@ -326,11 +340,26 @@ public sealed class BugReportService
             try { Directory.Delete(logDir, true); } catch { }
         }
 
+        //By leewheel 20261231 老大要求1：客户端 WTF 一起打包（键位/宏/插件设置都在里面，定位问题必需）
+        //  跟随「附带日志」勾选；超限的文件跳过并在 WTF附件说明.txt 里记录原因。
+        var wtfSkipped = new List<string>();
+        if (includeLogs) CopyClientWtf(Path.Combine(temp, "客户端WTF"), wtfSkipped);
+        // 老大要求2：Client\Errors 只收当天的错误文件（Crash.txt / .dmp），非当天的不要。
+        if (includeLogs) CopyTodayClientErrors(Path.Combine(temp, "客户端错误"), wtfSkipped);
+        if (wtfSkipped.Count > 0)
+        {
+            try { File.WriteAllText(Path.Combine(temp, "附件说明.txt"),
+                "以下文件因超过大小上限未打包：\n" + string.Join("\n", wtfSkipped), new UTF8Encoding(true)); }
+            catch { }
+        }
+        //End By leewheel
+
         File.WriteAllText(Path.Combine(temp, "BUG信息.txt"), HumanText(qq, title, description, includeLogs, index, env), new UTF8Encoding(true));
         File.WriteAllText(Path.Combine(temp, "环境信息.json"), JsonSerializer.Serialize(env, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
 
         progress.Report("正在打包…");
-        var zipName = $"COA+{Sanitize(string.IsNullOrWhiteSpace(qq) ? "anonymous" : qq, 20)}+{Sanitize(title, 40)}+{DateTime.Now:yyyyMMdd}.zip";
+        //By leewheel 20261231 zip 名带时间到秒：同一天同 QQ 同标题重复提交不互相覆盖
+        var zipName = $"COA+{Sanitize(string.IsNullOrWhiteSpace(qq) ? "anonymous" : qq, 20)}+{Sanitize(title, 40)}+{DateTime.Now:yyyyMMdd-HHmmss}.zip";
         var zipPath = Path.Combine(Path.GetTempPath(), zipName);
         try { File.Delete(zipPath); } catch { }
         ZipFile.CreateFromDirectory(temp, zipPath, CompressionLevel.Optimal, false);
@@ -372,6 +401,10 @@ public sealed class BugReportService
         sb.AppendLine();
         sb.AppendLine("客户端:");
         sb.AppendLine($"  {env.ClientInfo}");
+        //By leewheel 20261231 老大要求：包内新增 客户端WTF / 客户端错误（仅当天），数量在 Collect 统计
+        sb.AppendLine($"  客户端WTF : {(env.HasClientWtf ? "已附在包内「客户端WTF」目录" : "未找到 WTF 目录")}");
+        sb.AppendLine($"  当天错误  : {(env.TodayErrorFiles > 0 ? $"已附 {env.TodayErrorFiles} 个当天文件在包内「客户端错误」目录" : "当天没有客户端错误文件")}");
+        //End By leewheel
         if (env.RecentCrashes.Count > 0)
         {
             sb.AppendLine();
@@ -393,6 +426,89 @@ public sealed class BugReportService
             input.CopyTo(output);
         }
         catch { /* 单份日志失败不影响整包 */ }
+    }
+
+    //By leewheel 20261231 客户端 WTF 整目录收集：保留相对结构；跳过超限文件。
+    //  老玩家 WTF 里可能混有旧缓存（Cache/Screenshots 引用等），单文件 20MB / 总量 80MB 封顶。
+    private void CopyClientWtf(string targetDir, List<string> skipped)
+    {
+        try
+        {
+            var wtf = Path.Combine(_app.Paths.ClientDir ?? "", "WTF");
+            if (!Directory.Exists(wtf)) return;
+            Directory.CreateDirectory(targetDir);
+            long total = 0;
+            foreach (var file in Directory.EnumerateFiles(wtf, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var len = new FileInfo(file).Length;
+                    var rel = Path.GetRelativePath(wtf, file);
+                    if (len > MaxWtfFileBytes) { skipped.Add($"[WTF] {rel}（{len / 1048576.0:0.0} MB 超过单文件上限）"); continue; }
+                    if (total + len > MaxWtfTotalBytes) { skipped.Add($"[WTF] {rel}（总量超上限，未打包）"); continue; }
+                    var target = Path.Combine(targetDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target) ?? targetDir);
+                    File.Copy(file, target, true);
+                    total += len;
+                }
+                catch { /* 单个文件失败不影响整包 */ }
+            }
+        }
+        catch { /* WTF 收集失败不影响整包 */ }
+    }
+
+    /// <summary>统计当天错误文件数（HumanText 展示用）。</summary>
+    private static int CountTodayErrors(string errorsDir)
+    {
+        try
+        {
+            if (!Directory.Exists(errorsDir)) return 0;
+            var today = DateTime.Today;
+            return Directory.GetFiles(errorsDir).Count(f =>
+                IsTodayErrorFile(f, today)
+                && (f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase)));
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>Client\Errors 只收当天的错误文件（Crash.txt/.dmp），非当天的不要（老大 20261231 要求）。
+    ///  判定优先用文件名开头的日期（玩家错误文件命名为 "yyyy-MM-dd HH.mm.ss Crash.txt"），
+    ///  文件名不带日期的才退回按最后修改时间判断 —— 避免玩家后来动过旧文件导致误收。</summary>
+    private static bool IsTodayErrorFile(string file, DateTime today)
+    {
+        var m = Regex.Match(Path.GetFileName(file), @"^(\d{4}-\d{2}-\d{2})");
+        if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var d))
+            return d == today;
+        return File.GetLastWriteTime(file).Date == today;
+    }
+
+    private void CopyTodayClientErrors(string targetDir, List<string> skipped)
+    {
+        try
+        {
+            var errors = Path.Combine(_app.Paths.ClientDir ?? "", "Errors");
+            if (!Directory.Exists(errors)) return;
+            var today = DateTime.Today;
+            var files = Directory.GetFiles(errors)
+                .Where(f => IsTodayErrorFile(f, today)
+                            && (f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                                || f.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(File.GetLastWriteTime)
+                .ToList();
+            if (files.Count == 0) return;
+            Directory.CreateDirectory(targetDir);
+            foreach (var file in files)
+            {
+                try
+                {
+                    var len = new FileInfo(file).Length;
+                    if (len > MaxErrorFileBytes) { skipped.Add($"[Errors] {Path.GetFileName(file)}（{len / 1048576.0:0.0} MB 超过单文件上限）"); continue; }
+                    File.Copy(file, Path.Combine(targetDir, Path.GetFileName(file)), true);
+                }
+                catch { /* 单个文件失败不影响整包 */ }
+            }
+        }
+        catch { /* Errors 收集失败不影响整包 */ }
     }
 
     private static string Md5Of(string path)

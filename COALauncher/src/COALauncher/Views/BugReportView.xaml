@@ -67,7 +67,7 @@
                        Style="{StaticResource Small}" FontSize="10.5" Margin="0,4,0,0"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-            <CheckBox Content="附带服务端日志" Style="{StaticResource Switch}" IsChecked="{Binding IncludeLogs}" Margin="0,0,16,0" VerticalAlignment="Center"/>
+            <CheckBox Content="附带服务端日志 / 客户端配置(WTF) / 当天客户端错误" Style="{StaticResource Switch}" IsChecked="{Binding IncludeLogs}" Margin="0,0,16,0" VerticalAlignment="Center"/>
             <Button Content="选截图" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PickShotsCommand}"/>
             <Button Content="清空" Style="{StaticResource BtnGhost}" Command="{Binding ClearShotsCommand}"/>
           </StackPanel>

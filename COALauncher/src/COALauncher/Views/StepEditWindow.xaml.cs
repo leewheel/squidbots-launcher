@@ -276,7 +276,7 @@ public partial class StepEditWindow : Window
                 return;
             }
             result = t;
-            win.DialogResult = true;
+            DialogSafe.Close(win, true);
         };
         bar.Children.Add(ok);
         bar.Children.Add(cancel);
@@ -378,8 +378,8 @@ public partial class StepEditWindow : Window
             }
         }
         ResultStep = new CycleStepDoc { Skill = skill, Expr = body, NoGcd = CbGcd.IsChecked != true };
-        DialogResult = true;
+        DialogSafe.Close(this, true);
     }
 
-    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogSafe.Close(this, false);
 }

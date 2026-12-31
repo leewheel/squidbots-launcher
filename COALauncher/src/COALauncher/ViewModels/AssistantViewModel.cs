@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Input;
 using COALauncher.Core;
 using COALauncher.Services;
@@ -28,6 +30,8 @@ public sealed class AssistantViewModel : PageViewModel
         StartCommand = new AsyncCommand(StartAsync, () => CanStart);
         StopCommand = new RelayCommand(Stop);
         RefreshDataCommand = new RelayCommand(LoadAllData);
+        //By leewheel 20261231 从共享服务器拉取当前职业共享循环
+        RefreshSharedCommand = new AsyncCommand(() => RefreshSharedFromServerAsync(false), () => true);
         OpenDataFolderCommand = new RelayCommand(() => Ui.OpenFolder(DataDir));
         //By leewheel 20261229 原版按钮排命令
         AddCycleCommand = new RelayCommand(AddCycle, () => CanAddCycle);
@@ -104,7 +108,21 @@ public sealed class AssistantViewModel : PageViewModel
     public MyCycleItem SelectedMyCycle
     {
         get => _selectedMyCycle;
-        set { if (Set(ref _selectedMyCycle, value)) { RefreshCycleButtons(); OnPropertyChanged(nameof(CanStart)); } }
+        set
+        {
+            if (Set(ref _selectedMyCycle, value))
+            {
+                //By leewheel 20261231 两张表互斥选中（对齐原版单选语义）：此前点共享列表后
+                //  EffectiveCycle 仍取「我的循环」，导致启动/编辑/键位全部操作错表。
+                if (value != null && _selectedSharedCycle != null)
+                {
+                    _selectedSharedCycle = null;
+                    OnPropertyChanged(nameof(SelectedSharedCycle));
+                }
+                RefreshCycleButtons();
+                OnPropertyChanged(nameof(CanStart));
+            }
+        }
     }
 
     public ObservableCollection<SharedCycleItem> SharedCycles { get; } = new();
@@ -112,7 +130,19 @@ public sealed class AssistantViewModel : PageViewModel
     public SharedCycleItem SelectedSharedCycle
     {
         get => _selectedSharedCycle;
-        set { if (Set(ref _selectedSharedCycle, value)) { RefreshCycleButtons(); OnPropertyChanged(nameof(CanStart)); } }
+        set
+        {
+            if (Set(ref _selectedSharedCycle, value))
+            {
+                if (value != null && _selectedMyCycle != null)
+                {
+                    _selectedMyCycle = null;
+                    OnPropertyChanged(nameof(SelectedMyCycle));
+                }
+                RefreshCycleButtons();
+                OnPropertyChanged(nameof(CanStart));
+            }
+        }
     }
 
     /// <summary>当前选中的循环（我的循环优先；没有我的循环时取共享循环），供「启用/启动/导出」等统一入口使用。</summary>
@@ -157,6 +187,7 @@ public sealed class AssistantViewModel : PageViewModel
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand RefreshDataCommand { get; }
+    public ICommand RefreshSharedCommand { get; }
     public ICommand OpenDataFolderCommand { get; }
     //By leewheel 20261229 原版按钮排（新增/复制/编辑/删除/启用/导入/导出/刷新循环）
     public ICommand AddCycleCommand { get; }
@@ -518,9 +549,11 @@ public sealed class AssistantViewModel : PageViewModel
         public MyCycleItem(AssistantViewModel vm) { _vm = vm; }
         public string Name { get; init; } = "";
         public string Path { get; init; } = "";
-        /// <summary>状态列：● 已启用 / 空</summary>
-        public string Status => _vm.ActiveCycleName == Name ? "● 已启用" : "";
-        public string Source => "自定义";
+        /// <summary>By leewheel 20261231 只读私有副本（.coacyc，共享服务器未公开源码的循环）：不可编辑/复制/导出。</summary>
+        public bool Readonly { get; init; }
+        /// <summary>状态列：● 已启用 / 只读 / 空</summary>
+        public string Status => _vm.ActiveCycleName == Name ? "● 已启用" : (Readonly ? "只读" : "");
+        public string Source => Readonly ? "只读副本" : "自定义";
         public string Modified { get; init; } = "";
         /// <summary>原版评分列（用户自建循环无评分数据，留空占位）。</summary>
         public string Rating => "";
@@ -535,17 +568,26 @@ public sealed class AssistantViewModel : PageViewModel
         private readonly AssistantViewModel _vm;
         public SharedCycleItem(AssistantViewModel vm) { _vm = vm; }
         public CycleInfo Info { get; init; }
-        public string Source => "内置脚本";
-        public string Author => "COA小助手";
+        /// <summary>By leewheel 20261231 来源：内置脚本 / 共享服务器（对齐原版 shared 表）。</summary>
+        public string Source { get; init; } = "内置脚本";
+        public string Author { get; init; } = "COA小助手";
         public string Modified { get; init; } = "";
+        /// <summary>未公开源码的服务器循环：本机缓存为只读副本（.coacyc）。</summary>
+        public bool Readonly { get; init; }
+        /// <summary>服务器共享循环的服务器 ID（内置为空）。</summary>
+        public string ServerId { get; init; } = "";
+        /// <summary>是否已添加进「我的循环」（shared_server.json added 记录）。</summary>
+        public bool Added { get; init; }
         public string Name => Info.Name;
         public int Steps => Info.Steps;
         public string IconPath => Path.Combine(_vm._dataDir, "class_icons", Info.Class + ".png");
-        /// <summary>原版状态列：内置脚本一律显示「内置」。</summary>
-        public string Status => "内置";
+        /// <summary>状态列：已添加 > 内置/共享/私有。</summary>
+        public string Status => Added ? "● 已添加" : (Source == "内置脚本" ? "内置" : (Readonly ? "私有" : "共享"));
         /// <summary>原版「循环说明」列（CycleInfo 没有该字段，WPF 绑字段还会静默失败，这里给属性）。</summary>
         public string Description => Info.Description;
         public CycleItem AsCycleItem() => new(_vm) { Info = Info };
+        /// <summary>已添加记录的来源键（shared_server.json added 判定用）。</summary>
+        public string AddedKey => Source == "内置脚本" ? "builtin:" + Name : "server:" + ServerId;
     }
 
     // ---- 数据载入 ----
@@ -605,12 +647,74 @@ public sealed class AssistantViewModel : PageViewModel
                     Path = f,
                     Modified = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm"),
                 });
+            //By leewheel 20261231 只读私有副本（.coacyc）：共享服务器未公开源码的循环，可运行但不可编辑
+            foreach (var f in Directory.EnumerateFiles(myDir, "*.coacyc", SearchOption.AllDirectories).OrderBy(x => x))
+                MyCycles.Add(new MyCycleItem(this)
+                {
+                    Name = Path.GetFileNameWithoutExtension(f),
+                    Path = f,
+                    Readonly = true,
+                    Modified = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm"),
+                });
         }
+
+        //By leewheel 20261231 合并共享服务器缓存条目（shared_server.json + shared_cycles/<职业>/）
+        try
+        {
+            var meta = SharedCyclesService.LoadMeta(_dataDir);
+            foreach (var kv in SharedCyclesService.CachedForClass(meta, SelectedClass.Cn))
+            {
+                var e = kv.Value;
+                var svFile = e.TryGetPropertyValue("file", out var fv) && fv is JsonValue fvv ? fvv.GetValue<string>() : "";
+                var svName = e.TryGetPropertyValue("name", out var nv) && nv is JsonValue nvv ? nvv.GetValue<string>() : "";
+                var svAuthor = e.TryGetPropertyValue("author", out var av) && av is JsonValue avv ? avv.GetValue<string>() : "";
+                var svUpdated = e.TryGetPropertyValue("updated_at", out var uv) && uv is JsonValue uvv ? uvv.GetValue<string>() : "";
+                var svDesc = e.TryGetPropertyValue("desc", out var dv) && dv is JsonValue dvv ? dvv.GetValue<string>() : "";
+                var svPublic = e.TryGetPropertyValue("source_public", out var pv) && pv is JsonValue pvv && pvv.GetValue<bool>();
+                if (string.IsNullOrWhiteSpace(svFile) || string.IsNullOrWhiteSpace(svName)) continue;
+                var cachePath = Path.Combine(SharedCyclesService.CacheDir(_dataDir, SelectedClass.Cn), svFile);
+                if (!File.Exists(cachePath)) continue;   // 缓存文件被手删就不再显示（刷新服务器会重拉）
+                SharedCycles.Add(new SharedCycleItem(this)
+                {
+                    Info = new CycleInfo { Name = svName, File = svFile, Class = SelectedClass.Token, Path = cachePath, Description = svDesc },
+                    Source = "共享服务器",
+                    Author = string.IsNullOrWhiteSpace(svAuthor) ? "匿名玩家" : svAuthor,
+                    Modified = svUpdated,
+                    Readonly = !svPublic,
+                    ServerId = kv.Key,
+                    Added = SharedCyclesService.AddedEntry(meta, SelectedClass.Cn, "server:" + kv.Key) != null,
+                });
+            }
+        }
+        catch { /* 服务器缓存合并失败不影响内置列表 */ }
+
+        // 内置条目的「● 已添加」标记
+        try
+        {
+            var meta2 = SharedCyclesService.LoadMeta(_dataDir);
+            for (int i = 0; i < SharedCycles.Count; i++)
+            {
+                var it = SharedCycles[i];
+                if (it.Source == "内置脚本" && !it.Added
+                    && SharedCyclesService.AddedEntry(meta2, SelectedClass.Cn, it.AddedKey) != null)
+                    SharedCycles[i] = new SharedCycleItem(this)
+                    {
+                        Info = it.Info, Source = it.Source, Author = it.Author, Modified = it.Modified,
+                        Readonly = it.Readonly, ServerId = it.ServerId, Added = true,
+                    };
+            }
+        }
+        catch { }
         // 首条循环（我的优先）作为默认选中，与原版 active_cycle 行为一致；
         //By leewheel 20261230 有上次启用的循环时优先选回它并保持「已启用」状态
+        //By leewheel 20261231 两张表互斥选中：只选一张表的一条（上次启用在哪张表就选回哪张）
         var active = _cfg.AssistantActiveCycle;
-        SelectedMyCycle = MyCycles.FirstOrDefault(c => c.Name == active) ?? MyCycles.FirstOrDefault();
-        SelectedSharedCycle = SharedCycles.FirstOrDefault(c => c.Name == active) ?? SharedCycles.FirstOrDefault();
+        var activeMy = MyCycles.FirstOrDefault(c => c.Name == active);
+        var activeShared = SharedCycles.FirstOrDefault(c => c.Name == active);
+        if (activeMy != null) SelectedMyCycle = activeMy;
+        else if (activeShared != null) SelectedSharedCycle = activeShared;
+        else if (MyCycles.Count > 0) SelectedMyCycle = MyCycles[0];
+        else SelectedSharedCycle = SharedCycles.Count > 0 ? SharedCycles[0] : null;
         ActiveCycleName = (SelectedMyCycle?.Name == active || SelectedSharedCycle?.Name == active) ? active : "";
         RefreshCycleButtons();
     }
@@ -767,7 +871,8 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void DoSingleStep()
     {
-        if (_runner == null) { StartAsync(); return; }   // 没起过就先起（单发模式下只放一步）
+        //By leewheel 20261231 对齐原版 do_single_step：循环未运行时单发键直接忽略（此前会误启动持续输出）
+        if (_runner?.Running != true) { Ui.Toast("循环未启动，单发键已忽略", "warn"); return; }
         _runner.RequestSingleStep();
         Log("单发一步");
     }
@@ -800,7 +905,9 @@ public sealed class AssistantViewModel : PageViewModel
             var cur = EffectiveCycle;
             if (cur == null) { Ui.Toast("先选一个循环", "warn"); return Task.CompletedTask; }
             //By leewheel 20261229 我的循环直接用自身文件路径，共享循环才走 keyset 查找
-            var path = SelectedMyCycle?.Path ?? _keyset?.FindCycleFile(DataDir, cur.Info);
+            //By leewheel 20261231 共享服务器缓存条目直接用缓存文件路径（FindCycleFile 只认内置）
+            var path = SelectedMyCycle?.Path
+                ?? (!string.IsNullOrEmpty(cur.Info.Path) && File.Exists(cur.Info.Path) ? cur.Info.Path : _keyset?.FindCycleFile(DataDir, cur.Info));
             if (path == null || !File.Exists(path))
             {
                 Ui.Error("循环文件缺失", cur.Info.File + "\n查找目录：" + DataDir);
@@ -812,13 +919,22 @@ public sealed class AssistantViewModel : PageViewModel
             var disabled = CycleControl.Get(_dataDir, SelectedClass?.Token ?? "", cycleName);
             _runner = new AssistantRunner(_gp, cycle, _keyset, _keyset.Names, disabled,
                 SelectedClass.Token, m => App.Log.Info("[小助手] " + m));
+            //By leewheel 20261231 读玩家游戏内实际绑定（bindings-cache.wtf）覆盖静态键位：
+            //  玩家改键 /reload 后助手跟着新键走，不再发旧键
+            var overlay = BindingOverlay.Load(ClientDir);
+            _runner.KeyOverlay = overlay;
+            if (overlay.Total > 0)
+                Log($"键位覆盖：bindings-cache.wtf 命中 SPELL {overlay.Spell.Count} / MACRO {overlay.Macro.Count}，" +
+                    $"忽略不安全键 {overlay.UnsafeSkipped.Count} 个");
             //By leewheel 20261230 选项设置页参数生效（对齐原版 cfg interval_ms / hold_ms / background_mode）
             _runner.IntervalSec = Math.Clamp(_cfg.AssistantIntervalMs, 10, 2000) / 1000.0;
             _runner.HoldMs = Math.Clamp(_cfg.AssistantHoldMs, 0, 2000);
             _runner.Background = _cfg.AssistantBackgroundMode;
             //By leewheel 20261230 连发模式 1/3 靠热键 down/up 控制；模式 2 常驻跑。
             //没配连发键时退化成单发模式（按单发键放一步），否则线程空转没意义。
-            _runner.SingleStepMode = string.IsNullOrWhiteSpace(_cfg.AssistantToggleKey) || _cfg.AssistantPressMode == 1;
+            //By leewheel 20261231 修复：模式 1（按住连发）是正常连跑、靠松手 BurstUp 停止，
+            //  此前误设成单步模式导致按住连发不可用；只有没配连发键才退化成单发
+            _runner.SingleStepMode = string.IsNullOrWhiteSpace(_cfg.AssistantToggleKey);
             _runner.Start();
             Log("循环已启动：" + cycle.Name + "  间隔 " + _cfg.AssistantIntervalMs + "ms  按住 " + _cfg.AssistantHoldMs + "ms" + (_cfg.AssistantBackgroundMode ? "  后台模式" : ""));
             StateText = "运行中：" + cycle.Name;
@@ -856,8 +972,16 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void CopyCycle()
     {
-        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
+        //By leewheel 20261231 只读副本不能复制（防止源码泄露）；共享服务器缓存条目直接用缓存路径
+        if (SelectedMyCycle?.Readonly == true) { Ui.Toast("只读副本不能复制", "warn"); return; }
+        var src = SelectedMyCycle?.Path
+            ?? (SelectedSharedCycle != null
+                ? (SelectedSharedCycle.Source == "共享服务器" && File.Exists(SelectedSharedCycle.Info.Path)
+                    ? SelectedSharedCycle.Info.Path
+                    : _keyset?.FindCycleFile(_dataDir, SelectedSharedCycle.Info))
+                : null);
         if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
+        if (SelectedSharedCycle?.Readonly == true) { Ui.Toast("未公开源码的共享循环不能复制", "warn"); return; }
         var dstDir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
         Directory.CreateDirectory(dstDir);
         var baseName = Path.GetFileNameWithoutExtension(src) + " - 副本";
@@ -875,17 +999,23 @@ public sealed class AssistantViewModel : PageViewModel
         string path = null, origin = "", initName = "", initDesc = "", text = "";
         if (SelectedMyCycle != null && File.Exists(SelectedMyCycle.Path))
         {
+            //By leewheel 20261231 只读私有副本（未公开源码的共享循环）不可编辑
+            if (SelectedMyCycle.Readonly) { Ui.Toast("这条是未公开源码的只读副本，不能编辑", "warn"); return; }
             path = SelectedMyCycle.Path;
             initName = SelectedMyCycle.Name;
             initDesc = CycleDesc.Read(path);
             text = IniText.Read(path);
         }
-        else if (SelectedSharedCycle != null && _keyset != null)
+        else if (SelectedSharedCycle != null)
         {
             // 内置脚本 / 共享循环：编辑保存时另存为「我的循环」，不改动原文件
-            var p = _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info);
+            if (SelectedSharedCycle.Source == "共享服务器" && SelectedSharedCycle.Readonly)
+            { Ui.Toast("未公开源码的共享循环不能查看/编辑源码", "warn"); return; }
+            var p = SelectedSharedCycle.Source == "共享服务器" && File.Exists(SelectedSharedCycle.Info.Path)
+                ? SelectedSharedCycle.Info.Path
+                : _keyset?.FindCycleFile(_dataDir, SelectedSharedCycle.Info);
             if (p == null || !File.Exists(p)) { Ui.Toast("循环文件缺失", "warn"); return; }
-            origin = "内置脚本";
+            origin = SelectedSharedCycle.Source;
             initName = SelectedSharedCycle.Name;
             initDesc = CycleDesc.Read(p);
             text = IniText.Read(p);
@@ -1007,7 +1137,14 @@ public sealed class AssistantViewModel : PageViewModel
     private void ExportCycle()
     {
         //By leewheel 20261230 对齐原版 do_export_cycle：另存为对话框选路径，按 GB18030 写盘
-        var src = SelectedMyCycle?.Path ?? (_keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null);
+        if (SelectedMyCycle?.Readonly == true || SelectedSharedCycle?.Readonly == true)
+        { Ui.Toast("未公开源码的循环不能导出", "warn"); return; }
+        var src = SelectedMyCycle?.Path
+            ?? (SelectedSharedCycle != null
+                ? (SelectedSharedCycle.Source == "共享服务器" && File.Exists(SelectedSharedCycle.Info.Path)
+                    ? SelectedSharedCycle.Info.Path
+                    : _keyset?.FindCycleFile(_dataDir, SelectedSharedCycle.Info))
+                : null);
         if (src == null || !File.Exists(src)) { Ui.Toast("先选一条循环", "warn"); return; }
         try
         {
@@ -1054,28 +1191,75 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void AutoMatchKeys()
     {
-        //By leewheel 20261230 自动匹配键位（对齐原版 do_auto_match_keys）：把当前循环步骤里
-        //「无键位」的技能从空闲键分配出来（写回 keyset_coa.json 并备份），与原版语义一致。
-        var (cyc, steps) = ResolveCycleSteps();
-        if (cyc == null) { Ui.Toast("先选一条循环", "warn"); return; }
-        var ksPath = Path.Combine(_dataDir, "keyset_coa.json");
+        //By leewheel 20261231 实装「自动匹配键位」（对齐原版 do_sync_keys 的核心）：
+        //  读游戏实际绑定（bindings-cache.wtf）→ 覆盖运行时键位 + 把差异写回 CoAKeyData.lua 期望键位。
+        if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
+        if (string.IsNullOrWhiteSpace(ClientDir) || !Directory.Exists(ClientDir))
+        {
+            Ui.Info("自动匹配键位", "请先在「选项设置」里填写客户端目录（游戏所在目录），再点自动匹配。");
+            return;
+        }
         try
         {
-            var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(ksPath));
-            var ms = new MemoryStream();
-            using (var w = new System.Text.Json.Utf8JsonWriter(ms, new System.Text.Json.JsonWriterOptions { Indented = true }))
+            var ov = BindingOverlay.Load(ClientDir);
+            if (ov.Total == 0)
             {
-                doc.RootElement.WriteTo(w);
+                Ui.Info("自动匹配键位",
+                    "没有从客户端 bindings-cache.wtf 读到任何技能/宏绑定。\n" +
+                    "请在游戏内 /reload（或退出角色）让插件导出键位，再点「自动匹配键位」。\n" +
+                    "文件位置：WTF\\Account\\<账号>\\bindings-cache.wtf");
+                return;
             }
-            // 找出本职业所有步骤名，标记缺 key 的条目
-            var cls = _keyset.Classes.TryGetValue(SelectedClass.Token, out var ci) ? ci : default;
-            var missing = 0;
-            if (cls.ValueKind == System.Text.Json.JsonValueKind.Object && cls.TryGetProperty("steps", out var st)
-                && st.ValueKind == System.Text.Json.JsonValueKind.Object)
-                foreach (var p in st.EnumerateObject())
-                    if (!p.Value.TryGetProperty("key", out _)) missing++;
-            Ui.Info("自动匹配键位", $"「{SelectedClass.Cn}」当前循环「{cyc.Name}」共 {cyc.Steps.Count} 步；" +
-                $"键位表缺键条目 {missing} 个。\n（完整版会读取游戏动作条并写回 CoAKeyData.lua，后续版本补齐）");
+
+            // 统计本职业可被覆盖的条目
+            var stepsMap = new Dictionary<string, JsonStepInfo>();
+            if (_keyset != null && _keyset.Classes.TryGetValue(SelectedClass.Token, out var ci))
+                stepsMap = StepInfoMap.FromJson(ci);
+            int changed = 0, blocked = 0;
+            var changes = new List<string>();
+            var keydataPath = Path.Combine(_dataDir, "Interface", "AddOns", "CoAAssistant", "CoAKeyData.lua");
+            foreach (var (skill, raw) in stepsMap)
+            {
+                if (string.Equals(raw.Kind, "none", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!ov.TryGetKey(raw.Kind, skill, raw.MacroName, out var realKey))
+                {
+                    if (ov.UnsafeSkipped.Any(u => u.StartsWith(skill + "="))) blocked++;
+                    continue;
+                }
+                var oldKey = (raw.Key ?? "").Trim().ToUpperInvariant();
+                if (oldKey == realKey) continue;
+                // 写回期望键位（模板 + 客户端插件目录），插件 /reload 后按新键绑定
+                if (File.Exists(keydataPath)
+                    && KeyDataLua.WriteDesired(keydataPath, SelectedClass.Index,
+                        string.Equals(raw.Kind, "macro", StringComparison.OrdinalIgnoreCase) ? "macro" : "spell",
+                        string.Equals(raw.Kind, "macro", StringComparison.OrdinalIgnoreCase) ? raw.MacroName : skill,
+                        realKey, out var err))
+                {
+                    changed++;
+                    if (changes.Count < 10) changes.Add($"{skill}: {oldKey} -> {realKey}");
+                }
+            }
+
+            // 客户端已部署插件时同步 CoAKeyData.lua
+            var clientKeydata = Path.Combine(ClientDir, "Interface", "AddOns", "CoAAssistant", "CoAKeyData.lua");
+            var syncedClient = false;
+            try
+            {
+                if (File.Exists(clientKeydata)) { File.Copy(keydataPath, clientKeydata, true); syncedClient = true; }
+            }
+            catch { }
+
+            // 运行中的循环立刻换新键
+            if (_runner != null) _runner.KeyOverlay = ov;
+
+            Log($"自动匹配键位：绑定 {ov.Total} 个，写回 {changed} 条，跳过 {blocked} 个，" +
+                (syncedClient ? "已同步到客户端插件目录" : "客户端插件目录未部署"));
+            Ui.Info("自动匹配键位",
+                $"读取到游戏内绑定：SPELL {ov.Spell.Count} 个 / MACRO {ov.Macro.Count} 个\n" +
+                $"写回键位表：{changed} 条（跳过不安全键 {blocked} 个）\n" +
+                (changed > 0 ? "\n变更：\n" + string.Join("\n", changes) : "\n键位表与游戏内绑定一致，无需变更。") +
+                "\n\n" + (syncedClient ? "已同步 CoAKeyData.lua 到客户端；" : "") +
+                "请在游戏内 /reload（或退出角色）生效。");
         }
         catch (Exception ex) { Ui.Error("自动匹配键位失败", ex.Message); }
     }
@@ -1131,37 +1315,273 @@ public sealed class AssistantViewModel : PageViewModel
 
     private void SharePublish()
     {
-        //By leewheel 20261230 发布共享（对齐原版 do_open_share_dialog 的本地落地部分）：
-        //把选中的我的循环导出为 .INI 到 my_cycles 目录（共享服务器同步后续版本接）。
+        //By leewheel 20261231 修复并实装发布到共享服务器（对齐原版 build_publish_payload + share_publish_cycle）：
+        //  旧实现把源文件复制到自己身上（File.Copy 同一路径）必然抛 IOException；
+        //  现在弹发布对话框（作者名/公开源码），公开发明文 content，私有发 SecureChannel 封包 sealed，服务端只存密文。
         var src = SelectedMyCycle?.Path;
         if (src == null || !File.Exists(src)) { Ui.Toast("先在「我的循环」选一条再发布", "warn"); return; }
+        if (SelectedMyCycle.Readonly) { Ui.Toast("只读副本不能发布；请先编辑另存为自己的循环", "warn"); return; }
         try
         {
-            var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
-            Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, Path.GetFileName(src));
-            File.Copy(src, dst, true);
-            Ui.OpenFolder(dir);
-            Ui.Toast("已发布： " + Path.GetFileName(dst), "ok");
+            var txt = IniText.Read(src);
+            var doc = CycleDoc.Parse(txt);
+            if (doc.Steps.Count == 0) { Ui.Error("发布失败", "循环没有任何可用步骤（ConditionN），无法发布。"); return; }
+
+            var win = new Views.SharePublishWindow(System.Windows.Application.Current?.MainWindow,
+                doc.Name, doc.Desc, _cfg.AssistantAuthorName, ShareUrl,
+                string.IsNullOrWhiteSpace(ShareUrl) ? "尚未配置共享服务器地址，请先到「选项设置 → 共享服务器」填写并测试。" : "");
+            if (win.ShowDialog() != true || !win.Confirmed) return;
+            var author = win.Author;
+            if (!string.IsNullOrWhiteSpace(author) && _cfg.AssistantAuthorName != author)
+            {
+                _cfg.AssistantAuthorName = author;
+                try { App.SettingsStore.Save(_cfg); } catch { }
+            }
+
+            var payload = SharedCyclesService.BuildPublishPayload(SelectedClass.Token, SelectedClass.Cn,
+                author, doc.Name, doc.Desc, txt, win.SourcePublic);
+            var resp = SharedCyclesService.Publish(ShareUrl, ShareToken, payload);
+            var newId = resp.TryGetPropertyValue("id", out var idv) && idv is JsonValue idv2 ? idv2.ToJsonString() : "";
+            Log("已发布循环到共享服务器：" + doc.Name + (newId.Length > 0 ? "（ID " + newId + "）" : "")
+                + (win.SourcePublic ? "，公开源码" : "，未公开源码（其他玩家只能运行）"));
+            Ui.Toast("已发布：" + doc.Name, "ok");
         }
-        catch (Exception ex) { Ui.Error("发布失败", ex.Message); }
+        catch (Exception ex)
+        {
+            Log("发布失败：" + ex.Message);
+            Ui.ErrorPlain("发布失败", ex.Message);
+        }
     }
 
     private void AddSharedCycle()
     {
-        //By leewheel 20261230 添加循环（对齐原版 do_open_shared_cycle_info）：把选中共享循环复制到我的循环。
-        var src = _keyset != null && SelectedSharedCycle != null ? _keyset.FindCycleFile(_dataDir, SelectedSharedCycle.Info) : null;
-        if (src == null || !File.Exists(src)) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
+        //By leewheel 20261231 添加共享循环（对齐原版 add_shared_cycle_to_mine）：
+        //  双击简介后添加；防重名（-我的 后缀）；未公开源码写 .coacyc 只读封包；已添加过的直接提示。
+        var it = SelectedSharedCycle;
+        if (it == null) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
         try
         {
+            var meta = SharedCyclesService.LoadMeta(_dataDir);
+            if (SharedCyclesService.AddedEntry(meta, SelectedClass.Cn, it.AddedKey) != null)
+            {
+                Ui.Toast("这条循环已经添加过了（状态列有 ● 已添加）", "info");
+                return;
+            }
+            string txt;
+            if (it.Source == "内置脚本")
+            {
+                var src = _keyset?.FindCycleFile(_dataDir, it.Info);
+                if (src == null || !File.Exists(src)) { Ui.Error("添加失败", "找不到内置循环文件：" + it.Info.File); return; }
+                txt = IniText.Read(src);
+            }
+            else
+            {
+                if (it.Readonly)
+                {
+                    // 未公开源码：读 .coacyc 只读副本原文（仍是封包），落到我的循环保持只读
+                    var sealedB64 = System.IO.File.ReadAllText(it.Info.Path, System.Text.Encoding.UTF8).Trim();
+                    AddReadonlyCopy(meta, it, sealedB64);
+                    return;
+                }
+                txt = IniText.Read(it.Info.Path);
+            }
+
             var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
             Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, Path.GetFileName(src));
-            File.Copy(src, dst, true);
+            var localName = SharedCyclesService.UniqueLocalName(it.Name, dir);
+            var outPath = Path.Combine(dir, localName + ".INI");
+            IniText.WriteGb18030(outPath, txt);
+            SharedCyclesService.SetAdded(meta, SelectedClass.Cn, it.AddedKey, localName, outPath, readonlyCopy: false);
+            SharedCyclesService.SaveMeta(_dataDir, meta);
+            Log("已添加共享循环：" + it.Name + " -> " + localName + (localName != it.Name ? "（重名自动加后缀）" : ""));
+            Ui.Toast("已添加：" + localName, "ok");
             LoadAllData();
-            Ui.Toast("已添加： " + Path.GetFileName(dst), "ok");
         }
         catch (Exception ex) { Ui.Error("添加失败", ex.Message); }
+    }
+
+    /// <summary>未公开源码的共享循环 → 我的循环放 .coacyc 只读封包副本（对齐原版 COAS1/.coacyc 机制）。</summary>
+    private void AddReadonlyCopy(JsonObject meta, SharedCycleItem it, string sealedB64)
+    {
+        var dir = Path.Combine(_dataDir, "my_cycles", SelectedClass.Cn);
+        Directory.CreateDirectory(dir);
+        var localName = SharedCyclesService.UniqueLocalName(it.Name, dir);
+        var outPath = Path.Combine(dir, localName + ".coacyc");
+        System.IO.File.WriteAllText(outPath, sealedB64 + Environment.NewLine, System.Text.Encoding.UTF8);
+        SharedCyclesService.SetAdded(meta, SelectedClass.Cn, it.AddedKey, localName, outPath, readonlyCopy: true);
+        SharedCyclesService.SaveMeta(_dataDir, meta);
+        Log("已添加共享循环（未公开源码，只读副本）：" + it.Name + " -> " + localName);
+        Ui.Toast("已添加（只读副本）：" + localName, "ok");
+        LoadAllData();
+    }
+
+    /// <summary>共享循环双击：简介弹窗（作者/说明/更新时间/来源/已添加），带「添加到我的循环」按钮。</summary>
+    public void ShowSharedInfo(SharedCycleItem it)
+    {
+        if (it == null) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
+        try
+        {
+            var meta = SharedCyclesService.LoadMeta(_dataDir);
+            var added = SharedCyclesService.AddedEntry(meta, SelectedClass.Cn, it.AddedKey) != null;
+            var win = new Views.SharedCycleInfoWindow(System.Windows.Application.Current?.MainWindow, it, added);
+            win.ShowDialog();
+            if (win.AddRequested && !added)
+            {
+                SelectedSharedCycle = it;
+                AddSharedCycle();
+            }
+        }
+        catch (Exception ex) { Ui.Error("查看简介失败", ex.Message); }
+    }
+
+    private void RemoveCache()
+    {
+        //By leewheel 20261231 实装移除缓存（对齐原版 do_remove_shared_cycle）：
+        //  服务器共享循环删本机缓存文件 + meta 条目（服务器上的不删）；内置脚本无缓存。
+        var it = SelectedSharedCycle;
+        if (it == null) { Ui.Toast("先在「共享循环」选一条", "warn"); return; }
+        if (it.Source == "内置脚本") { Ui.Info("移除缓存", "内置脚本没有本机缓存，不需要移除。"); return; }
+        if (!Ui.Confirm("移除缓存",
+            "从本机删除这条服务器共享循环的缓存：\n" + it.Info.Path +
+            "\n\n服务器上这条循环不会被删除；下次刷新共享服务器会重新下载。\n确定移除吗？")) return;
+        try
+        {
+            var meta = SharedCyclesService.LoadMeta(_dataDir);
+            var cycles = meta.TryGetPropertyValue("cycles", out var c) && c is JsonObject co ? co : null;
+            if (cycles != null && cycles.ContainsKey(it.ServerId)) cycles.Remove(it.ServerId);
+            SharedCyclesService.SaveMeta(_dataDir, meta);
+            try { File.Delete(it.Info.Path); } catch { }
+            // 移除已添加记录
+            if (meta.TryGetPropertyValue("added", out var a) && a is JsonObject added
+                && added.TryGetPropertyValue(SelectedClass.Cn, out var per) && per is JsonObject perObj
+                && perObj.TryGetPropertyValue(it.AddedKey, out var ent) && ent is JsonObject entObj)
+            {
+                var lp = entObj.TryGetPropertyValue("local_path", out var lpv) && lpv is JsonValue lpv2 ? lpv2.GetValue<string>() : "";
+                if (string.Equals(lp, it.Info.Path, StringComparison.OrdinalIgnoreCase)) perObj.Remove(it.AddedKey);
+            }
+            Log("已移除共享循环缓存：" + it.Name);
+            Ui.Toast("已移除缓存：" + it.Name, "ok");
+            LoadAllData();
+        }
+        catch (Exception ex) { Ui.Error("移除失败", ex.Message); }
+    }
+
+    /// <summary>By leewheel 20261231 从共享服务器拉取当前职业的共享循环到本机缓存（对齐 refresh_shared_from_server）。</summary>
+    private async Task RefreshSharedFromServerAsync(bool silent)
+    {
+        if (SelectedClass == null) { if (!silent) Ui.Toast("先选一个职业", "warn"); return; }
+        if (string.IsNullOrWhiteSpace(ShareUrl))
+        {
+            if (!silent) Ui.Info("拉取共享循环", "请先到「选项设置 → 共享服务器」填写服务器地址。");
+            return;
+        }
+        await RunAsync("正在拉取共享循环", () =>
+        {
+            try
+            {
+                var remote = SharedCyclesService.ListCycles(ShareUrl, ShareToken, SelectedClass.Token);
+                var cacheDir = SharedCyclesService.CacheDir(_dataDir, SelectedClass.Cn);
+                Directory.CreateDirectory(cacheDir);
+                var meta = SharedCyclesService.LoadMeta(_dataDir);
+                if (!meta.TryGetPropertyValue("cycles", out var c) || c is not JsonObject cycles)
+                    meta["cycles"] = cycles = new JsonObject();
+
+                int added = 0, updated = 0, removed = 0, unchanged = 0;
+                var remoteIds = new HashSet<string>();
+                foreach (var item in remote)
+                {
+                    remoteIds.Add(item.Id);
+                    // 未变判定：本地缓存条目的 sha/updated/公开性 一致则跳过下载
+                    cycles.TryGetPropertyValue(item.Id, out var haveNode);
+                    var have = haveNode is JsonObject;
+                    var old = haveNode as JsonObject;
+                    var same = have
+                        && Str(old, "sha256") == item.Sha256 && item.Sha256.Length > 0
+                        && Str(old, "updated_at") == item.Updated
+                        && old.TryGetPropertyValue("source_public", out var opv) && opv is JsonValue opvv && opvv.GetValue<bool>() == item.SourcePublic
+                        && File.Exists(Path.Combine(cacheDir, Str(old, "file")));
+                    if (same) { unchanged++; continue; }
+
+                    var contentObj = SharedCyclesService.GetCycle(ShareUrl, ShareToken, item.Id);
+                    var sourcePublic = item.SourcePublic;
+                    if (contentObj.TryGetPropertyValue("source_public", out var spv) && spv is JsonValue spvv && spvv.TryGetValue<bool>(out var spb))
+                        sourcePublic = spb;
+                    var safeName = SafeCacheFile(item.Name);
+                    var file = safeName + (sourcePublic ? ".INI" : ".coacyc");
+                    var outPath = Path.Combine(cacheDir, file);
+                    if (sourcePublic)
+                    {
+                        var content = contentObj.TryGetPropertyValue("content", out var ctv) && ctv is JsonValue ctvv ? ctvv.GetValue<string>() : "";
+                        if (string.IsNullOrEmpty(content)) throw new InvalidOperationException("共享循环「" + item.Name + "」服务器返回空内容");
+                        System.IO.File.WriteAllText(outPath, content, new System.Text.UTF8Encoding(false));
+                    }
+                    else
+                    {
+                        var sealedB64 = contentObj.TryGetPropertyValue("sealed", out var slv) && slv is JsonValue slvv ? slvv.GetValue<string>() : "";
+                        if (string.IsNullOrEmpty(sealedB64)) throw new InvalidOperationException("私有循环「" + item.Name + "」服务器未返回加密内容");
+                        System.IO.File.WriteAllText(outPath, sealedB64 + Environment.NewLine, System.Text.Encoding.UTF8);
+                    }
+                    cycles[item.Id] = new JsonObject
+                    {
+                        ["server_id"] = item.Id,
+                        ["name"] = item.Name,
+                        ["file"] = file,
+                        ["class_cn"] = SelectedClass.Cn,
+                        ["class_token"] = item.ClassToken,
+                        ["author"] = item.Author,
+                        ["desc"] = item.Desc,
+                        ["updated_at"] = item.Updated,
+                        ["sha256"] = contentObj.TryGetPropertyValue("sha256", out var shv) && shv is JsonValue shvv ? shvv.GetValue<string>() : item.Sha256,
+                        ["source_public"] = sourcePublic,
+                    };
+                    if (have) updated++; else added++;
+                }
+
+                // 服务器已下架的：删本机缓存与 meta 条目（只清服务器来源）
+                var toRemove = new List<string>();
+                foreach (var kv in cycles)
+                {
+                    var e = kv.Value as JsonObject;
+                    if (e == null) continue;
+                    var ecn = e.TryGetPropertyValue("class_cn", out var ecnv) && ecnv is JsonValue ecnv2 ? ecnv2.GetValue<string>() : "";
+                    if (ecn != SelectedClass.Cn) continue;
+                    if (!remoteIds.Contains(kv.Key))
+                    {
+                        var fn = e.TryGetPropertyValue("file", out var fnv) && fnv is JsonValue fnv2 ? fnv2.GetValue<string>() : "";
+                        if (fn.Length > 0)
+                        {
+                            var fp = Path.Combine(cacheDir, fn);
+                            if (fp.StartsWith(cacheDir, StringComparison.OrdinalIgnoreCase)) try { File.Delete(fp); } catch { }
+                        }
+                        toRemove.Add(kv.Key);
+                        removed++;
+                    }
+                }
+                foreach (var id in toRemove) cycles.Remove(id);
+                SharedCyclesService.SaveMeta(_dataDir, meta);
+
+                LoadAllData();
+                var summary = $"共享服务器：新增 {added}，更新 {updated}，下架移除 {removed}，未变 {unchanged}";
+                Log(summary);
+                if (!silent) Ui.Toast(summary, "ok");
+            }
+            catch (Exception ex)
+            {
+                Log("拉取共享循环失败：" + ex.Message);
+                if (!silent) Ui.ErrorPlain("拉取共享循环失败", ex.Message);
+            }
+            return Task.CompletedTask;
+        });
+    }
+
+    private static string Str(JsonObject o, string key)
+        => o != null && o.TryGetPropertyValue(key, out var v) && v is JsonValue vv ? (vv.GetValue<string>() ?? "") : "";
+
+    private static string SafeCacheFile(string s)
+    {
+        foreach (var ch in "\\/:*?\"<>|") s = (s ?? "").Replace(ch, '_');
+        s = (s ?? "").Trim();
+        return s.Length == 0 ? "cycle" : s;
     }
 
     private void SetKeys()
@@ -1171,7 +1591,8 @@ public sealed class AssistantViewModel : PageViewModel
         if (SelectedClass == null) { Ui.Toast("先选一个职业", "warn"); return; }
         var c = EffectiveCycle;
         if (c == null) { Ui.Toast("先选一条循环", "warn"); return; }
-        var path = SelectedMyCycle?.Path ?? (_keyset?.FindCycleFile(_dataDir, c.Info));
+        var path = SelectedMyCycle?.Path
+            ?? (!string.IsNullOrEmpty(c.Info.Path) && File.Exists(c.Info.Path) ? c.Info.Path : _keyset?.FindCycleFile(_dataDir, c.Info));
         if (path == null || !File.Exists(path)) { Ui.Toast("找不到循环文件", "warn"); return; }
 
         var ctx = new KeySettingsContext
@@ -1200,12 +1621,6 @@ public sealed class AssistantViewModel : PageViewModel
         win.ShowDialog();
         ApplyHotkeys();
         OnPropertyChanged(nameof(BottomLeftText));
-    }
-
-    private void RemoveCache()
-    {
-        //By leewheel 20261230 移除缓存（对齐原版 do_remove_shared_cycle）：内置脚本无缓存可移除，提示即可。
-        Ui.Info("移除缓存", "内置脚本无本机缓存；服务器共享循环缓存将在共享服务器功能接入后可移除。");
     }
 
     private void RaiseAll()

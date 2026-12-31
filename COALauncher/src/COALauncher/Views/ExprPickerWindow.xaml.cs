@@ -402,8 +402,8 @@ public partial class ExprPickerWindow : Window
             return;
         }
         ResultDsl = dsl;
-        DialogResult = true;
+        DialogSafe.Close(this, true);
     }
 
-    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogSafe.Close(this, false);
 }

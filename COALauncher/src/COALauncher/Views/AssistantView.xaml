@@ -1,4 +1,4 @@
-<UserControl x:Class="COALauncher.Views.AssistantView"
+﻿<UserControl x:Class="COALauncher.Views.AssistantView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -383,13 +383,16 @@
                         Command="{Binding SetKeysCommand}" IsEnabled="{Binding CanSetKeys}"/>
                 <Button Content="移除缓存" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
                         Command="{Binding RemoveCacheCommand}" IsEnabled="{Binding CanRemoveCache}"/>
+                <Button Content="从服务器拉取" Style="{StaticResource BtnGhost}" Margin="0,0,6,0"
+                        Command="{Binding RefreshSharedCommand}"/>
                 <Button Content="刷新" Style="{StaticResource BtnGhost}"
                         Command="{Binding RefreshDataCommand}"/>
               </StackPanel>
             </Grid>
             <DataGrid Grid.Row="1" ItemsSource="{Binding SharedCycles}" SelectedItem="{Binding SelectedSharedCycle}"
                       Style="{StaticResource CyclesGrid}" RowHeight="34" MinRowHeight="34"
-                      EnableRowVirtualization="True" ScrollViewer.CanContentScroll="True">
+                      EnableRowVirtualization="True" ScrollViewer.CanContentScroll="True"
+                      MouseDoubleClick="OnSharedGridDoubleClick">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="来源" Width="108" Binding="{Binding Source}"/>
                 <DataGridTemplateColumn Header="循环名称" Width="205">
