@@ -123,9 +123,10 @@
   <tr><td>v1.0.202612311130</td><td>版本注入修复首试（发现需再修下载卡死，<b>发布 4 分钟内即删</b>，Release+tag 均已 204）</td><td>id 504857115（已删）</td><td><code>9850acc5e308c498</code></td></tr>
   <tr><td><b>v1.0.202612311140</b></td><td>更新死循环根治（版本注入+产物校验）+ 下载头阻塞卡死根治（响应头 10s 超时三路径）+ BUG 日志强制附带</td><td>id 504868882（<b>已删</b>）· asset 975739226</td><td><code>f298a9e92e1a7def</code></td></tr>
   <tr><td><b>v1.0.202612311150</b></td><td>全应用 DataGrid 深色样式（选中行白底白字根治）+ 全窗口 DWM 深色标题栏；并含 1140 全部内容</td><td>id 504877114（<b>已删</b>）· asset 975790428</td><td><code>38bbc820b58788ee</code></td></tr>
-  <tr><td><b>v1.0.202612311221</b></td><td><b>当前线上唯一版本</b>：循环编辑器「流程图」视图（竖向优先级链 + 节点卡片 + 选中/详情联动 + 与表格一键切换）；并含 1150 全部内容</td><td>id 504901706 · asset 70,805,378 B（首传卡 starter 重传解决）</td><td><code>2bd620738611a33e</code></td></tr>
+  <tr><td>v1.0.202612311221</td><td>循环编辑器「流程图」视图（竖向优先级链 + 节点卡片 + 选中/详情联动 + 与表格一键切换）</td><td>id 504901706（<b>已删</b>）· asset 70,805,378 B</td><td><code>2bd620738611a33e</code></td></tr>
+  <tr><td><b>v1.0.202612311336</b></td><td><b>当前线上唯一版本</b>：使用帮助页追加 ⑤《循环编辑器 · 流程图视图》图文说明书（嵌入真实界面截图 + 图例 + 操作步骤 + 保存规则）；并含 1221 全部内容</td><td>id 504958744 · asset 70,898,050 B</td><td><code>dde1c8bfb8f511b1</code></td></tr>
 </table>
-<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）。<code>launcher-release.json</code> 已指向 1221。</p>
+<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）。<code>launcher-release.json</code> 已指向 1336。</p>
 
 <h2><span class="no">05b</span>追加功能：循环编辑器「流程图」视图（1221 版）</h2>
 <div class="card">
@@ -151,6 +152,19 @@
   <tr><td>整合包替换</td><td>G:\WOW-COA 已替换为 1221（SHA 一致 <code>2bd62073…</code>）；G:\COA-RECHECK-PACK 被运行中启动器占用（老大正开 1150 测编辑器），退出后补</td><td>✅ / ⚠️ RECHECK 待补</td></tr>
   <tr><td>流程图视图 harness</td><td>STA harness 7 场景 + 实拍截图（标题栏深色 / 节点渲染 / 选中联动）</td><td>✅ 7/7 PASS</td></tr>
 </table>
+
+<h2><span class="no">06b</span>追加：流程图编辑器图文说明书（1336 版）</h2>
+<div class="card">
+  <p>老大要求把流程图编辑器写成图文说明书集成到原使用说明下面。落位：小助手「使用帮助」页 ④ 常见问题之后新增 <b>⑤《循环编辑器 · 流程图视图（推荐新手）》</b>：</p>
+  <ul>
+    <li><b>真实截图插图</b>：用 STA harness 渲染编辑器窗口（RenderTargetBitmap 纯窗口渲染，无桌面杂音），嵌入 exe 资源 <code>Assets\help-flow-editor.png</code>（csproj Resource，pack URI 引用）——截图数据带真实键位（ALT-X/U/4/Y）与选中高亮；</li>
+    <li><b>看懂这张图</b>：开始 → 节点卡片图例（序号 / 技能名 / 键芯片=发哪个键 / 金色无GCD 徽章 / 中文条件 / 绿字满足→发键 / 红边=有错）、连接线「不满足 ↓ 下一步」、↺ 回到第 1 步循环；</li>
+    <li><b>怎么编辑</b>：单击选中右侧详情改（技能下拉/GCD/表达式实时翻译校验）、条件子句逐条增删改（双击行开表达式选择器）、双击进步骤编辑器、上移下移调优先级（保命→爆发→填充）、快捷键 Insert/Delete/Ctrl+↑↓/Ctrl+S；</li>
+    <li><b>保存与生效</b>：Ctrl+S 错误先询问；内置/共享打开自动另存「我的循环」不改原文件；导出 .INI 分享；高级源码入口；</li>
+    <li><b>验证</b>：编译 0 错误 + 轻量 harness 实拍帮助页（⑤ 章节渲染 / 截图显示 / 彩色图例可读，ALL PASS）；</li>
+    <li><span class="tag t-wip">网络注记</span> 本机代理网关对 github.com 直连 gateway_timeout（连已删旧 tag 也 000，非 Release 问题）：改用 gh-proxy 镜像完成 206 终验（MZ 头正确），资产 API state=uploaded、尺寸一致。</li>
+  </ul>
+</div>
 
 <h2><span class="no">07</span>待办与风险</h2>
 <div class="card">
