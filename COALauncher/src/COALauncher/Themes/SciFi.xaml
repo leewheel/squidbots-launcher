@@ -1278,6 +1278,13 @@
   </Style>
   <Style TargetType="CheckBox" BasedOn="{StaticResource CheckDark}"/>
 
+  <!--By leewheel 20261231 老大截图骂醒第二轮（发布循环弹窗「作者名/共享服务器地址」白底黑框）：
+       裸 TextBox 一直没做隐式兜底，走系统白底模板。与上面 ComboBox/CheckBox 同路数：
+       全局隐式样式直接 BasedOn Input（深底/圆角/焦点描边/占位提示全套继承）。
+       显式 Key 样式（Input/InputMono/LogPane/LogPaneWrap）与手动设 Background/Foreground 的
+       输入框（宏内容框/详情源码框/更新说明框等，本地属性优先）不受影响。-->
+  <Style TargetType="TextBox" BasedOn="{StaticResource Input}"/>
+
   <!--By leewheel 20261225 悬停提示也统一深色，避免系统浅灰气泡在深色界面上突兀-->
   <Style TargetType="ToolTip">
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
