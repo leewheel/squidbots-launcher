@@ -17,6 +17,9 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        //By leewheel 20261231 所有窗口（含弹窗）Loaded 时自动套 DWM 深色标题栏，跟全暗主题一致
+        Services.DarkTitleBar.Install();
+
         //By leewheel 20261228 命令行 API：COALauncher.exe --cli <command> ...
         // 无界面、不占单实例锁、不建后台定时器，结果以 JSON 输出到 stdout 及 --out 指定文件
         if (e.Args != null && e.Args.Any(a => string.Equals(a, "--cli", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-cli", StringComparison.OrdinalIgnoreCase)))

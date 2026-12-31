@@ -1299,4 +1299,42 @@
     </Setter>
   </Style>
 
+  <!--By leewheel 20261231 DataGrid 全局隐式深色样式（老大截图实弹：编辑器子句表选中行白底白字看不清）：
+      此前全应用没有任何 DataGridRow/DataGridCell 样式，选中行走 WPF 系统默认浅色高亮，
+      叠加浅色前景就是白底白字。这里补齐：选中=主题强调色软底、悬停=RowHoverBg、单元格透明且文字用主题色。
+      各窗口显式设置的 CellStyle/RowStyle 优先级更高不受影响；没设 RowStyle 的表格（编辑器、参数、键位、宏）自动生效。-->
+  <Style TargetType="DataGridRow">
+    <Setter Property="Background" Value="Transparent"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource RowHoverBg}"/>
+      </Trigger>
+      <Trigger Property="IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="DataGridCell">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="DataGridCell">
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter VerticalAlignment="Center" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsSelected" Value="True">
+        <!-- 选中底色交给行样式（AccentSoft），单元格保持透明、文字保持主题浅色 -->
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
 </ResourceDictionary>
