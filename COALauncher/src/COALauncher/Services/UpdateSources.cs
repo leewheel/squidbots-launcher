@@ -29,6 +29,10 @@ internal static class UpdateSources
     public enum FileKind { Exe, Zip }
 
     private const int ReadWatchdogMs = 5000;         // 单次读 5 秒无数据即判半开连接，断线续传/切源
+    private const int HeaderTimeoutMs = 10000;       //By leewheel 20261231 HTTP 响应头 10 秒拿不到判死源：
+                                                     //  代理黑洞/半开网关时 SendAsync（等响应头）会一路挂到
+                                                     //  HttpClient 5 分钟全局超时，表现就是「测速完卡在下载不动」，
+                                                     //  多个源排队能卡几十分钟。头超时立刻按废源切下一通道。
     private const long SlowBytesPerSec = 64 * 1024;  // 连续约 2.5 秒低于 64KB/s 判「线路变慢」
     private const int MaxRouteSwitch = 3;            // 单次下载最多主动切线 3 次，防抖动死循环
     private static readonly TimeSpan IpCacheTtl = TimeSpan.FromSeconds(60);
@@ -468,7 +472,10 @@ internal static class UpdateSources
                     {
                         using var req = new HttpRequestMessage(HttpMethod.Get, url);
                         req.Headers.Range = new RangeHeaderValue(from, to);
-                        using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                        //By leewheel 20261231 响应头 10 秒超时（见 HeaderTimeoutMs 注释），防代理黑洞挂满 5 分钟
+                        using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        headerCts.CancelAfter(HeaderTimeoutMs);
+                        using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
                         if (res.StatusCode != System.Net.HttpStatusCode.PartialContent)
                             throw new IOException($"HTTP {(int)res.StatusCode}");
                         await using var src = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -500,6 +507,11 @@ internal static class UpdateSources
                             done += got; // 只统计成功块，重试半截不计入进度
                             onProgress?.Invoke(done, size, done / 1048576.0 / Math.Max(0.1, sw.Elapsed.TotalSeconds));
                         }
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        //By leewheel 20261231 头超时转普通失败退回队列重派，不当外部取消把全部 worker 打断
+                        throw new IOException("块连接响应头超时");
                     }
                     catch (OperationCanceledException) { throw; }
                     catch { try { if (File.Exists(blk)) File.Delete(blk); } catch { } }
@@ -568,7 +580,10 @@ internal static class UpdateSources
                     using var client = NewClient(pinnedIp);
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
                     req.Headers.Range = new RangeHeaderValue(start, to);
-                    using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                    //By leewheel 20261231 响应头 10 秒超时（见 HeaderTimeoutMs 注释），防代理黑洞挂满 5 分钟
+                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    headerCts.CancelAfter(HeaderTimeoutMs);
+                    using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
                     if (res.StatusCode != System.Net.HttpStatusCode.PartialContent)
                         throw new InvalidOperationException($"源不支持分段下载（HTTP {(int)res.StatusCode}）");
                     await using var source = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -615,6 +630,12 @@ internal static class UpdateSources
                     return;
                 }
                 catch (SlowLinkException) { throw; } // 慢速要直达外层重测切主线路，不能被续传重试吞掉
+                //By leewheel 20261231 头超时（token 没取消、是我们自己的 headerCts 到点）转成普通失败：
+                //  交给重试/切源逻辑，绝不能当外部取消把整个更新打断
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new IOException($"连接 {HeaderTimeoutMs / 1000} 秒无响应（头超时），判废源");
+                }
                 catch (OperationCanceledException) { throw; }
                 catch when (attempt < 2)
                 {
@@ -643,7 +664,10 @@ internal static class UpdateSources
         Action<long, long, double> onProgress, CancellationToken token)
     {
         using var client = NewClient(pinnedIp);
-        using var res = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        //By leewheel 20261231 响应头 10 秒超时（见 HeaderTimeoutMs 注释），防代理黑洞挂满 5 分钟
+        using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        headerCts.CancelAfter(HeaderTimeoutMs);
+        using var res = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
         res.EnsureSuccessStatusCode();
         await using var source = await res.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         await using var target = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
