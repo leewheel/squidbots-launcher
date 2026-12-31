@@ -62,6 +62,13 @@ public partial class CycleEditorWindow : Window
         public string Status => string.IsNullOrEmpty(Error) ? "✓" : Error;
         /// <summary>技能下拉候选（所有行共享同一份）。</summary>
         public IList<string> SkillChoices { get; set; }
+        /// <summary>流程图视图选中高亮（与 GridSteps.SelectedIndex 双向联动）。</summary>
+        private bool _isSelected;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set { if (_isSelected != value) { _isSelected = value; OnPropertyChanged(nameof(IsSelected)); } }
+        }
 
         public string Skill
         {
@@ -145,6 +152,7 @@ public partial class CycleEditorWindow : Window
         TxtDesc.Text = string.IsNullOrEmpty(_ctx.InitDesc) ? _doc.Desc ?? "" : _ctx.InitDesc;
         GridSteps.ItemsSource = _rows;
         GridDetailClauses.ItemsSource = _clauseRows;
+        FlowSteps.ItemsSource = _rows;
         CbDetailSkill.ItemsSource = _skillList.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
         CbDetailSkill.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnDetailSkillTextChanged));
         ChkDetailGcd.Checked += (_, _) => CommitGcd(SelectedRow(), true, fromDetail: true);
@@ -201,6 +209,51 @@ public partial class CycleEditorWindow : Window
         _rebuilding = false;
         UpdateStats();
         SyncDetailFromRow(SelectedRow());
+        SyncFlowSelection(scroll: false);
+    }
+
+    // ==================== 流程图视图 ====================
+    /// <summary>视图切换：流程图 ⇄ 表格（同一份数据，两种看法）。</summary>
+    private void OnViewModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (FlowHost == null || GridHost == null || RbFlow == null) return;   // XAML 解析期间触发，跳过
+        bool flow = RbFlow.IsChecked == true;
+        FlowHost.Visibility = flow ? Visibility.Visible : Visibility.Collapsed;
+        GridHost.Visibility = flow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>表格选中 → 流程图节点高亮（可选滚动到可见）。</summary>
+    private void SyncFlowSelection(bool scroll = true)
+    {
+        int sel = GridSteps.SelectedIndex;
+        for (int i = 0; i < _rows.Count; i++)
+            _rows[i].IsSelected = i == sel;
+        if (scroll && sel >= 0 && RbFlow.IsChecked == true &&
+            FlowSteps.ItemContainerGenerator.ContainerFromIndex(sel) is FrameworkElement fe)
+        {
+            fe.BringIntoView();
+        }
+    }
+
+    /// <summary>流程图节点单击 → 选中对应行（联动右侧详情）。</summary>
+    private void OnFlowMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_rebuilding) return;
+        var container = ItemsControl.ContainerFromElement(FlowSteps, e.OriginalSource as DependencyObject) as FrameworkElement;
+        if (container == null) return;
+        int idx = FlowSteps.ItemContainerGenerator.IndexFromContainer(container);
+        if (idx < 0 || idx >= _rows.Count) return;
+        e.Handled = true;
+        if (GridSteps.SelectedIndex != idx)
+            GridSteps.SelectedIndex = idx;      // 触发 OnGridSelectionChanged → 详情同步 + 高亮
+        else
+            SyncFlowSelection();
+    }
+
+    /// <summary>流程图节点双击 → 打开步骤编辑器（与表格双击一致）。</summary>
+    private void OnFlowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (GridSteps.SelectedIndex >= 0) EditSelected();
     }
 
     private string KeyOfSkill(string skill)
@@ -289,6 +342,7 @@ public partial class CycleEditorWindow : Window
     private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_rebuilding) return;
+        SyncFlowSelection();
         SyncDetailFromRow(SelectedRow());
     }
 

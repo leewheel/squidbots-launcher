@@ -43,6 +43,43 @@
       <Setter Property="Padding" Value="2,2"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
+    <!-- 流程图/表格视图切换芯片 -->
+    <Style x:Key="ViewChip" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StrokeSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,4"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                    Margin="{TemplateBinding Margin}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentText}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                  <Condition Property="IsChecked" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource RowHoverBg}"/>
+              </MultiTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Grid Margin="18,16,18,14">
@@ -113,6 +150,11 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+          <RadioButton x:Name="RbFlow" Content="流程图" GroupName="EditorView" Style="{StaticResource ViewChip}"
+                       IsChecked="True" Checked="OnViewModeChanged" Margin="0,0,6,0"
+                       ToolTip="竖向优先级链：不满足→下一步，满足→发键，走完回到第 1 步循环"/>
+          <RadioButton x:Name="RbGrid" Content="表格" GroupName="EditorView" Style="{StaticResource ViewChip}"
+                       Checked="OnViewModeChanged" Margin="0,0,14,0" ToolTip="传统表格编辑"/>
           <Button Content="新增步骤" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnAddStep"
                   ToolTip="Insert"/>
           <Button Content="删除步骤" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnDelStep"
@@ -120,10 +162,10 @@
           <Button Content="上移" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnUpStep" ToolTip="Ctrl+↑"/>
           <Button Content="下移" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnDownStep" ToolTip="Ctrl+↓"/>
           <Button Content="高级源码…" Style="{StaticResource BtnGhost}" Click="OnRawSource"/>
-          <TextBlock Text="双击行 = 打开步骤编辑器；表格内可直接改技能 / GCD / 表达式"
+          <TextBlock Text="单击选中 · 双击打开步骤编辑器 · 条件不满足就走下一步"
                      FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="14,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="1">
+        <Border Grid.Row="1" x:Name="GridHost" Style="{StaticResource Card}" Padding="1" Visibility="Collapsed">
           <DataGrid x:Name="GridSteps" AutoGenerateColumns="False" CanUserAddRows="False"
                     CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False"
                     SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
@@ -186,9 +228,143 @@
             </DataGrid.Columns>
           </DataGrid>
         </Border>
-      </Grid>
 
-      <!-- 右：选中步骤详情（直接编辑 = 改表格里的同一份数据） -->
+        <!-- 流程图视图：竖向优先级链（开始 → 不满足↓下一步 / 满足→发键 → 回到第1步循环） -->
+        <ScrollViewer Grid.Row="1" x:Name="FlowHost" VerticalScrollBarVisibility="Auto">
+          <Border Style="{StaticResource Card}" Padding="1">
+            <StackPanel MinWidth="460" MaxWidth="700" HorizontalAlignment="Center" Margin="0,16,0,16">
+              <!-- 开始节点 -->
+              <Border HorizontalAlignment="Center" Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}"
+                      BorderThickness="1" CornerRadius="14" Padding="16,7">
+                <TextBlock Text="▶  开始 —— 每轮按优先级从上往下逐条检查" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentText}"/>
+              </Border>
+
+              <ItemsControl x:Name="FlowSteps" Margin="0,0,0,0"
+                            PreviewMouseLeftButtonDown="OnFlowMouseDown" MouseDoubleClick="OnFlowDoubleClick"
+                            HorizontalContentAlignment="Stretch" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel>
+                      <!-- 连接线：不满足 → 下一步 -->
+                      <StackPanel HorizontalAlignment="Center" Margin="0,2,0,2">
+                        <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="不满足 ↓ 下一步" FontSize="10.5" Foreground="{DynamicResource TextTertiary}"
+                                   HorizontalAlignment="Center" Margin="0,1,0,1"/>
+                        <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                      <!-- 步骤节点 -->
+                      <Border x:Name="Card" CornerRadius="10" Padding="14,10" BorderThickness="1.5" Cursor="Hand"
+                              Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource StrokeSoft}">
+                        <StackPanel>
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="Auto"/>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="15" VerticalAlignment="Center"
+                                    Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentText}" BorderThickness="1">
+                              <TextBlock Text="{Binding Index}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentText}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Skill}" FontSize="14.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"
+                                           MaxWidth="300" VerticalAlignment="Center"/>
+                                <Border Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1"
+                                        CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="运行时按下这个键来触发该技能/动作">
+                                  <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondary}">
+                                    <Run Text="键 "/><Run Text="{Binding Key, Mode=OneWay}" FontWeight="Bold"/>
+                                  </TextBlock>
+                                </Border>
+                                <Border Background="#26E5C36B" BorderBrush="#A8E5C36B" BorderThickness="1"
+                                        CornerRadius="9" Padding="8,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                  <Border.Style>
+                                    <Style TargetType="Border">
+                                      <Setter Property="Visibility" Value="Collapsed"/>
+                                      <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NoGcd}" Value="True">
+                                          <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                      </Style.Triggers>
+                                    </Style>
+                                  </Border.Style>
+                                  <TextBlock Text="无GCD" FontSize="10.5" Foreground="#E5C36B"/>
+                                </Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding Desc}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                                         TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                              <TextBlock Text="✓ 满足 → 发键" FontSize="11" Foreground="#7CE0A8" HorizontalAlignment="Right">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#7CE0A8"/>
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter Property="Foreground" Value="#E58BA0"/>
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding Error}" FontSize="10.5" Foreground="#E58BA0" MaxWidth="110"
+                                         TextWrapping="Wrap" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </StackPanel>
+                          </Grid>
+                        </StackPanel>
+                        <Border.Triggers>
+                          <!-- 选中/异常高亮由 DataTemplate.Triggers 控制（见下） -->
+                        </Border.Triggers>
+                      </Border>
+                    </StackPanel>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentText}"/>
+                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                      </DataTrigger>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding HasError}" Value="True"/>
+                          <Condition Binding="{Binding IsSelected}" Value="False"/>
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="Card" Property="BorderBrush" Value="#B8E5607C"/>
+                      </MultiDataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- 循环回连 -->
+              <StackPanel HorizontalAlignment="Center" Margin="0,2,0,2">
+                <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
+                <TextBlock Text="不满足 ↓ 下一步" FontSize="10.5" Foreground="{DynamicResource TextTertiary}"
+                           HorizontalAlignment="Center" Margin="0,1,0,1"/>
+                <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
+              </StackPanel>
+              <Border HorizontalAlignment="Center" Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}"
+                      BorderThickness="1" CornerRadius="14" Padding="16,7" Margin="0,0,0,0">
+                <TextBlock Text="↺  走完一轮回到第 1 步继续检查 —— 满足哪条就发哪条的键" FontSize="12"
+                           Foreground="{DynamicResource TextSecondary}"/>
+              </Border>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </Grid>
       <Border Grid.Column="1" Style="{StaticResource Card}" Padding="14,12" Margin="12,0,0,0">
         <Grid>
           <Grid.RowDefinitions>
