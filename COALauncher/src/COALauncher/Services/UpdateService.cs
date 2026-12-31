@@ -1826,7 +1826,9 @@ public sealed class UpdateService
                 || name.Equals("logs", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("mpq", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("SQL", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("dbcheck", StringComparison.OrdinalIgnoreCase)) continue;
+                || name.Equals("dbcheck", StringComparison.OrdinalIgnoreCase)
+                //By leewheel 20270101 Document（COA 玩家手册）不走通用覆盖拷贝，由 ApplyLayoutAsync 的差异同步阶段专门处理
+                || name.Equals("Document", StringComparison.OrdinalIgnoreCase)) continue;
             var belongsToPackRoot = name.Equals("CoA-Bots", StringComparison.OrdinalIgnoreCase)
                                     || name.Equals("Runtime", StringComparison.OrdinalIgnoreCase);
             var targetDir = Path.Combine(belongsToPackRoot ? LauncherRoot : ServerTarget, name);
@@ -1865,6 +1867,138 @@ public sealed class UpdateService
                 throw new InvalidOperationException(
                     $"安装校验失败：{landedAuth} 未覆盖到位（期望 {layout.ExpectedAuthSize} 字节，实际 {(actualAuth < 0 ? "文件不存在" : actualAuth + " 字节")}）。已中止，未写入更新记录。");
         }
+    }
+
+    //By leewheel 20270101 Document 帮助文件差异同步（老大要求：判断帮助有没有更新，没有文件必须补齐）。
+    //  清单 <PackRoot>\Document\.coa-manifest.json：相对路径 -> SHA256。
+    //  · 包内没有 Document → 直接跳过（老包不受影响）；
+    //  · 清单与包内完全一致 → 跳过，不白拷 20+MB；
+    //  · 有差异 → 逐文件按实际哈希判断，只拷差异/缺失文件，包内已移除且本地清单登记过的文件删除；
+    //  · 清单缺失（首次安装/被玩家删掉）→ 相当于全量补齐。
+    //  哈希以磁盘实际内容为准，玩家改过的文件会被包内版本覆盖（帮助文件以包为准）。
+    private (int Copied, int Removed) SyncDocumentManual(PackageLayout layout, CancellationToken token,
+        IProgress<(string message, double percent)> progress, double fromPct, double toPct)
+    {
+        var contentRoot = layout.PackageContentRoot ?? layout.TempRoot;
+        if (string.IsNullOrEmpty(contentRoot)) return (0, 0);
+        var srcRoot = Path.Combine(contentRoot, "Document");
+        if (!Directory.Exists(srcRoot)) return (0, 0);
+
+        var dstRoot = Path.Combine(_paths.PackRoot, "Document");   // 与 HelpView.ManualDir 同源
+        var manifestPath = Path.Combine(dstRoot, ".coa-manifest.json");
+        progress?.Report(("正在比对帮助文件（玩家手册）…", fromPct));
+
+        // 包内清单
+        var srcManifest = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rel in CollectFiles(srcRoot))
+        {
+            token.ThrowIfCancellationRequested();
+            srcManifest[rel] = Sha256OfFile(Path.Combine(srcRoot, rel));
+        }
+
+        // 本地旧清单（只用于清理包内已移除的文件；损坏/缺失按空处理 → 全量补齐）
+        var oldManifest = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (File.Exists(manifestPath))
+            {
+                var node = JsonNode.Parse(File.ReadAllText(manifestPath)) as JsonObject;
+                if (node != null)
+                    foreach (var kv in node)
+                        if (kv.Key != null && kv.Value is JsonValue v && v.TryGetValue<string>(out _))
+                            oldManifest.Add(kv.Key);
+            }
+        }
+        catch { oldManifest.Clear(); }
+
+        // 快路径：本地清单与包内文件集合一致（无包内已移除的残留），
+        // 且本地每个文件的实际哈希与包内逐项一致 → 无更新，直接跳过。
+        // 只比内容不比键集合会漏掉「包内删了文件但本地还留着」的清理（harness 场景 4 实测）。
+        bool identical = srcManifest.Count > 0
+                         && oldManifest.Count == srcManifest.Count
+                         && !oldManifest.Any(k => !srcManifest.ContainsKey(k));
+        if (identical)
+        {
+            foreach (var kv in srcManifest)
+            {
+                token.ThrowIfCancellationRequested();
+                var dstFile = Path.Combine(dstRoot, kv.Key);
+                if (!File.Exists(dstFile)
+                    || !string.Equals(Sha256OfFile(dstFile), kv.Value, StringComparison.Ordinal))
+                {
+                    identical = false;
+                    break;
+                }
+            }
+        }
+        if (identical)
+        {
+            progress?.Report(("帮助文件已是最新", toPct));
+            return (0, 0);
+        }
+
+        Directory.CreateDirectory(dstRoot);
+        var copied = 0;
+        foreach (var kv in srcManifest)
+        {
+            token.ThrowIfCancellationRequested();
+            var dstFile = Path.Combine(dstRoot, kv.Key);
+            if (File.Exists(dstFile)
+                && string.Equals(Sha256OfFile(dstFile), kv.Value, StringComparison.Ordinal))
+                continue;   // 内容一致，不重复拷
+            Directory.CreateDirectory(Path.GetDirectoryName(dstFile) ?? dstRoot);
+            File.Copy(Path.Combine(srcRoot, kv.Key), dstFile, true);
+            copied++;
+        }
+
+        // 清理包内已移除的文件：只清理本地清单登记过的，玩家自放文件不动
+        var removed = 0;
+        foreach (var rel in oldManifest)
+        {
+            if (srcManifest.ContainsKey(rel)) continue;
+            try
+            {
+                var p = Path.GetFullPath(Path.Combine(dstRoot, rel));
+                if (p.StartsWith(dstRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(p))
+                {
+                    File.Delete(p);
+                    removed++;
+                }
+            }
+            catch { /* 单个清理失败不影响整体 */ }
+        }
+
+        // 重写清单
+        try
+        {
+            var node = new JsonObject();
+            foreach (var kv in srcManifest.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                node[kv.Key] = kv.Value;
+            File.WriteAllText(manifestPath, node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* 清单写失败下次按全量补齐兜底 */ }
+
+        progress?.Report((copied + removed > 0 ? $"帮助文件已同步（更新 {copied}、清理 {removed}）" : "帮助文件已就绪", toPct));
+        return (copied, removed);
+    }
+
+    private static List<string> CollectFiles(string root)
+    {
+        var list = new List<string>();
+        if (!Directory.Exists(root)) return list;
+        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var name = Path.GetFileName(f);
+            if (name.Equals(".coa-manifest.json", StringComparison.OrdinalIgnoreCase)) continue;
+            list.Add(Path.GetRelativePath(root, f).Replace('\\', '/'));
+        }
+        return list;
+    }
+
+    private static string Sha256OfFile(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs)).ToLowerInvariant();
     }
 
     // 逐条目解压并上报进度；在后台线程调用，UI 线程保持响应；带 zip-slip 防护与取消
@@ -1999,6 +2133,12 @@ public sealed class UpdateService
             clientFiles = await ApplyClientPackageAsync(layout.ClientRootPath, layout.WholeMpqDir, backup,
                 token, progress, cFrom, cMid, cTo).ConfigureAwait(false);
         }
+
+        // 2.5)By leewheel 20270101 老大要求：更新包里的 Document（COA 玩家手册等帮助文件）随更新分发到整合包根。
+        //  差异同步：SHA256 清单比对，一致跳过；有差异只拷差异并补齐缺失；包内已删除的清理；首次安装整包补齐。
+        var doc = SyncDocumentManual(layout, token, progress, sFrom + fileSpan * 0.98, fileEnd);
+        if (doc.Copied > 0 || doc.Removed > 0)
+            _log.Info($"帮助文件（Document）同步完成：新增/更新 {doc.Copied} 个、清理 {doc.Removed} 个");
 
         VerifyCoreLanded(layout);
         progress?.Report(("数据库脚本已就绪，文件与客户端补丁已落地…", fileEnd));
