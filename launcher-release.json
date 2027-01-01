@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202701010815",
-  "title": "COA-LAUNCHER-1.0.202701010815",
-  "tag": "v1.0.202701010815",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701010815/CoA-Launcher-1.0.202701010815.exe",
-  "asset": "CoA-Launcher-1.0.202701010815.exe",
-  "size": 70905874,
-  "sha256": "f311b2893af947ffc66a74a2edb38fad36c4e4b2f68498abac25a873aae7c6b5",
-  "notes": "本次更新（1.0.202701010815）\n\n1. BUG 提交页新增醒目版本横幅：一眼看到 本机核心版本 / GitHub 最新核心版本 / 本机启动器版本 / GitHub 最新启动器版本 四项。\n2. 核心版本落后时：开始填写即弹一次主题配色确认框「你的版本没有更新到最新版，你确定需要填写BUG信息吗？」——取消则锁定输入；坚持提交时标题自动加【玩家版本落后于主版本】。\n3. 所有弹窗补了 1px 主题亮色边线，叠在主窗口上一眼能分辨。\n\nCoA-Launcher-1.0.202701010815.exe sha256=f311b2893af947ffc66a74a2edb38fad36c4e4b2f68498abac25a873aae7c6b5\n",
-  "at": "2027-01-01T00:04:53Z"
+  "version": "1.0.202701011232",
+  "title": "COA-LAUNCHER-1.0.202701011232",
+  "tag": "v1.0.202701011232",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701011232/CoA-Launcher-1.0.202701011232.exe",
+  "asset": "CoA-Launcher-1.0.202701011232.exe",
+  "size": 70906594,
+  "sha256": "5d8bec6271157e6994a699a6b2a7ad8c0401dfb37e57a3efb928c8cd3d4ae8b7",
+  "notes": "本次更新（1.0.202701011232）\n\n1. 修复部分玩家安装更新时报「补丁档 patch-ZZN.mpq 注入与修复后仍未通过校验：写入注入条目 … 无法打开文件(-1)」的问题：解包出的文件偶尔会被杀毒软件/系统服务短暂锁定，启动器现在会自动重试读取并改从自身副本注入，不再因此中断更新。\n2. 注入报错信息会带上具体文件路径，方便反馈定位。\n\n遇到更新失败请直接重新点击「开始更新」，新版启动器会自动完成上次未竟的步骤。\n\nCoA-Launcher-1.0.202701011232.exe sha256=5d8bec6271157e6994a699a6b2a7ad8c0401dfb37e57a3efb928c8cd3d4ae8b7\n",
+  "at": "2027-01-01T04:35:00Z"
 }

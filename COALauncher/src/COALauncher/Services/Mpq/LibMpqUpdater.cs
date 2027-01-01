@@ -186,10 +186,25 @@ public static class LibMpqUpdater
                     token.ThrowIfCancellationRequested();
                     var (name, disk) = items[i];
                     progress?.Invoke(i + 1, items.Count, "事务写入 " + name);
+                    //By leewheel 20270101 原生打不开源文件（杀软锁，bug_348）时退避为健壮副本再交给事务写入
+                    string diskToUse = disk;
+                    bool usedRobustCopy = false;
                     bool isExists = existing.Contains(name);
                     int rc = isExists ? LibMpqNative.libmpq__update_replace_path(update, name, disk, ref opt)
                                       : LibMpqNative.libmpq__update_add_path(update, name, disk, ref opt);
-                    LibMpqNative.ThrowIfFailed(rc, $"写入条目 {name}");
+                    if (rc == MpqResult.ERROR_OPEN && TryRobustCopy(disk, name, out var tmpCopy, out _))
+                    {
+                        diskToUse = tmpCopy;
+                        usedRobustCopy = true;
+                        try
+                        {
+                            rc = isExists ? LibMpqNative.libmpq__update_replace_path(update, name, diskToUse, ref opt)
+                                          : LibMpqNative.libmpq__update_add_path(update, name, diskToUse, ref opt);
+                        }
+                        finally { try { File.Delete(tmpCopy); } catch { } }
+                    }
+                    var ctx = usedRobustCopy ? "（健壮副本）" : "（源 " + disk + "）";
+                    LibMpqNative.ThrowIfFailed(rc, $"写入条目 {name}{ctx}");
                     if (isExists) result.Replaced++; else result.Added++;
                 }
                 int rcCommit = LibMpqNative.libmpq__update_commit(update);
@@ -324,7 +339,23 @@ public static class LibMpqUpdater
                         }
                         else
                         {
-                            LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_add_path(dst, item.Name, item.DiskFile, ref opt), "写入注入条目 " + item.Name);
+                            //By leewheel 20270101 先走原生流式注入（Spell.dbc 220MB 全量读内存不划算）；
+                            //  原生打不开源文件（杀软锁，bug_348）时退避为健壮副本再注入，错误信息带源路径。
+                            //End By leewheel
+                            int rc = LibMpqNative.libmpq__archive_add_path(dst, item.Name, item.DiskFile, ref opt);
+                            if (rc == MpqResult.ERROR_OPEN && TryRobustCopy(item.DiskFile, item.Name, out var tmpCopy, out _))
+                            {
+                                try
+                                {
+                                    LibMpqNative.ThrowIfFailed(LibMpqNative.libmpq__archive_add_path(dst, item.Name, tmpCopy, ref opt),
+                                        "写入注入条目(健壮副本) " + item.Name);
+                                }
+                                finally { try { File.Delete(tmpCopy); } catch { } }
+                            }
+                            else
+                            {
+                                LibMpqNative.ThrowIfFailed(rc, "写入注入条目 " + item.Name + "（源 " + item.DiskFile + "）");
+                            }
                         }
                         written++;
                     }
@@ -410,6 +441,61 @@ public static class LibMpqUpdater
             $"替换补丁档 {Path.GetFileName(to)} 失败：{last?.Message}。请确认已完全退出游戏（含 Ascension.exe / MMgr64.exe）并稍等杀毒软件扫描结束后重试。", last);
     }
 
+    //By leewheel 20270101 健壮注入源读取（bug_348）：玩家安装 12.31 包时 patch-ZZN.mpq 流式重建注入
+    //  在原生 add_path 处报「无法打开文件(-1)」——解包出的源文件被杀毒软件/系统服务短暂独占锁定（两次重试
+    //  都是新解压后立刻注入，撞同一把锁）；同一文件在开发机原生链路注入完全正常，数据本身无问题。
+    //  策略：注入源读取改走托管 FileStream（FileShare.ReadWrite|Delete，容忍他人同时读），6 次递增退避重试；
+    //  拿到的内容写到我们自己的临时副本再交给原生库，彻底绕开对原文件的锁依赖。错误信息带上源路径便于定位。
+    //End By leewheel
+    private static bool TryRobustCopy(string diskPath, string arcName, out string tmpCopy, out Exception lastError)
+    {
+        tmpCopy = null;
+        lastError = null;
+        for (int i = 0; i < 6; i++)
+        {
+            try
+            {
+                tmpCopy = Path.Combine(Path.GetTempPath(), "libmpq_in_" + Guid.NewGuid().ToString("N") + Path.GetExtension(diskPath));
+                using (var src = new FileStream(diskPath, FileMode.Open, FileAccess.Read,
+                    FileShare.Read | FileShare.ReadWrite | FileShare.Delete))
+                using (var dstFs = new FileStream(tmpCopy, FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    src.CopyTo(dstFs);
+                }
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                lastError = ex;
+                if (tmpCopy != null) { try { File.Delete(tmpCopy); } catch { } tmpCopy = null; }
+                Thread.Sleep(400 * (i + 1));
+            }
+        }
+        return false;
+    }
+
+    private static byte[] ReadAllBytesRobust(string path, string label, int maxAttempts = 6)
+    {
+        Exception last = null;
+        for (int i = 0; i < maxAttempts; i++)
+        {
+            try
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.Read | FileShare.ReadWrite | FileShare.Delete);
+                using var ms = new MemoryStream((int)Math.Min(fs.Length, int.MaxValue));
+                fs.CopyTo(ms);
+                return ms.ToArray();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                last = ex;
+                Thread.Sleep(400 * (i + 1));
+            }
+        }
+        throw new InvalidOperationException($"读取注入源文件失败（重试 {maxAttempts} 次）：{label} ← {path}（可能被杀毒软件/其他程序锁定）：{last?.Message}", last);
+    }
+
     /// <summary>硬核验：本次写入的每一条目都重新打开归档读回字节，与源文件逐字节比对。</summary>
     public static void VerifyReadback(string archivePath, List<(string ArcName, string DiskFile)> items,
         CancellationToken token, Action<int, int, string> progress = null)
@@ -425,7 +511,7 @@ public static class LibMpqUpdater
                 var (name, disk) = items[i];
                 if (LibMpqNative.libmpq__file_number(h, name, out uint num) != 0)
                     throw new InvalidOperationException($"回读核验失败：档内找不到条目 {name}");
-                var expected = File.ReadAllBytes(disk);
+                var expected = ReadAllBytesRobust(disk, name);
                 var got = ReadByNumber(h, num, Math.Max(expected.Length, 256L * 1024 * 1024) + 1024);
                 if (got == null || !got.AsSpan().SequenceEqual(expected))
                     throw new InvalidOperationException($"回读核验失败：{name} 字节不一致（期望 {expected.Length}，实读 {got?.Length ?? -1}）");
