@@ -1397,7 +1397,9 @@ public sealed class ConfigViewModel : PageViewModel
             var cb = new CheckBox { IsChecked = true, Margin = new Thickness(0, 4, 0, 2), Foreground = (System.Windows.Media.Brush)Application.Current.Resources["Text"] };
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = p.Label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            sp.Children.Add(new TextBlock { Text = $"{p.File}　{p.Old} → {p.New}", FontSize = 11, Foreground = (System.Windows.Media.Brush)Application.Current.Resources["Muted"], TextWrapping = TextWrapping.Wrap });
+            var diff = new TextBlock { Text = $"{p.File}　{p.Old} → {p.New}", Foreground = (System.Windows.Media.Brush)Application.Current.Resources["Muted"], TextWrapping = TextWrapping.Wrap };
+            Services.FontScaleService.BindNote(diff, 11);
+            sp.Children.Add(diff);
             cb.Content = sp;
             body.Children.Add(cb);
             cbs.Add((cb, p.Target, p.New));

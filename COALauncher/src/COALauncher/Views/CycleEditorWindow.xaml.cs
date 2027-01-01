@@ -647,9 +647,10 @@ public partial class CycleEditorWindow : Window
         {
             Text = "高级模式：直接编辑完整 INI（含 [MACROS] / [IDMAP-USER] / 条件组）。" +
                    "应用后会同步回可视化步骤列表；建议优先用「选择表达式」编辑条件。",
-            TextWrapping = TextWrapping.Wrap, FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
             Foreground = Br("TextTertiary", "#FFA7ACB1"), Margin = new Thickness(0, 0, 0, 8),
         };
+        Services.FontScaleService.BindNote(tip, 11.5);
         Grid.SetRow(tip, 0);
         root.Children.Add(tip);
 
@@ -673,9 +674,10 @@ public partial class CycleEditorWindow : Window
 
         var info = new TextBlock
         {
-            Text = "", TextWrapping = TextWrapping.Wrap, FontSize = 11.5,
+            Text = "", TextWrapping = TextWrapping.Wrap,
             Foreground = Br("AccentText", "#FF6BE6FC"), Margin = new Thickness(0, 8, 0, 0),
         };
+        Services.FontScaleService.BindNote(info, 11.5);
         Grid.SetRow(info, 2);
         root.Children.Add(info);
 

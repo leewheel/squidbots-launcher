@@ -73,7 +73,7 @@
                 <StackPanel Grid.Column="1" Margin="12,0,0,0" HorizontalAlignment="Right">
                   <TextBlock Text="{Binding LatestVersion}" Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
                              HorizontalAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding LatestVersion}"/>
-                  <TextBlock Text="{Binding LatestDateText}" Style="{StaticResource Small}" FontSize="11" HorizontalAlignment="Right" Margin="0,1,0,0"/>
+                  <TextBlock Text="{Binding LatestDateText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" HorizontalAlignment="Right" Margin="0,1,0,0"/>
                 </StackPanel>
               </Grid>
               <Grid Margin="0,8,0,0" Visibility="{Binding CoreText, Converter={StaticResource NullVis}}">
@@ -99,7 +99,7 @@
               <TextBlock Text="{Binding StatusText}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,2,0,0"/>
               <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="{DynamicResource ErrorBg}" BorderBrush="{DynamicResource ErrorBorder}"
                       Visibility="{Binding HasError, Converter={StaticResource BoolVis}}">
-                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource BadText}" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource BadText}" FontSize="{DynamicResource NoteS12}" TextWrapping="Wrap"/>
               </Border>
 
               <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowProgress, Converter={StaticResource BoolVis}}">
@@ -142,11 +142,11 @@
 
               <Grid Margin="0,2,0,0">
                 <TextBlock Text="本机启动器版本" Style="{StaticResource Small}"/>
-                <TextBlock Text="{Binding LauncherCurrentVersion}" Style="{StaticResource Body}" FontSize="12.5" HorizontalAlignment="Right"/>
+                <TextBlock Text="{Binding LauncherCurrentVersion}" Style="{StaticResource Body}" FontSize="{DynamicResource NoteS12_5}" HorizontalAlignment="Right"/>
               </Grid>
               <TextBlock Text="{Binding LauncherRemoteText}" Style="{StaticResource Small}" Foreground="{DynamicResource Accent}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="{Binding LauncherRemoteText, Converter={StaticResource NullVis}}"/>
 
-              <TextBlock Text="{Binding LauncherState}" Style="{StaticResource Body}" FontSize="12.5" Margin="0,10,0,10" TextWrapping="Wrap" LineHeight="19"/>
+              <TextBlock Text="{Binding LauncherState}" Style="{StaticResource Body}" FontSize="{DynamicResource NoteS12_5}" Margin="0,10,0,10" TextWrapping="Wrap" LineHeight="{DynamicResource NoteLH19}"/>
               <!--By leewheel 20261227 卡片内也显示进度条（遮罩关闭后仍能看到上次结果）-->
               <ProgressBar Style="{StaticResource ThinProgress}" Height="8" Minimum="0" Maximum="100" Value="{Binding LauncherProgress, Mode=OneWay}"
                            Margin="0,0,0,10" Visibility="{Binding LauncherInstalling, Converter={StaticResource BoolVis}}"/>
@@ -303,7 +303,7 @@
                         <TextBlock Text="{Binding DateText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                       </StackPanel>
-                      <TextBlock Text="{Binding AssetName}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0"/>
+                      <TextBlock Text="{Binding AssetName}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,2,0,0"/>
                     </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -315,7 +315,7 @@
           <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
             <StackPanel>
               <TextBlock Text="版本与判定依据" Style="{StaticResource H2}"/>
-              <TextBlock Text="{Binding BasisText}" Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="18"/>
+              <TextBlock Text="{Binding BasisText}" Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource NoteLH18}"/>
             </StackPanel>
           </Border>
 
@@ -335,11 +335,11 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                           <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontSize="12.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontSize="{DynamicResource NoteS12_5}" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding OriginText}" Style="{StaticResource Small}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                           </StackPanel>
                           <!--By leewheel 20261225 改绑 AssetText：滤掉旧版启动器留下的 "[object Object]" 脏记录-->
-                          <TextBlock Text="{Binding AssetText}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding AssetText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                           <!--End By leewheel-->
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding When}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="10,0,0,0"/>

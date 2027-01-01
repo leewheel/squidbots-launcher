@@ -8,17 +8,17 @@
     <StackPanel Margin="20,16,20,16">
         <TextBlock x:Name="TxtHead" Text="发布循环" FontSize="15" FontWeight="SemiBold"
                    Foreground="{DynamicResource AccentText}"/>
-        <TextBlock x:Name="TxtCycle" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="0,6,0,12"/>
+        <TextBlock x:Name="TxtCycle" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextTertiary}" Margin="0,6,0,12"/>
 
-        <TextBlock Text="作者名（显示给其他玩家）" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+        <TextBlock Text="作者名（显示给其他玩家）" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}"/>
         <TextBox x:Name="EdAuthor" Height="30" Margin="0,5,0,12" Padding="6,4"/>
 
         <CheckBox x:Name="CbPublic" Content="公开源码（其他玩家可查看/编辑；不勾选则只共享加密包，其他玩家只能运行不能看源码）"
                   Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
 
-        <TextBlock Text="共享服务器地址" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+        <TextBlock Text="共享服务器地址" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}"/>
         <TextBox x:Name="EdServer" Height="30" Margin="0,5,0,4" Padding="6,4" IsReadOnly="True"/>
-        <TextBlock x:Name="TxtServerHint" Text="" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,0,0,14"
+        <TextBlock x:Name="TxtServerHint" Text="" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,0,14"
                    TextWrapping="Wrap"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">

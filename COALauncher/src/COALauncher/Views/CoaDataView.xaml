@@ -14,7 +14,7 @@
     <Grid>
       <StackPanel Orientation="Horizontal">
         <TextBlock Text="数据信息" Style="{StaticResource H1}"/>
-        <TextBlock Text="{Binding Hint}" Style="{StaticResource Small}" FontSize="11.5" VerticalAlignment="Center" Margin="14,4,0,0"
+        <TextBlock Text="{Binding Hint}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" VerticalAlignment="Center" Margin="14,4,0,0"
                    TextTrimming="CharacterEllipsis" MaxWidth="620"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

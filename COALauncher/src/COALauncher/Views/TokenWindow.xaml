@@ -24,7 +24,7 @@
 
       <!--By leewheel 20261227 打赏文案更新：说明是微信收款码、收款人 **辉（头像类似 QQ 头像）；补上 I Need Token! -->
       <TextBlock Grid.Row="1" x:Name="SubText" Text="微信收款码，实时生成，收款人 **辉 就是我，头像类似QQ头像" Style="{StaticResource Small}"
-                 FontSize="11.5" Margin="20,6,20,0" TextWrapping="Wrap" LineHeight="17"/>
+                 FontSize="{DynamicResource NoteS11_5}" Margin="20,6,20,0" TextWrapping="Wrap" LineHeight="{DynamicResource NoteLH17}"/>
 
       <StackPanel Grid.Row="2" Margin="20,14,20,0">
         <Border x:Name="QrBox" Background="White" CornerRadius="10" Padding="12" HorizontalAlignment="Center">

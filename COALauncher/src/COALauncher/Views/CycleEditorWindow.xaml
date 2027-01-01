@@ -98,20 +98,20 @@
         <!-- 实时统计徽章 -->
         <Border Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1"
                 CornerRadius="10" Padding="10,3" Margin="14,0,0,0" VerticalAlignment="Center">
-          <TextBlock x:Name="TxtStats" Text="0 步" FontSize="11" Foreground="{DynamicResource TextTertiary}"/>
+          <TextBlock x:Name="TxtStats" Text="0 步" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}"/>
         </Border>
         <Border x:Name="ChkErrBadge" Background="#33E5607C" BorderBrush="#B8E5607C" BorderThickness="1"
                 CornerRadius="10" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-          <TextBlock x:Name="TxtErrBadge" Text="0 处异常" FontSize="11" Foreground="#FFB7DCE4"/>
+          <TextBlock x:Name="TxtErrBadge" Text="0 处异常" FontSize="{DynamicResource NoteS11}" Foreground="#FFB7DCE4"/>
         </Border>
-        <TextBlock Text="条件可内联直接改 · 中文说明实时翻译 · Ctrl+S 保存" FontSize="11"
+        <TextBlock Text="条件可内联直接改 · 中文说明实时翻译 · Ctrl+S 保存" FontSize="{DynamicResource NoteS11}"
                    Foreground="{DynamicResource TextTertiary}" Margin="14,0,0,0" VerticalAlignment="Bottom"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button Content="推荐天赋" Style="{StaticResource BtnGhost}" Click="OnTalent" Margin="0,0,10,0"/>
         <Border Background="{DynamicResource PanelAlt}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
                 CornerRadius="4" Padding="10,5">
-          <TextBlock x:Name="TxtClass" Text="职业：" Foreground="{DynamicResource TextSecondary}" FontSize="11.5"/>
+          <TextBlock x:Name="TxtClass" Text="职业：" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource NoteS11_5}"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -163,7 +163,7 @@
           <Button Content="下移" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnDownStep" ToolTip="Ctrl+↓"/>
           <Button Content="高级源码…" Style="{StaticResource BtnGhost}" Click="OnRawSource"/>
           <TextBlock Text="单击选中 · 双击打开步骤编辑器 · 条件不满足就走下一步"
-                     FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                     FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="14,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
         <Border Grid.Row="1" x:Name="GridHost" Style="{StaticResource Card}" Padding="1" Visibility="Collapsed">
           <DataGrid x:Name="GridSteps" AutoGenerateColumns="False" CanUserAddRows="False"
@@ -211,7 +211,7 @@
               <DataGridTemplateColumn Header="状态" Width="120">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <TextBlock Text="{Binding Status}" FontSize="11.5" TextTrimming="CharacterEllipsis">
+                    <TextBlock Text="{Binding Status}" FontSize="{DynamicResource NoteS11_5}" TextTrimming="CharacterEllipsis">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock">
                           <Setter Property="Foreground" Value="#7CE0A8"/>
@@ -237,7 +237,7 @@
               <!-- 开始节点 -->
               <Border HorizontalAlignment="Center" Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}"
                       BorderThickness="1" CornerRadius="14" Padding="16,7">
-                <TextBlock Text="▶  开始 —— 每轮按优先级从上往下逐条检查" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="▶  开始 —— 每轮按优先级从上往下逐条检查" FontSize="{DynamicResource NoteS12}" FontWeight="SemiBold"
                            Foreground="{DynamicResource AccentText}"/>
               </Border>
 
@@ -250,7 +250,7 @@
                       <!-- 连接线：不满足 → 下一步 -->
                       <StackPanel HorizontalAlignment="Center" Margin="0,2,0,2">
                         <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="不满足 ↓ 下一步" FontSize="10.5" Foreground="{DynamicResource TextTertiary}"
+                        <TextBlock Text="不满足 ↓ 下一步" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource TextTertiary}"
                                    HorizontalAlignment="Center" Margin="0,1,0,1"/>
                         <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
                       </StackPanel>
@@ -266,7 +266,7 @@
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="30" Height="30" CornerRadius="15" VerticalAlignment="Center"
                                     Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentText}" BorderThickness="1">
-                              <TextBlock Text="{Binding Index}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentText}"
+                              <TextBlock Text="{Binding Index}" FontSize="{DynamicResource NoteS13}" FontWeight="Bold" Foreground="{DynamicResource AccentText}"
                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
@@ -277,7 +277,7 @@
                                 <Border Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1"
                                         CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center"
                                         ToolTip="运行时按下这个键来触发该技能/动作">
-                                  <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondary}">
+                                  <TextBlock FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource TextSecondary}">
                                     <Run Text="键 "/><Run Text="{Binding Key, Mode=OneWay}" FontWeight="Bold"/>
                                   </TextBlock>
                                 </Border>
@@ -293,14 +293,14 @@
                                       </Style.Triggers>
                                     </Style>
                                   </Border.Style>
-                                  <TextBlock Text="无GCD" FontSize="10.5" Foreground="#E5C36B"/>
+                                  <TextBlock Text="无GCD" FontSize="{DynamicResource NoteS10_5}" Foreground="#E5C36B"/>
                                 </Border>
                               </StackPanel>
-                              <TextBlock Text="{Binding Desc}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                              <TextBlock Text="{Binding Desc}" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextSecondary}"
                                          TextWrapping="Wrap" Margin="0,5,0,0"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                              <TextBlock Text="✓ 满足 → 发键" FontSize="11" Foreground="#7CE0A8" HorizontalAlignment="Right">
+                              <TextBlock Text="✓ 满足 → 发键" FontSize="{DynamicResource NoteS11}" Foreground="#7CE0A8" HorizontalAlignment="Right">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="#7CE0A8"/>
@@ -312,7 +312,7 @@
                                   </Style>
                                 </TextBlock.Style>
                               </TextBlock>
-                              <TextBlock Text="{Binding Error}" FontSize="10.5" Foreground="#E58BA0" MaxWidth="110"
+                              <TextBlock Text="{Binding Error}" FontSize="{DynamicResource NoteS10_5}" Foreground="#E58BA0" MaxWidth="110"
                                          TextWrapping="Wrap" HorizontalAlignment="Right" Margin="0,4,0,0">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock">
@@ -353,13 +353,13 @@
               <!-- 循环回连 -->
               <StackPanel HorizontalAlignment="Center" Margin="0,2,0,2">
                 <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
-                <TextBlock Text="不满足 ↓ 下一步" FontSize="10.5" Foreground="{DynamicResource TextTertiary}"
+                <TextBlock Text="不满足 ↓ 下一步" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource TextTertiary}"
                            HorizontalAlignment="Center" Margin="0,1,0,1"/>
                 <Rectangle Width="2" Height="12" Fill="{DynamicResource StrokeStrong}" HorizontalAlignment="Center"/>
               </StackPanel>
               <Border HorizontalAlignment="Center" Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}"
                       BorderThickness="1" CornerRadius="14" Padding="16,7" Margin="0,0,0,0">
-                <TextBlock Text="↺  走完一轮回到第 1 步继续检查 —— 满足哪条就发哪条的键" FontSize="12"
+                <TextBlock Text="↺  走完一轮回到第 1 步继续检查 —— 满足哪条就发哪条的键" FontSize="{DynamicResource NoteS12}"
                            Foreground="{DynamicResource TextSecondary}"/>
               </Border>
             </StackPanel>
@@ -380,7 +380,7 @@
 
           <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
             <TextBlock Text="步骤详情" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="TxtDetailNo" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TxtDetailNo" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextTertiary}" Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
 
           <Grid Grid.Row="1">
@@ -392,7 +392,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="技能 / 动作" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <ComboBox Grid.Column="1" x:Name="CbDetailSkill" Style="{StaticResource ComboDark}" IsEditable="True"
-                      FontSize="12" Height="30"
+                      FontSize="{DynamicResource NoteS12}" Height="30"
                       ToolTip="直接输入或下拉选择技能名"/>
             <CheckBox Grid.Column="2" x:Name="ChkDetailGcd" Content="公共GCD" VerticalAlignment="Center" Margin="14,0,0,0"
                       Foreground="{DynamicResource TextSecondary}"
@@ -403,7 +403,7 @@
 
           <!-- 条件子句表 -->
           <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,6">
-            <TextBlock Text="条件子句" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+            <TextBlock Text="条件子句" FontSize="{DynamicResource NoteS12}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
             <Button Content="＋添加" Style="{StaticResource BtnGhost}" Margin="12,0,0,0" Padding="8,2" Click="OnDetailAddClause"/>
             <Button Content="编辑" Style="{StaticResource BtnGhost}" Margin="6,0,0,0" Padding="8,2" Click="OnDetailEditClause"/>
             <Button Content="删除" Style="{StaticResource BtnGhost}" Margin="6,0,0,0" Padding="8,2" Click="OnDetailDelClause"/>
@@ -426,8 +426,8 @@
           <TextBlock Grid.Row="4" Text="" Margin="0,0,0,0"/>
           <StackPanel Grid.Row="4" Orientation="Vertical">
             <StackPanel Orientation="Horizontal" Margin="0,12,0,6">
-              <TextBlock Text="原始表达式（实时校验）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-              <TextBlock Text="改完立即生效，左侧表格同步" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock Text="原始表达式（实时校验）" FontSize="{DynamicResource NoteS12}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+              <TextBlock Text="改完立即生效，左侧表格同步" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <TextBox x:Name="EdDetailRaw" AcceptsReturn="True" AcceptsTab="False"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
@@ -438,11 +438,11 @@
                      TextChanged="OnDetailRawChanged"/>
           </StackPanel>
 
-          <TextBlock Grid.Row="5" x:Name="TxtDetailError" Text="" FontSize="11.5" Foreground="#E58BA0"
+          <TextBlock Grid.Row="5" x:Name="TxtDetailError" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="#E58BA0"
                      TextWrapping="Wrap" Margin="0,8,0,0"/>
           <Border Grid.Row="6" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource StrokeSoft}"
                   BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,8,0,0">
-            <TextBlock x:Name="TxtDetailDesc" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+            <TextBlock x:Name="TxtDetailDesc" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextSecondary}"
                        TextWrapping="Wrap"/>
           </Border>
         </Grid>
@@ -451,7 +451,7 @@
 
     <!-- 底栏 -->
     <Grid Grid.Row="3" Margin="0,12,0,0">
-      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource NoteS11_5}"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,240,0"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button Content="从文件导入" Style="{StaticResource BtnGhost}" Margin="0,0,6,0" Click="OnImport"/>

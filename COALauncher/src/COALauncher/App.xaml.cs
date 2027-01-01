@@ -79,6 +79,10 @@ public partial class App : Application
             //By leewheel 20261229 只有取得单实例锁的图形启动才选色，主窗口在第一帧就使用该配色
             var startupThemeId = ThemeService.GetStartupId(services.Settings);
             ThemeService.Apply(startupThemeId);
+            //By leewheel 20270101 bug_350：说明类文本字号（默认 100%，老玩家零变化；新窗口 Loaded 自动绑定）
+            FontScaleService.Install();
+            FontScaleService.Apply(services.Settings.NoteFontScale);
+            //End By leewheel
             var ui = new Ui();
             var vm = new MainViewModel(services, ui);
             var window = new MainWindow(vm);

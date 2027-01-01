@@ -10,11 +10,11 @@
             <TextBlock x:Name="TxtName" Text="" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}"/>
             <Border Margin="10,0,0,0" CornerRadius="10" Padding="10,3" VerticalAlignment="Center"
                     Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource StrokeStrong}" BorderThickness="1">
-                <TextBlock x:Name="TxtSource" Text="" FontSize="11" Foreground="{DynamicResource TextTertiary}"/>
+                <TextBlock x:Name="TxtSource" Text="" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}"/>
             </Border>
             <Border x:Name="ChkAdded" Margin="6,0,0,0" CornerRadius="10" Padding="10,3" VerticalAlignment="Center"
                     Background="#2E5EA542" BorderBrush="#7C8BE8" BorderThickness="1" Visibility="Collapsed">
-                <TextBlock Text="● 已添加" FontSize="11" Foreground="#A5F3C1"/>
+                <TextBlock Text="● 已添加" FontSize="{DynamicResource NoteS11}" Foreground="#A5F3C1"/>
             </Border>
         </StackPanel>
 
@@ -26,17 +26,17 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="84"/><ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="作者" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
-            <TextBlock Grid.Column="1" x:Name="TxtAuthor" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
-            <TextBlock Grid.Row="1" Text="步骤数" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
-            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="TxtSteps" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
-            <TextBlock Grid.Row="2" Text="更新时间" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
-            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="TxtUpdated" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
-            <TextBlock Grid.Row="3" Text="源码" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
-            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TxtPublic" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
-            <TextBlock Grid.Row="4" Text="状态" FontSize="12" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
-            <TextBlock Grid.Row="4" Grid.Column="1" x:Name="TxtStatus" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
-            <TextBlock Grid.Row="5" Text="循环说明" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Top" Margin="0,3"/>
+            <TextBlock Text="作者" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
+            <TextBlock Grid.Column="1" x:Name="TxtAuthor" Text="" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
+            <TextBlock Grid.Row="1" Text="步骤数" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="TxtSteps" Text="" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
+            <TextBlock Grid.Row="2" Text="更新时间" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="TxtUpdated" Text="" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
+            <TextBlock Grid.Row="3" Text="源码" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TxtPublic" Text="" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
+            <TextBlock Grid.Row="4" Text="状态" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" Margin="0,3"/>
+            <TextBlock Grid.Row="4" Grid.Column="1" x:Name="TxtStatus" Text="" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSecondary}" Margin="0,3"/>
+            <TextBlock Grid.Row="5" Text="循环说明" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Top" Margin="0,3"/>
             <TextBox Grid.Row="5" Grid.Column="1" x:Name="TxtDesc" Text="" FontSize="12" Foreground="{DynamicResource TextSecondary}"
                      Margin="0,3" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap"
                      MaxHeight="150" VerticalScrollBarVisibility="Auto"/>

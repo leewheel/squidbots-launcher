@@ -119,7 +119,7 @@
                 <DockPanel Margin="0,0,0,8">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Dungeon Clear 副本清剿" Style="{StaticResource H2}"/>
-                    <Border Style="{StaticResource Chip}" Margin="8,2,0,0"><TextBlock Text="实验性" FontSize="10"/></Border>
+                    <Border Style="{StaticResource Chip}" Margin="8,2,0,0"><TextBlock Text="实验性" FontSize="{DynamicResource NoteS10}"/></Border>
                   </StackPanel>
                   <CheckBox Style="{StaticResource ModuleSwitch}" IsChecked="{Binding DungeonEnabled, Mode=OneWay}" IsEnabled="{Binding DungeonToggleEnabled}" Tag="dungeon" Click="ModuleSwitch_Click" HorizontalAlignment="Right"/>
                 </DockPanel>
@@ -165,7 +165,7 @@
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                   <TextBlock Text="语言模型（CoA Mind）" Style="{StaticResource H2}"/>
-                  <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Visibility="{Binding MindInUse, Converter={StaticResource BoolVis}}" HorizontalAlignment="Right"><TextBlock Text="使用中" FontSize="10"/></Border>
+                  <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Visibility="{Binding MindInUse, Converter={StaticResource BoolVis}}" HorizontalAlignment="Right"><TextBlock Text="使用中" FontSize="{DynamicResource NoteS10}"/></Border>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="让机器人用自己的话回答并感知世界（Ollama 或兼容服务，跑在你本机）。默认关闭，不开它机器人照常工作。"/>
                 <TextBlock Style="{StaticResource Small}" Text="{Binding MindUrlText}" Margin="0,8,0,0"/>
@@ -214,7 +214,7 @@
                     </DockPanel>
                     <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="{Binding Hint}"/>
                     <WrapPanel Margin="0,10,0,0">
-                      <Border Style="{StaticResource Chip}" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="{Binding OriginText}" FontSize="11"/></Border>
+                      <Border Style="{StaticResource Chip}" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="{Binding OriginText}" FontSize="{DynamicResource NoteS11}"/></Border>
                       <Button Content="{Binding RestoreText}" Style="{StaticResource LinkBtn}" IsEnabled="{Binding ToggleEnabled}" Visibility="{Binding IsOwn, Converter={StaticResource BoolVis}}" Command="{Binding DataContext.RestoreModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}"/>
                     </WrapPanel>
                   </StackPanel>

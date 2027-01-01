@@ -46,7 +46,7 @@
     <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
       <TextBlock Text="宏管理" FontSize="16" FontWeight="SemiBold"
                  Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
-      <TextBlock x:Name="TxtSub" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
+      <TextBlock x:Name="TxtSub" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextTertiary}"
                  Margin="12,0,0,0" VerticalAlignment="Bottom"/>
     </StackPanel>
 
@@ -70,7 +70,7 @@
 
     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12,10" Margin="0,10,0,0">
       <StackPanel>
-        <TextBlock x:Name="TxtDetailHead" Text="宏内容" FontSize="12" FontWeight="SemiBold"
+        <TextBlock x:Name="TxtDetailHead" Text="宏内容" FontSize="{DynamicResource NoteS12}" FontWeight="SemiBold"
                    Foreground="{DynamicResource AccentText}" Margin="0,0,0,6"/>
         <TextBox x:Name="TxtBody" IsReadOnly="True" Height="150" TextWrapping="Wrap" AcceptsReturn="True"
                  VerticalScrollBarVisibility="Auto"
@@ -81,7 +81,7 @@
     </Border>
 
     <Grid Grid.Row="3" Margin="0,12,0,0">
-      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource NoteS11_5}"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="BtnSync" Content="同步宏到游戏" Style="{StaticResource BtnPrimary}" Margin="0,0,8,0" Click="OnSyncToGame"/>

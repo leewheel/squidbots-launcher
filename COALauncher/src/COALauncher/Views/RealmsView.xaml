@@ -82,7 +82,7 @@
                       <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Name}" Style="{StaticResource H2}"/>
                         <TextBlock Text="{Binding ModeName}" Style="{StaticResource Small}" Margin="10,3,0,0"/>
-                        <TextBlock Text="（已关闭，不在游戏列表显示）" FontSize="12" Foreground="{DynamicResource WarnText}" Margin="10,4,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="（已关闭，不在游戏列表显示）" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource WarnText}" Margin="10,4,0,0" VerticalAlignment="Center">
                           <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                               <Setter Property="Visibility" Value="Collapsed"/>
@@ -148,7 +148,7 @@
                 <Border Style="{StaticResource CardTight}" Padding="12,10" Margin="0,0,0,6">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource Text}"/>
+                      <TextBlock Text="{Binding Name}" FontSize="{DynamicResource NoteS13}" Foreground="{DynamicResource Text}"/>
                       <TextBlock Text="{Binding StateText}" Style="{StaticResource Small}" Margin="8,2,0,0"/>
                     </StackPanel>
                     <TextBlock Text="{Binding Description}" Style="{StaticResource Small}" Margin="0,4,0,0" TextWrapping="Wrap"/>

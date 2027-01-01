@@ -46,7 +46,7 @@
     <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
       <TextBlock Text="全部参数表" FontSize="16" FontWeight="SemiBold"
                  Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
-      <TextBlock x:Name="TxtCount" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
+      <TextBlock x:Name="TxtCount" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextTertiary}"
                  Margin="12,0,0,0" VerticalAlignment="Bottom"/>
     </StackPanel>
 
@@ -85,7 +85,7 @@
     </Border>
 
     <Grid Grid.Row="3" Margin="0,12,0,0">
-      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource NoteS11_5}"
                  VerticalAlignment="Center"
                  Text="双击任意行复制 Param[编号]（条件表达式里直接粘贴使用）"/>
       <Button Content="关闭" Style="{StaticResource BtnPrimary}" Width="104" HorizontalAlignment="Right"

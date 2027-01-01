@@ -24,7 +24,8 @@ public partial class BotHelpWindow : Window
 
     private void Render(string markdown)
     {
-        var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = new FontFamily("Microsoft YaHei UI"), FontSize = 13, Foreground = TextBrush };
+        var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = new FontFamily("Microsoft YaHei UI"), Foreground = TextBrush };
+        Services.FontScaleService.BindNote(doc, 13);
         var lines = markdown.Replace("\r\n", "\n").Split('\n');
         var i = 0;
         while (i < lines.Length)

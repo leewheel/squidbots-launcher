@@ -20,6 +20,9 @@ public sealed class LauncherSettings
     public string ThemeLastRandomId { get; set; } = "";
     public int ThemeCycleIndex { get; set; } // 下次启动时在预设列表中的位置
     //End By leewheel
+    //By leewheel 20270101 bug_350：说明类文本字号倍率（只影响说明/提示/标签，按钮/标题/导航不变）
+    public double NoteFontScale { get; set; } = FontScaleService.DefaultScale;
+    //End By leewheel
     //By leewheel 20261228 「开始游戏」启动的客户端位数：32 = Ascension.exe，64 = CoA64.exe（二选一）
     public string ClientBits { get; set; } = "32";
     //End By leewheel
@@ -164,6 +167,7 @@ public sealed class SettingsStore
         s.ThemeMode = ThemeService.NormalizeMode(s.ThemeMode);
         s.ThemeLastRandomId = ThemeService.IsValidId(s.ThemeLastRandomId) ? ThemeService.NormalizeId(s.ThemeLastRandomId) : "";
         s.ThemeCycleIndex = ((s.ThemeCycleIndex % ThemeService.Presets.Count) + ThemeService.Presets.Count) % ThemeService.Presets.Count;
+        s.NoteFontScale = FontScaleService.NormalizeScale(s.NoteFontScale);
         //By leewheel 20261228 客户端位数只认 32 / 64，非法值回退 32 位 Ascension.exe
         if (s.ClientBits != "32" && s.ClientBits != "64") s.ClientBits = "32";
         //End By leewheel

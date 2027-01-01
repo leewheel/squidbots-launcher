@@ -370,10 +370,10 @@ public sealed class Ui
         var sp = new FrameworkElementFactory(typeof(StackPanel));
         var t1 = new FrameworkElementFactory(typeof(TextBlock));
         t1.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(".") { Converter = new FuncTextConverter<T>(line1) });
-        t1.SetValue(TextBlock.FontSizeProperty, 13.0);
+        t1.SetValue(TextBlock.FontSizeProperty, FontScaleService.Scaled(13.0));
         var t2 = new FrameworkElementFactory(typeof(TextBlock));
         t2.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(".") { Converter = new FuncTextConverter<T>(line2 ?? (_ => "")) });
-        t2.SetValue(TextBlock.FontSizeProperty, 11.0);
+        t2.SetValue(TextBlock.FontSizeProperty, FontScaleService.Scaled(11.0));
         t2.SetValue(TextBlock.MarginProperty, new Thickness(0, 3, 0, 0));
         t2.SetValue(TextBlock.VisibilityProperty, line2 != null ? Visibility.Visible : Visibility.Collapsed);
         sp.AppendChild(t1); sp.AppendChild(t2);

@@ -15,7 +15,7 @@
       <!-- 账号 -->
       <Border Style="{StaticResource CardTight}" Margin="0,16,0,0" Padding="18,14">
         <StackPanel>
-          <TextBlock Text="游戏账号" FontSize="12.5" Foreground="{DynamicResource TextSoft}"/>
+          <TextBlock Text="游戏账号" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextSoft}"/>
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <TextBox x:Name="AccountBox" Style="{StaticResource Input}" Width="300" MinHeight="40" Padding="12,8" Tag="输入游戏账号…"
                      Text="{Binding Account, UpdateSourceTrigger=PropertyChanged}" MaxLength="20"/>
@@ -23,16 +23,16 @@
                     Command="{Binding ListCommand}"/>
             <Button Content="换账号" Style="{StaticResource BtnGhost}" MinHeight="40" Margin="8,0,0,0" Command="{Binding BackCommand}"/>
           </StackPanel>
-          <TextBlock Text="{Binding Line}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Line}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="0,10,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 
       <!--By leewheel 20261214 角色存档：导出成 .sql 带走 / 从 .sql 导进来（原版 charsDialog 的导出导入）-->
       <Border Style="{StaticResource CardTight}" Margin="0,12,0,0" Padding="18,14">
         <StackPanel>
-          <TextBlock Text="角色存档（导出 / 导入）" FontSize="12.5" Foreground="{DynamicResource TextSoft}"/>
+          <TextBlock Text="角色存档（导出 / 导入）" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextSoft}"/>
           <TextBlock Text="导出走世界服的 pdump，导出的 .sql 存在 Server\Backups\pdump；导入时角色会落到上面填的游戏账号名下。世界服要在运行。"
-                     Style="{StaticResource Small}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                     Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,6,0,0" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
             <TextBox x:Name="ExportBox" Style="{StaticResource Input}" Width="220" Height="36" VerticalContentAlignment="Center" Tag="要导出的角色名…"
                      Text="{Binding ExportName, UpdateSourceTrigger=PropertyChanged}" MaxLength="24"/>
@@ -43,7 +43,7 @@
             <Button Content="打开存档目录" Style="{StaticResource BtnGhost}" Height="36" Margin="8,0,0,0"
                     Command="{Binding OpenPdumpCommand}"/>
           </StackPanel>
-          <TextBlock Text="{Binding PdumpLine}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding PdumpLine}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 
@@ -52,7 +52,7 @@
               Visibility="{Binding Listed, Converter={StaticResource BoolVis}}">
         <StackPanel>
           <TextBlock Text="勾选要转服的角色（只能选同一个国度的角色），再选一个不同的国度作为目标。"
-                     Style="{StaticResource Small}" FontSize="11.5"/>
+                     Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}"/>
 
           <ItemsControl ItemsSource="{Binding Groups}" Margin="0,12,0,0">
             <ItemsControl.ItemTemplate>
@@ -60,7 +60,7 @@
                 <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="7" Padding="14,10" Margin="0,0,0,10">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                      <TextBlock Text="{Binding Header}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                      <TextBlock Text="{Binding Header}" FontSize="{DynamicResource NoteS12_5}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                     </StackPanel>
                     <ItemsControl ItemsSource="{Binding Characters}">
                       <ItemsControl.ItemTemplate>
@@ -73,14 +73,14 @@
                                 <ColumnDefinition Width="Auto"/>
                               </Grid.ColumnDefinitions>
                               <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Picked, Mode=TwoWay}" VerticalAlignment="Center"/>
-                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                              <TextBlock Grid.Column="2" Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="11" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextBright}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                              <TextBlock Grid.Column="2" Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" VerticalAlignment="Center"/>
                             </Grid>
                           </Border>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="这个国度还没有角色。" Style="{StaticResource Small}" FontSize="11"
+                    <TextBlock Text="这个国度还没有角色。" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}"
                                Visibility="{Binding HasChars, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
                   </StackPanel>
                 </Border>
@@ -88,20 +88,20 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <TextBlock Text="目标国度" FontSize="12.5" Foreground="{DynamicResource TextSoft}" Margin="0,4,0,6"/>
+          <TextBlock Text="目标国度" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextSoft}" Margin="0,4,0,6"/>
           <ListBox Style="{StaticResource ChipList}" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget, Mode=TwoWay}">
             <ListBox.ItemContainerStyle>
               <Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}"/>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding Title}" FontSize="12.5"/>
+                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource NoteS12_5}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
 
-          <TextBlock Text="{Binding PickHint}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
-          <TextBlock Text="⚠ 转服要求源国度与目标国度都已停止服务，请先在「国度」页把它们停掉。" Style="{StaticResource Small}" FontSize="11"
+          <TextBlock Text="{Binding PickHint}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="⚠ 转服要求源国度与目标国度都已停止服务，请先在「国度」页把它们停掉。" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}"
                      Foreground="{StaticResource Gold}" Margin="0,6,0,0" TextWrapping="Wrap"/>
 
           <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
@@ -141,13 +141,13 @@
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                      <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource TextBright}"/>
+                      <TextBlock Text="{Binding Title}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextBright}"/>
                       <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <TextBlock Text="{Binding Route}" Style="{StaticResource Small}" FontSize="10.5"/>
-                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="10.5"/>
-                        <TextBlock Text="{Binding When}" Style="{StaticResource Small}" FontSize="10.5"/>
-                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="10.5"/>
-                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" FontSize="10.5"/>
+                        <TextBlock Text="{Binding Route}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}"/>
+                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}"/>
+                        <TextBlock Text="{Binding When}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}"/>
+                        <TextBlock Text=" · " Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}"/>
+                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}"/>
                       </StackPanel>
                     </StackPanel>
                     <!--By leewheel 20261225 对齐 WPF-UI：去掉写死的 28 高与内边距，由样式自然撑高-->

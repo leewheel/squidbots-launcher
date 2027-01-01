@@ -11,7 +11,12 @@ namespace COALauncher.Views;
 public static class ModuleDialogs
 {
     private static TextBlock H(string text) => new() { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 6), TextWrapping = TextWrapping.Wrap };
-    private static TextBlock Note(string text) => new() { Text = text, FontSize = 11.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    private static TextBlock Note(string text)
+    {
+        var tb = new TextBlock { Text = text, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        Services.FontScaleService.BindNote(tb, 11.5);
+        return tb;
+    }
     private static CheckBox Cb(string text, bool checkedState) => new() { Content = text, IsChecked = checkedState, Margin = new Thickness(0, 4, 0, 4) };
     private static TextBox Tb(string text) => new() { Text = text ?? "", Style = (Style)Application.Current.Resources["Input"], Margin = new Thickness(0, 0, 0, 4) };
     private static Button ChoiceBtn(string label, string value, Func<string> getter, Action<string> setter)

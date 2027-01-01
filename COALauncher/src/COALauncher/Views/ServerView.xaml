@@ -22,7 +22,7 @@
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" Margin="0,0,16,0">
         <TextBlock Text="服务端" Style="{StaticResource H1}"/>
-        <TextBlock Text="{Binding App.Paths.ServerDir}" Style="{StaticResource Small}" FontSize="11.5" Margin="0,3,0,0"
+        <TextBlock Text="{Binding App.Paths.ServerDir}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="0,3,0,0"
                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding App.Paths.ServerDir}"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -82,7 +82,7 @@
                   <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
                     <DockPanel>
                       <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextDim}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                           <Button Content="全部" Style="{StaticResource LinkBtn}" FontSize="11" Margin="0,0,12,0"
                                   Command="{Binding DataContext.ShowLogsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -140,7 +140,7 @@
                     <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="6" Margin="0,12,0,10" Padding="10,8">
                       <DockPanel>
                         <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                          <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                          <TextBlock Text="实时日志" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextDim}"/>
                           <Button Content="日志目录" Style="{StaticResource LinkBtn}" FontSize="11" HorizontalAlignment="Right" Command="{Binding OpenLogCommand}"/>
                         </Grid>
                         <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding LogTail, Mode=OneWay}" TextChanged="OnLogTailChanged"/>
@@ -200,8 +200,8 @@
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
                       <StackPanel>
-                        <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource Text}"/>
-                        <TextBlock Style="{StaticResource Small}" FontSize="11">
+                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource Text}"/>
+                        <TextBlock Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}">
                           <Run Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}, Mode=OneWay}"/><Run Text="   "/>
                           <Run Text="{Binding Size, Converter={StaticResource Bytes}, Mode=OneWay}"/><Run Text="   "/>
                           <Run Text="{Binding Databases, Mode=OneWay}"/>

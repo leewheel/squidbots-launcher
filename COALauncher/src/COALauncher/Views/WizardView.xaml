@@ -10,7 +10,7 @@
       <ToggleButton Style="{StaticResource ChipToggle}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="{Binding Hint}">
         <StackPanel>
           <TextBlock Text="{Binding Label}"/>
-          <TextBlock Text="{Binding AdvisedText}" FontSize="9.5" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
+          <TextBlock Text="{Binding AdvisedText}" FontSize="{DynamicResource NoteS9_5}" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,1,0,0"/>
         </StackPanel>
       </ToggleButton>
     </DataTemplate>
@@ -55,8 +55,8 @@
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-          <TextBlock Text="{Binding Summary}" FontSize="12.5" Foreground="{DynamicResource Text}" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Summary}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource Text}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,3,0,0" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Content="重读当前配置" Style="{StaticResource BtnGhost}" Height="36" Padding="14,0" Margin="0,0,10,0" Command="{Binding ReloadCommand}"/>
@@ -108,15 +108,15 @@
             <!-- 左：随机机器人数量 + 聚集开关 -->
             <StackPanel Grid.Column="0" Margin="0,0,26,0">
               <TextBlock Text="随机机器人数量" Style="{StaticResource RowLabel}" Margin="0,0,0,4"/>
-              <TextBlock Text="每个机器人吃一点内存，8G 内存大约 500 个" Style="{StaticResource Small}" FontSize="11" Margin="0,0,0,8"/>
+              <TextBlock Text="每个机器人吃一点内存，8G 内存大约 500 个" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,0,0,8"/>
               <ItemsControl ItemsSource="{Binding BotsCounts}" ItemTemplate="{StaticResource ChoiceTpl}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
-              <TextBlock Text="{Binding BotsStatusHint}" FontSize="11.5" Foreground="{DynamicResource Accent}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding BotsStatusHint}" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource Accent}" Margin="0,0,0,6" TextWrapping="Wrap"/>
               <CheckBox Style="{StaticResource WizSwitch}" IsChecked="{Binding Around}" Margin="0,8,0,0">
                 <StackPanel>
-                  <TextBlock Text="机器人聚在我身边" FontSize="12.5"/>
-                  <TextBlock Text="按在线玩家的等级挑机器人上线（没人时会空一些，但身边总有人）" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Text="机器人聚在我身边" FontSize="{DynamicResource NoteS12_5}"/>
+                  <TextBlock Text="按在线玩家的等级挑机器人上线（没人时会空一些，但身边总有人）" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
               </CheckBox>
             </StackPanel>
@@ -203,8 +203,8 @@
             </Grid.ColumnDefinitions>
             <CheckBox Grid.Column="1" Style="{StaticResource WizSwitch}" IsChecked="{Binding Losses}">
               <StackPanel>
-                <TextBlock Text="高风险玩家死亡掉装备" FontSize="12.5"/>
-                <TextBlock Text="跟 Ascension 一样：装备、材料、金币进箱子，附近高风险玩家能捡" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="高风险玩家死亡掉装备" FontSize="{DynamicResource NoteS12_5}"/>
+                <TextBlock Text="跟 Ascension 一样：装备、材料、金币进箱子，附近高风险玩家能捡" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Margin="0,2,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </CheckBox>
           </Grid>
@@ -347,13 +347,13 @@
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
                       <StackPanel>
-                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSoft}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="10" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock Text="{Binding Label}" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSoft}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="{DynamicResource NoteS10}" Foreground="{DynamicResource TextDim}"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding From}" FontSize="11" Foreground="{DynamicResource TextDim}"/>
-                        <TextBlock Text="  →  " FontSize="11" Foreground="{DynamicResource TextDim}"/>
-                        <TextBlock Text="{Binding To}" FontSize="11.5" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding From}" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock Text="  →  " FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock Text="{Binding To}" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
                       </StackPanel>
                     </Grid>
                   </DataTemplate>
@@ -364,7 +364,7 @@
 
           <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
             <Button Content="应用这些设置" Style="{StaticResource BtnPrimary}" Height="38" MinWidth="150" Command="{Binding ApplyCommand}"/>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="11.5" Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"/>
           </StackPanel>
         </StackPanel>
       </Border>

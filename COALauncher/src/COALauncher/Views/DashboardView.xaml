@@ -27,7 +27,7 @@
             <TextBlock Text="机器人面板" Style="{StaticResource H2}"/>
             <Ellipse Width="7" Height="7" Fill="{Binding StateDot, Converter={StaticResource StateBrush}}"
                      VerticalAlignment="Center" Margin="16,0,0,0"/>
-            <TextBlock Text="{Binding StateText}" FontSize="12.5" Foreground="{DynamicResource TextSoft}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextSoft}" Margin="8,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -48,7 +48,7 @@
         </Grid>
 
         <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-        <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="11" Margin="0,3,0,0" Foreground="{DynamicResource TextDim}"/>
+        <TextBlock Text="{Binding VersionText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,3,0,0" Foreground="{DynamicResource TextDim}"/>
       </StackPanel>
     </Border>
 
@@ -69,7 +69,7 @@
             <Button Content="启动机器人面板" Style="{StaticResource BtnPrimary}" MinHeight="40" Padding="24,5,24,6" Margin="0,20,0,0"
                     HorizontalAlignment="Center" Command="{Binding StartCommand}"
                     Visibility="{Binding Available, Converter={StaticResource BoolVis}}"/>
-            <TextBlock Text="{Binding FolderText}" Style="{StaticResource Small}" FontSize="11" TextAlignment="Center"
+            <TextBlock Text="{Binding FolderText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" TextAlignment="Center"
                        Margin="0,18,0,0" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </Border>

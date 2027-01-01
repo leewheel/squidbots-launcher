@@ -59,7 +59,7 @@
                     Foreground="{DynamicResource Text}" FontSize="12" Margin="14,0,0,0" VerticalAlignment="Center"
                     ToolTip="取消勾选 = 不需公共 GCD（表达式会加 * 前缀），用于英勇打击/顺劈斩/攻击/饰品等"/>
         </Grid>
-        <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
+        <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
                    Text="取消勾选“有公共冷却时间(GCD)”= 不占公共GCD，用于英勇打击 / 顺劈斩 / 重殴 / 猛禽一击 / 攻击 / 自动射击 / 饰品 / 手套 / 药水等。"/>
       </StackPanel>
     </Border>
@@ -113,19 +113,19 @@
                    LostFocus="OnRawEdited" ToolTip="可直接修改原始表达式；以 * 开头表示不需公共GCD"/>
         </Grid>
 
-        <TextBlock Grid.Row="4" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
+        <TextBlock Grid.Row="4" TextWrapping="Wrap" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="0,8,0,0"
                    Text="优先级：且(&amp;) 高于 或(|)。要写「C 且（A 或 B）」请写 C&amp;(A|B)（也支持 C&amp;&amp;(A||B)）；需要分组时用英文括号，中文括号不参与运算。"/>
 
         <Border Grid.Row="5" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
                 CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
-          <TextBlock x:Name="TxtDesc" Text="表达式解释：—" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource AccentText}"/>
+          <TextBlock x:Name="TxtDesc" Text="表达式解释：—" TextWrapping="Wrap" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource AccentText}"/>
         </Border>
       </Grid>
     </Border>
 
     <!-- 底部 -->
     <Grid Grid.Row="3" Margin="0,12,0,0">
-      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5" VerticalAlignment="Center"
+      <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource NoteS11_5}" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button Content="取消" Style="{StaticResource BtnGhost}" Width="92" Margin="0,0,8,0" IsCancel="True" Click="OnCancel"/>

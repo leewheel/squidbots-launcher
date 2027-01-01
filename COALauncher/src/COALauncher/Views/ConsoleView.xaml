@@ -26,7 +26,7 @@
                          IsChecked="{Binding Mode, Converter={StaticResource EqCheck}, ConverterParameter=sql, Mode=TwoWay}"/>
           </StackPanel>
         </StackPanel>
-        <TextBlock Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="11" Margin="0,6,0,0"/>
+        <TextBlock Text="{Binding Meta}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,6,0,0"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
         <!--By leewheel 20261225 输入框不写死 32 高（低于样式 34 最小高 + 上下 6 内边距会把 13 号字裁掉上下），交给 Input 样式自然撑高-->
@@ -71,7 +71,7 @@
           <Border DockPanel.Dock="Bottom" Visibility="{Binding ShowConsoleReply, Converter={StaticResource BoolVis}}"
                   Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Text="命令回复" Style="{StaticResource Small}" FontSize="11" Foreground="{DynamicResource AccentText}" Margin="0,0,0,4"/>
+              <TextBlock DockPanel.Dock="Top" Text="命令回复" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource AccentText}" Margin="0,0,0,4"/>
               <TextBox Style="{StaticResource LogPaneWrap}" Text="{Binding Reply, Mode=OneWay}" MaxHeight="120"/>
             </DockPanel>
           </Border>

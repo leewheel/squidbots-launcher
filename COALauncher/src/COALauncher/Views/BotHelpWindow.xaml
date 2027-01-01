@@ -15,7 +15,7 @@
       <StackPanel>
         <TextBlock Text="机器人帮助" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBright}"/>
         <TextBlock Text="全部内嵌在启动器里，不联网也能看。不带点的命令普通玩家就能用，带点的需要 GM 权限。"
-                   Style="{StaticResource Small}" FontSize="11" Margin="0,5,0,0"/>
+                   Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,5,0,0"/>
       </StackPanel>
     </Border>
 

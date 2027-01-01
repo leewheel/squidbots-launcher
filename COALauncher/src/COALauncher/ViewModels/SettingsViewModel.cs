@@ -235,7 +235,25 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
 
+    //By leewheel 20270101 bug_350：说明类文本字号，切换即时生效（按钮/标题/导航不变）
+    public string NoteFontScaleOption
+    {
+        get => App.Settings.NoteFontScale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s)) return;
+            s = FontScaleService.NormalizeScale(s);
+            if (Math.Abs(s - App.Settings.NoteFontScale) < 0.001) return;
+            App.Settings.NoteFontScale = s;
+            FontScaleService.Apply(s);
+            App.SettingsStore.Save(App.Settings);
+            OnPropertyChanged();
+        }
+    }
+    //End By leewheel
+
     //By leewheel 20261228 「开始游戏」客户端位数二选一：32 = Ascension.exe，64 = CoA64.exe；切换后立即保存并刷新游戏页状态
+
     public string LaunchClientBits
     {
         get => App.Settings.ClientBits;
@@ -524,6 +542,10 @@ public sealed class SettingsViewModel : PageViewModel
         App.Settings.StartPage = "play";
         //By leewheel 20261228 恢复默认界面设置时客户端位数也回 32 位
         App.Settings.ClientBits = "32";
+        //End By leewheel
+        //By leewheel 20270101 恢复默认界面设置时说明文字也回默认字号
+        App.Settings.NoteFontScale = FontScaleService.DefaultScale;
+        FontScaleService.Apply(App.Settings.NoteFontScale);
         //End By leewheel
         App.SettingsStore.Save(App.Settings);
         ApplyStartWithWindows(false);

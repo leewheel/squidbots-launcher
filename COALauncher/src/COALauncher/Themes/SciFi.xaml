@@ -175,6 +175,28 @@
   <FontFamily x:Key="IconFont">pack://application:,,,/Assets/#FluentSystemIcons-Regular</FontFamily>
   <!--End By leewheel-->
 
+  <!--By leewheel 20270101 bug_350：说明类文本动态字号/字体令牌。
+       只作用于说明、提示、标签与正文说明；按钮、标题、导航、输入框、图标字体均保持原样。
+       FontScaleService.Apply 原地替换这些令牌值，DynamicResource 立即刷新，无需重启。-->
+  <FontFamily x:Key="NoteFont">Microsoft YaHei UI</FontFamily>
+  <sys:Double x:Key="NoteS9_5">9.5</sys:Double>
+  <sys:Double x:Key="NoteS10">10</sys:Double>
+  <sys:Double x:Key="NoteS10_5">10.5</sys:Double>
+  <sys:Double x:Key="NoteS11">11</sys:Double>
+  <sys:Double x:Key="NoteS11_5">11.5</sys:Double>
+  <sys:Double x:Key="NoteS12">12</sys:Double>
+  <sys:Double x:Key="NoteS12_5">12.5</sys:Double>
+  <sys:Double x:Key="NoteS13">13</sys:Double>
+  <sys:Double x:Key="NoteLH14">14</sys:Double>
+  <sys:Double x:Key="NoteLH16">16</sys:Double>
+  <sys:Double x:Key="NoteLH17">17</sys:Double>
+  <sys:Double x:Key="NoteLH18">18</sys:Double>
+  <sys:Double x:Key="NoteLH19">19</sys:Double>
+  <sys:Double x:Key="NoteLH20">20</sys:Double>
+  <sys:Double x:Key="NoteLH21">21</sys:Double>
+  <sys:Double x:Key="NoteLH22">22</sys:Double>
+  <!--End By leewheel-->
+
 
   <!-- ============ 文本 ============ -->
   <Style x:Key="H1" TargetType="TextBlock">
@@ -193,23 +215,23 @@
   </Style>
 
   <Style x:Key="Body" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontFamily" Value="{DynamicResource NoteFont}"/>
+    <Setter Property="FontSize" Value="{DynamicResource NoteS13}"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
-    <Setter Property="LineHeight" Value="20"/>
+    <Setter Property="LineHeight" Value="{DynamicResource NoteLH20}"/>
   </Style>
 
   <Style x:Key="Small" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontFamily" Value="{DynamicResource NoteFont}"/>
+    <Setter Property="FontSize" Value="{DynamicResource NoteS12}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
 
   <Style x:Key="Mono" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{DynamicResource NoteS12}"/>
     <Setter Property="Foreground" Value="{DynamicResource MonoFg}"/>
   </Style>
 
@@ -245,8 +267,8 @@
   </Style>
 
   <Style x:Key="StatLabel" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontFamily" Value="{DynamicResource NoteFont}"/>
+    <Setter Property="FontSize" Value="{DynamicResource NoteS11_5}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="Margin" Value="0,3,0,0"/>
   </Style>
@@ -268,8 +290,8 @@
   </Style>
 
   <Style x:Key="MetricLabel" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontFamily" Value="{DynamicResource NoteFont}"/>
+    <Setter Property="FontSize" Value="{DynamicResource NoteS11}"/>
     <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
   </Style>
 

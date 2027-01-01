@@ -94,12 +94,12 @@
               <!-- 国度的来源徽章（沿用基础/仅此国度/由游戏模式决定） -->
               <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,8,2"
                       Visibility="{Binding DataContext.IsRealm, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}}">
-                <TextBlock Text="{Binding OriginText}" FontSize="11.5" Foreground="{DynamicResource Accent}"/>
+                <TextBlock Text="{Binding OriginText}" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource Accent}"/>
               </Border>
               <!-- 搜索命中时显示所在组 -->
               <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,8,2"
                       Visibility="{Binding GroupLabel, Converter={StaticResource NullVis}}">
-                <TextBlock Text="{Binding GroupLabel}" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
+                <TextBlock Text="{Binding GroupLabel}" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource Muted}"/>
               </Border>
             </WrapPanel>
 
@@ -109,7 +109,7 @@
                     CommandParameter="{Binding}" HorizontalAlignment="Left" Margin="0,4,0,2"
                     Visibility="{Binding Origin, Converter={StaticResource EqVis}, ConverterParameter=own}"/>
 
-            <TextBlock Text="{Binding Help}" Style="{StaticResource Small}" Margin="0,2,0,0" LineHeight="19"/>
+            <TextBlock Text="{Binding Help}" Style="{StaticResource Small}" Margin="0,2,0,0" LineHeight="{DynamicResource NoteLH19}"/>
             <!-- 全部参数行额外显示所属文件与默认值 -->
             <WrapPanel Margin="0,4,0,0" Visibility="{Binding Group, Converter={StaticResource EqVis}, ConverterParameter=__allkeys__}">
               <TextBlock Text="{Binding File, StringFormat=文件：{0}}" Style="{StaticResource Small}" Margin="0,0,14,0"/>
@@ -234,12 +234,12 @@
                       <DataTemplate>
                         <Border Padding="8,6" Margin="0,0,0,4" Background="#14000000" CornerRadius="4">
                           <StackPanel>
-                            <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="12" Foreground="{DynamicResource Accent}"/>
+                            <TextBlock Text="{Binding Key}" Style="{StaticResource Mono}" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource Accent}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                              <TextBlock Text="{Binding Value}" Style="{StaticResource Body}" FontWeight="Bold" FontSize="12.5"/>
+                              <TextBlock Text="{Binding Value}" Style="{StaticResource Body}" FontWeight="Bold" FontSize="{DynamicResource NoteS12_5}"/>
                               <TextBlock Text="{Binding CoaValue, StringFormat=　（基础档：{0}）}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding File}" Style="{StaticResource Small}" FontSize="11" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding File}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="0,2,0,0"/>
                           </StackPanel>
                         </Border>
                       </DataTemplate>
@@ -416,10 +416,10 @@
                       <ColumnDefinition Width="*"/>
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="{DynamicResource NoteS13}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     <Border Grid.Column="1" CornerRadius="10" Background="{DynamicResource AccentSoft}" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding HasBadge, Converter={StaticResource BoolVis}}">
-                      <TextBlock Text="{Binding BadgeCount}" FontSize="11" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
+                      <TextBlock Text="{Binding BadgeCount}" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
                     </Border>
                   </Grid>
                 </StackPanel>
@@ -556,10 +556,10 @@
                         <WrapPanel VerticalAlignment="Center">
                           <TextBlock Text="{Binding Title}" Style="{StaticResource Body}" FontWeight="Bold" Margin="0,0,8,2"/>
                           <Border Style="{StaticResource Chip}" Padding="6,1" Visibility="{Binding Soon, Converter={StaticResource BoolVis}}">
-                            <TextBlock Text="即将推出" FontSize="11" Foreground="{StaticResource Warn}"/>
+                            <TextBlock Text="即将推出" FontSize="{DynamicResource NoteS11}" Foreground="{StaticResource Warn}"/>
                           </Border>
                         </WrapPanel>
-                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" Margin="0,8,0,12" LineHeight="19"/>
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" Margin="0,8,0,12" LineHeight="{DynamicResource NoteLH19}"/>
                         <Button Content="使用这个方案" Style="{StaticResource Btn}" HorizontalAlignment="Left" Padding="16,7"
                                 IsEnabled="{Binding Soon, Converter={StaticResource Not}}"
                                 Command="{Binding DataContext.ApplyRecipeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

@@ -49,13 +49,13 @@
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <TextBlock Text="键位设置" FontSize="16" FontWeight="SemiBold"
                    Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
-        <TextBlock x:Name="TxtSub" Text="" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
+        <TextBlock x:Name="TxtSub" Text="" FontSize="{DynamicResource NoteS11_5}" Foreground="{DynamicResource TextTertiary}"
                    Margin="12,0,0,0" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"
                    MaxWidth="760"/>
       </StackPanel>
       <Border HorizontalAlignment="Right" Background="{DynamicResource PanelAlt}"
               BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1" CornerRadius="4" Padding="10,5">
-        <TextBlock x:Name="TxtCycle" Text="" Foreground="{DynamicResource TextSecondary}" FontSize="11.5"/>
+        <TextBlock x:Name="TxtCycle" Text="" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource NoteS11_5}"/>
       </Border>
     </Grid>
 
@@ -75,7 +75,7 @@
     </Border>
 
     <!-- 说明 -->
-    <TextBlock Grid.Row="2" Margin="0,10,0,8" TextWrapping="Wrap" FontSize="11"
+    <TextBlock Grid.Row="2" Margin="0,10,0,8" TextWrapping="Wrap" FontSize="{DynamicResource NoteS11}"
                Foreground="{DynamicResource TextTertiary}"
                Text="勾选/取消勾选可启用/禁用技能步骤（取消后运行本循环会跳过该步，立即生效）。键位采用单修饰键 ALT- / CTRL- / SHIFT- + A-Z 0-9 F1-F12；被占用时插件自动顺延到下一个空闲键。双击任意行可修改期望键位。"/>
 
@@ -118,7 +118,7 @@
         <Button Content="复制键位表" Style="{StaticResource BtnGhost}" Click="OnCopyMap"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-        <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="11.5"
+        <TextBlock x:Name="TxtStatus" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource NoteS11_5}"
                    VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
         <Button Content="关闭" Style="{StaticResource BtnPrimary}" Width="104" IsCancel="True" Click="OnClose"/>
       </StackPanel>

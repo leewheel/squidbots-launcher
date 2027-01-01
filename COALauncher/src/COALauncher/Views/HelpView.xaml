@@ -22,7 +22,7 @@
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
           <Border Width="3" Height="15" CornerRadius="1.5" Background="{DynamicResource AccentGrad}" Margin="0,0,9,0"/>
           <TextBlock Text="COA 玩家手册" Style="{StaticResource H2}"/>
-          <TextBlock Text="启动器 · 国度 · 职业 · 玩法 · 世界探索 · 小助手 —— 全都在这一页" FontSize="12"
+          <TextBlock Text="启动器 · 国度 · 职业 · 玩法 · 世界探索 · 小助手 —— 全都在这一页" FontSize="{DynamicResource NoteS12}"
                      Foreground="{DynamicResource TextSoft}" VerticalAlignment="Center" Margin="14,0,0,0"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

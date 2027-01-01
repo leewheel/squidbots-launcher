@@ -41,11 +41,11 @@
               <DataTemplate>
                 <Border Style="{StaticResource CardTight}" Padding="10,8">
                   <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Style="{StaticResource Small}" FontSize="11">
+                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}">
                       <Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding FilesText, Mode=OneWay}"/>
                     </TextBlock>
-                    <TextBlock Style="{StaticResource Small}" FontSize="11" Text="{Binding ModifiedText}"/>
+                    <TextBlock Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Text="{Binding ModifiedText}"/>
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -71,9 +71,9 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Grid.Column="1" Text="{Binding Size, Converter={StaticResource Bytes}}" Style="{StaticResource Small}" Margin="10,0,0,0"/>
-                  <TextBlock Grid.Column="2" Text="{Binding FlagsText}" Style="{StaticResource Small}" Margin="10,0,0,0" FontSize="11"/>
+                  <TextBlock Grid.Column="2" Text="{Binding FlagsText}" Style="{StaticResource Small}" Margin="10,0,0,0" FontSize="{DynamicResource NoteS11}"/>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -106,7 +106,7 @@
             <Button Content="校验整档" Style="{StaticResource BtnGhost}" Margin="0,8,0,0" Command="{Binding VerifyCommand}"/>
             <Button Content="重建清单" Style="{StaticResource BtnGhost}" Margin="0,8,0,0" Command="{Binding RebuildListfileCommand}"/>
 
-            <TextBlock Text="注入时内容相同的文件会跳过；DBC 双发布会同时写客户端补丁档和服务端 DataDir\dbc，避免两边不一致。" Style="{StaticResource Small}" Margin="0,14,0,0" LineHeight="18"/>
+            <TextBlock Text="注入时内容相同的文件会跳过；DBC 双发布会同时写客户端补丁档和服务端 DataDir\dbc，避免两边不一致。" Style="{StaticResource Small}" Margin="0,14,0,0" LineHeight="{DynamicResource NoteLH18}"/>
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -130,7 +130,7 @@
           <ItemsControl ItemsSource="{Binding Messages}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontSize="11.5" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontSize="{DynamicResource NoteS11_5}" TextWrapping="Wrap"/>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>

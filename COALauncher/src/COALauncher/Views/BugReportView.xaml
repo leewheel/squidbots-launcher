@@ -35,7 +35,7 @@
         <StackPanel>
           <UniformGrid Columns="4">
             <StackPanel>
-              <TextBlock Text="核心版本（本机）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="核心版本（本机）" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource Muted}"/>
               <TextBlock Text="{Binding CoreLocalText}" FontSize="13.5" FontWeight="SemiBold" Margin="0,2,0,0">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock">
@@ -50,19 +50,19 @@
               </TextBlock>
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="核心版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="核心版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource Muted}"/>
               <TextBlock Text="{Binding CoreRemoteText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="启动器版本（本机）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="启动器版本（本机）" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource Muted}"/>
               <TextBlock Text="{Binding LauncherLocalText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="启动器版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="启动器版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Foreground="{DynamicResource Muted}"/>
               <TextBlock Text="{Binding LauncherRemoteText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
             </StackPanel>
           </UniformGrid>
-          <TextBlock Text="{Binding OutdatedHint}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap">
+          <TextBlock Text="{Binding OutdatedHint}" FontSize="{DynamicResource NoteS11}" Margin="0,7,0,0" TextWrapping="Wrap">
             <TextBlock.Style>
               <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -87,10 +87,10 @@
         <StackPanel Grid.Column="0" Margin="0,0,16,0">
           <TextBlock Text="BUG 提交" Style="{StaticResource H1}"/>
           <TextBlock Text="带上环境信息和日志，管理员才能定位问题。提交后按 QQ 号联系你。" Style="{StaticResource Small}"
-                     FontSize="11.5" Margin="0,5,0,0"/>
+                     FontSize="{DynamicResource NoteS11_5}" Margin="0,5,0,0"/>
           <!--By leewheel 20261229 展示提交时自动附带的启动器/核心/机器人版本-->
           <TextBlock Text="{Binding AutoAttachText}" Style="{StaticResource Small}"
-                     FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                     FontSize="{DynamicResource NoteS11}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
           <!--End By leewheel-->
         </StackPanel>
         <Button Grid.Column="1" Content="看看会附上什么环境信息" Style="{StaticResource BtnGhost}" VerticalAlignment="Center" Command="{Binding EnvPreviewCommand}"/>
@@ -127,11 +127,11 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="12" Foreground="{DynamicResource TextSoft}"/>
+            <TextBlock Text="{Binding ShotText}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS12}" Foreground="{DynamicResource TextSoft}"/>
             <!--By leewheel 20261231 老大定规：日志强制附带不给选（开关已取消）——
                 自动带当日服务端日志（最后 2MB）+ 客户端 WTF 配置 + 当天客户端错误文件-->
             <TextBlock Text="提交时强制附带：服务端日志最后 2MB（Server.log / Errors.log / launcher-world.log / Playerbots.log）+ 客户端 WTF 配置 + 当天客户端错误文件，无需勾选。"
-                       Style="{StaticResource Small}" FontSize="10.5" Margin="0,4,0,0"/>
+                       Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Margin="0,4,0,0"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
             <Button Content="选截图" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Command="{Binding PickShotsCommand}"/>
@@ -183,7 +183,7 @@
 
             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
               <TextBlock Text="我的提交与处理结果" Style="{StaticResource H2}" FontSize="15"/>
-              <TextBlock Text="{Binding ResultHint}" Style="{StaticResource Small}" FontSize="10.5" Margin="0,2,0,0"/>
+              <TextBlock Text="{Binding ResultHint}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS10_5}" Margin="0,2,0,0"/>
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -211,7 +211,7 @@
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
                       <!-- 标题 + 状态标签 -->
                       <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{DynamicResource NoteS13}"
                                    Foreground="{DynamicResource Text}"
                                    TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center"/>
                         <Border Margin="8,0,0,0" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
@@ -234,7 +234,7 @@
                           <!--By leewheel 20261230 状态标签必须显式给前景色：
                                以前只继承，Windows 默认文字是黑色，落在深色标签底上就是一团黑字看不见。
                                ok/warn 用深色字（那两种底色偏亮），其余用亮色字。-->
-                          <TextBlock Text="{Binding StatusText}" FontSize="10.5" FontWeight="SemiBold">
+                          <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource NoteS10_5}" FontWeight="SemiBold">
                             <TextBlock.Style>
                               <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -253,7 +253,7 @@
                       </StackPanel>
 
                       <!-- 摘要（修复说明 / 最后一条处理进展） -->
-                      <TextBlock Text="{Binding Summary}" FontSize="11">
+                      <TextBlock Text="{Binding Summary}" FontSize="{DynamicResource NoteS11}">
                         <TextBlock.Style>
                           <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                             <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
@@ -268,7 +268,7 @@
                       <!--By leewheel 20261230 底部这行不再打印查询码（老大要求不显示）。
                           老大又指出：只写「单号 318」，玩家根本不知道是哪条问题，所以把标题并到这行一起显示，
                           让「编号 ↔ 标题」永远成对出现；查询码仍在后台密文文件里，玩家不需要看到。-->
-                      <TextBlock FontSize="10" TextTrimming="CharacterEllipsis">
+                      <TextBlock FontSize="{DynamicResource NoteS10}" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
                           <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -305,14 +305,14 @@
                           <StackPanel>
                             <!-- 处理说明 -->
                             <StackPanel Visibility="{Binding HasFixNote, Converter={StaticResource BoolVis}}">
-                              <TextBlock Text="处理说明" FontSize="10" FontWeight="SemiBold">
+                              <TextBlock Text="处理说明" FontSize="{DynamicResource NoteS10}" FontWeight="SemiBold">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
                                   </Style>
                                 </TextBlock.Style>
                               </TextBlock>
-                              <TextBlock Text="{Binding FixNote}" FontSize="11.5" Margin="0,3,0,0">
+                              <TextBlock Text="{Binding FixNote}" FontSize="{DynamicResource NoteS11_5}" Margin="0,3,0,0">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -324,14 +324,14 @@
 
                             <!-- 最新处理进展 -->
                             <StackPanel Visibility="{Binding HasNewestNote, Converter={StaticResource BoolVis}}">
-                              <TextBlock Text="最新进展" FontSize="10" FontWeight="SemiBold" Margin="0,8,0,0">
+                              <TextBlock Text="最新进展" FontSize="{DynamicResource NoteS10}" FontWeight="SemiBold" Margin="0,8,0,0">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
                                   </Style>
                                 </TextBlock.Style>
                               </TextBlock>
-                              <TextBlock Text="{Binding NewestNote}" FontSize="11.5" Margin="0,3,0,0">
+                              <TextBlock Text="{Binding NewestNote}" FontSize="{DynamicResource NoteS11_5}" Margin="0,3,0,0">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -344,14 +344,14 @@
                             <!-- 修复版本 -->
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                                         Visibility="{Binding HasFixVersion, Converter={StaticResource BoolVis}}">
-                              <TextBlock Text="修复版本 " FontSize="10" FontWeight="SemiBold">
+                              <TextBlock Text="修复版本 " FontSize="{DynamicResource NoteS10}" FontWeight="SemiBold">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
                                   </Style>
                                 </TextBlock.Style>
                               </TextBlock>
-                              <TextBlock Text="{Binding FixVersion}" FontSize="11">
+                              <TextBlock Text="{Binding FixVersion}" FontSize="{DynamicResource NoteS11}">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -362,14 +362,14 @@
 
                             <!-- 我提交时的描述 -->
                             <StackPanel Visibility="{Binding HasDescription, Converter={StaticResource BoolVis}}">
-                              <TextBlock Text="我提交的描述" FontSize="10" FontWeight="SemiBold" Margin="0,8,0,0">
+                              <TextBlock Text="我提交的描述" FontSize="{DynamicResource NoteS10}" FontWeight="SemiBold" Margin="0,8,0,0">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>
                                   </Style>
                                 </TextBlock.Style>
                               </TextBlock>
-                              <TextBlock Text="{Binding Description}" FontSize="11" Margin="0,3,0,0" MaxHeight="90">
+                              <TextBlock Text="{Binding Description}" FontSize="{DynamicResource NoteS11}" Margin="0,3,0,0" MaxHeight="90">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
                                     <Setter Property="Foreground" Value="{DynamicResource TextSoft}"/>

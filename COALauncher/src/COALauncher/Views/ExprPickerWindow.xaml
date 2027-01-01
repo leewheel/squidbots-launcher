@@ -17,7 +17,7 @@
 
     <StackPanel Grid.Row="0">
       <TextBlock x:Name="TxtHead" Text="选择表达式" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}"/>
-      <TextBlock Text="选条件和参数，下面会实时显示表达式和中文说明" FontSize="11" Foreground="{DynamicResource TextTertiary}" Margin="0,3,0,0"/>
+      <TextBlock Text="选条件和参数，下面会实时显示表达式和中文说明" FontSize="{DynamicResource NoteS11}" Foreground="{DynamicResource TextTertiary}" Margin="0,3,0,0"/>
     </StackPanel>
 
     <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -73,8 +73,8 @@
     <Border Grid.Row="3" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource StrokeSoft}" BorderThickness="1"
             CornerRadius="6" Padding="12,10" Margin="0,10,0,0">
       <StackPanel>
-        <TextBlock x:Name="TxtRaw" Text="判断条件表达式：—" FontFamily="Consolas" FontSize="12.5" Foreground="{DynamicResource TextSoft}" TextWrapping="Wrap"/>
-        <TextBlock x:Name="TxtDesc" Text="表达式解释：—" FontSize="12.5" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock x:Name="TxtRaw" Text="判断条件表达式：—" FontFamily="Consolas" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource TextSoft}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="TxtDesc" Text="表达式解释：—" FontSize="{DynamicResource NoteS12_5}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
       </StackPanel>
     </Border>
 
