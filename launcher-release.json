@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202701010609",
-  "title": "COA-LAUNCHER-1.0.202701010609",
-  "tag": "v1.0.202701010609",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701010609/CoA-Launcher-1.0.202701010609.exe",
-  "asset": "CoA-Launcher-1.0.202701010609.exe",
-  "size": 70903239,
-  "sha256": "fbd814edec708ca1b92722e280c972f5ed1dd4bd2057cb66b2da3dbb27dad3ea",
-  "notes": "本次更新（1.0.202701010609）\n\n1. 新增：更新包里的 Document\\COA玩家手册 随更新自动同步到整合包根目录——启动器按 SHA256 清单比对：没更新就跳过不白拷、有差异只拷差异文件并补齐缺失、包内已删除的自动清理、玩家自放的文件保留。\n2. 手册随全量/累积更新包分发，玩家装完更新即可在侧栏「帮助」页直接阅读最新版手册。\n\nCoA-Launcher-1.0.202701010609.exe sha256=fbd814edec708ca1b92722e280c972f5ed1dd4bd2057cb66b2da3dbb27dad3ea\n",
-  "at": "2026-12-31T21:52:17Z"
+  "version": "1.0.202701010815",
+  "title": "COA-LAUNCHER-1.0.202701010815",
+  "tag": "v1.0.202701010815",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701010815/CoA-Launcher-1.0.202701010815.exe",
+  "asset": "CoA-Launcher-1.0.202701010815.exe",
+  "size": 70905874,
+  "sha256": "f311b2893af947ffc66a74a2edb38fad36c4e4b2f68498abac25a873aae7c6b5",
+  "notes": "本次更新（1.0.202701010815）\n\n1. BUG 提交页新增醒目版本横幅：一眼看到 本机核心版本 / GitHub 最新核心版本 / 本机启动器版本 / GitHub 最新启动器版本 四项。\n2. 核心版本落后时：开始填写即弹一次主题配色确认框「你的版本没有更新到最新版，你确定需要填写BUG信息吗？」——取消则锁定输入；坚持提交时标题自动加【玩家版本落后于主版本】。\n3. 所有弹窗补了 1px 主题亮色边线，叠在主窗口上一眼能分辨。\n\nCoA-Launcher-1.0.202701010815.exe sha256=f311b2893af947ffc66a74a2edb38fad36c4e4b2f68498abac25a873aae7c6b5\n",
+  "at": "2027-01-01T00:04:53Z"
 }
