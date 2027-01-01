@@ -36,6 +36,14 @@ public sealed class BugReportViewModel : PageViewModel
                 $"客户端：{env.ClientInfo}\n" +
                 $"最近崩溃：{(env.RecentCrashes.Count == 0 ? "无" : string.Join("；", env.RecentCrashes))}");
         });
+
+        //By leewheel 20270101 老大要求1：BUG 页醒目展示 玩家/GitHub 的核心与启动器版本（四项）。
+        //  玩家核心版本落后 GitHub 时：开始输入即弹一次主题确认框——
+        //  取消 → 锁定三个输入框拒绝填写；确定 → 可填写，提交标题自动加「玩家版本落后于主版本」。
+        LauncherLocalText = LauncherUpdateService.CurrentVersion();
+        CoreLocalText = string.IsNullOrWhiteSpace(App.Repack?.CoreVersion) ? "未知" : App.Repack.CoreVersion;
+        _ = LoadRemoteVersionsAsync();
+        //End By leewheel
     }
 
     public ICommand PickShotsCommand { get; }
@@ -65,14 +73,97 @@ public sealed class BugReportViewModel : PageViewModel
         set { if (Set(ref _description, value)) OnInputChanged(); }
     }
 
-    /// <summary>服务端明确要求 QQ号、标题、详细描述均为必填，三项齐了才允许点提交/打包。</summary>
+    /// <summary>服务端明确要求 QQ号、标题、详细描述均为必填，三项齐了才允许点提交/打包；版本落后被拒时锁定不可提交。</summary>
     public bool CanSubmit =>
+        !InputsLocked &&
         !string.IsNullOrWhiteSpace(QQ) &&
         !string.IsNullOrWhiteSpace(Title) &&
         !string.IsNullOrWhiteSpace(Description);
 
+    //By leewheel 20270101 版本横幅与落后拦截（详见构造函数注释）
+    public string LauncherLocalText { get; private set; } = "";
+    public string LauncherRemoteText { get; private set; } = "查询中…";
+    public string CoreLocalText { get; private set; } = "";
+    public string CoreRemoteText { get; private set; } = "查询中…";
+
+    /// <summary>玩家核心版本落后于 GitHub 最新核心包（按 yyyyMMdd 日期比较）。</summary>
+    public bool VersionOutdated { get; private set; }
+
+    /// <summary>落后且玩家在确认框点了「取消」→ 三个输入框锁定，拒绝填写。</summary>
+    public bool InputsLocked => VersionOutdated && _outdatedPrompted && !_outdatedAllowed;
+
+    /// <summary>输入框可用性（落后被拒时为 false，输入框整体禁用）。</summary>
+    public bool InputsOpen => !InputsLocked;
+
+    public string OutdatedHint => VersionOutdated
+        ? "⚠ 你的核心版本落后于 GitHub 最新版，建议先到「更新」页更新后再提交。开始填写会弹出确认。"
+        : "";
+
+    private bool _outdatedPrompted;
+    private bool _outdatedAllowed;
+
+    private async Task LoadRemoteVersionsAsync()
+    {
+        try
+        {
+            var li = await App.LauncherUpdate.CheckAsync().ConfigureAwait(true);
+            LauncherRemoteText = string.IsNullOrWhiteSpace(li?.Version) ? "获取失败" : li.Version;
+        }
+        catch { LauncherRemoteText = "获取失败"; }
+        OnPropertyChanged(nameof(LauncherRemoteText));
+
+        try
+        {
+            var st = await App.Update.CheckAsync().ConfigureAwait(true);
+            var latest = st?.Latest;
+            CoreRemoteText = latest == null
+                ? "获取失败"
+                : (string.IsNullOrWhiteSpace(latest.Version) ? (latest.AssetName ?? latest.Tag) : latest.Version);
+            var local = CoreDateOf(CoreLocalText);
+            var remote = latest == null ? null
+                : CoreDateOf(latest.Tag) ?? CoreDateOf(latest.AssetName) ?? CoreDateOf(latest.Version);
+            VersionOutdated = local.HasValue && remote.HasValue && remote.Value > local.Value;
+        }
+        catch { CoreRemoteText = "获取失败"; VersionOutdated = false; }
+        OnPropertyChanged(nameof(CoreRemoteText));
+        OnPropertyChanged(nameof(VersionOutdated));
+        OnPropertyChanged(nameof(OutdatedHint));
+        OnPropertyChanged(nameof(InputsLocked));
+        OnPropertyChanged(nameof(InputsOpen));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>从字符串里抠前 8 位数字当 yyyyMMdd（"2026.12.31"→20261231、"CoA-Update-2026.12.30-all"→20261230）。</summary>
+    private static int? CoreDateOf(string text)
+    {
+        var digits = new string((text ?? "").Where(char.IsDigit).ToArray());
+        return digits.Length >= 8 && int.TryParse(digits[..8], out var v) ? v : null;
+    }
+    //End By leewheel
+
     private void OnInputChanged()
     {
+        //By leewheel 20270101 核心版本落后：第一次产生输入时弹一次主题确认框（只弹一次）
+        if (VersionOutdated && !_outdatedPrompted
+            && (!string.IsNullOrWhiteSpace(QQ) || !string.IsNullOrWhiteSpace(Title) || !string.IsNullOrWhiteSpace(Description)))
+        {
+            _outdatedPrompted = true;
+            var ok = Ui.Confirm("版本提示",
+                "你的版本没有更新到最新版，你确定需要填写BUG信息吗？\n\n" +
+                $"本地核心：{CoreLocalText}\nGitHub 最新核心：{CoreRemoteText}\n\n" +
+                "建议先在「更新」页更新到最新版再提交，旧版本的日志可能无法定位最新问题。");
+            _outdatedAllowed = ok;
+            OnPropertyChanged(nameof(InputsLocked));
+            OnPropertyChanged(nameof(InputsOpen));
+            if (!ok)
+            {
+                // 拒绝填写：清掉已输入内容并锁定输入框（老大要求：拒绝其提交 BUG）
+                _qq = ""; _title = ""; _description = "";
+                OnPropertyChanged(nameof(QQ));
+                OnPropertyChanged(nameof(Title));
+                OnPropertyChanged(nameof(Description));
+            }
+        }
         OnPropertyChanged(nameof(CanSubmit));
         CommandManager.InvalidateRequerySuggested();
     }
@@ -368,7 +459,11 @@ public sealed class BugReportViewModel : PageViewModel
             return;
         }
         var progress = new Progress<string>(m => BusyText = m);
-        var result = await _service.SubmitAsync(QQ, Title, Description, IncludeLogs, Screenshots.ToList(),
+        //By leewheel 20270101 版本落后且玩家坚持提交：标题自动加上「玩家版本落后于主版本」，管理员一眼识别
+        var submitTitle = Title;
+        if (VersionOutdated && _outdatedAllowed && !submitTitle.Contains("玩家版本落后于主版本", StringComparison.Ordinal))
+            submitTitle = "【玩家版本落后于主版本】 " + submitTitle;
+        var result = await _service.SubmitAsync(QQ, submitTitle, Description, IncludeLogs, Screenshots.ToList(),
             BugReportService.DefaultEndpoint, upload, progress);
         Result = result.Message;
         if (result.Ok)
@@ -381,7 +476,7 @@ public sealed class BugReportViewModel : PageViewModel
                 AccessCode = result.AccessCode ?? "";
                 if (!string.IsNullOrWhiteSpace(AccessCode))
                 {
-                    App.BugCredentials?.Add(AccessCode, Title, result.Id);
+                    App.BugCredentials?.Add(AccessCode, submitTitle, result.Id);
                     LoadRowsFromLocal();
                     _resultsLoaded = false;
                     _ = RefreshResultsGuardedAsync(silent: true);

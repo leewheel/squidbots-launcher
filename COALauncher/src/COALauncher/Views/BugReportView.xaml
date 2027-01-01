@@ -14,10 +14,72 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
+      <!--By leewheel 20270101 老大要求：醒目展示 玩家/GitHub 的核心与启动器版本（四项）；
+          核心落后时整条横幅转警示色，落后提示行显示，输入框被锁定时禁用-->
+      <Border Grid.Row="0" CornerRadius="8" Padding="14,10" Margin="0,0,0,14" BorderThickness="1">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource StrokeStrong}"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding VersionOutdated}" Value="True">
+                <Setter Property="Background" Value="#26FFD79A"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource WarnText}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel>
+          <UniformGrid Columns="4">
+            <StackPanel>
+              <TextBlock Text="核心版本（本机）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding CoreLocalText}" FontSize="13.5" FontWeight="SemiBold" Margin="0,2,0,0">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding VersionOutdated}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource WarnText}"/>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="核心版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding CoreRemoteText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="启动器版本（本机）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding LauncherLocalText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="启动器版本（GitHub 最新）" Style="{StaticResource Small}" FontSize="10.5" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding LauncherRemoteText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </UniformGrid>
+          <TextBlock Text="{Binding OutdatedHint}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+                <Setter Property="Foreground" Value="{DynamicResource WarnText}"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding VersionOutdated}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+
       <!--By leewheel 20261227 标题与说明上下两行，右侧按钮独立一列，不再把标题和长说明挤在同一行-->
-      <Grid>
+      <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
@@ -34,28 +96,31 @@
         <Button Grid.Column="1" Content="看看会附上什么环境信息" Style="{StaticResource BtnGhost}" VerticalAlignment="Center" Command="{Binding EnvPreviewCommand}"/>
       </Grid>
 
-      <Grid Grid.Row="1" Margin="0,16,0,0">
+      <Grid Grid.Row="2" Margin="0,16,0,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="240"/>
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <StackPanel Margin="0,0,14,0">
           <TextBlock Text="QQ 号（必填，方便联系）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
-          <TextBox Style="{StaticResource Input}" Text="{Binding QQ, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="例如：12345678"/>
+          <TextBox Style="{StaticResource Input}" Text="{Binding QQ, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="例如：12345678"
+                   IsEnabled="{Binding InputsOpen}"/>
         </StackPanel>
         <StackPanel Grid.Column="1">
           <TextBlock Text="一句话标题（必填）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
-          <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键开服后界面卡住"/>
+          <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键开服后界面卡住"
+                   IsEnabled="{Binding InputsOpen}"/>
         </StackPanel>
       </Grid>
 
-      <StackPanel Grid.Row="2" Margin="0,14,0,0">
+      <StackPanel Grid.Row="3" Margin="0,14,0,0">
         <TextBlock Text="详细描述（必填：什么时候、做了什么、看到什么、期望是什么）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
         <TextBox Style="{StaticResource Input}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Height="180"
-                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Tag="什么时候、做了什么、看到什么、期望是什么…"/>
+                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Tag="什么时候、做了什么、看到什么、期望是什么…"
+                 IsEnabled="{Binding InputsOpen}"/>
       </StackPanel>
 
-      <Border Grid.Row="3" Style="{StaticResource CardTight}" Padding="14,12" Margin="0,14,0,0">
+      <Border Grid.Row="4" Style="{StaticResource CardTight}" Padding="14,12" Margin="0,14,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -82,7 +147,7 @@
       <!--By leewheel 20261230 我的提交与处理结果（老大第3条）：
           只显示本机提交过的记录（数据源是本机凭证，不是服务器全量列表），
           按条 30 秒限流刷新，打开卡片时的那次也计入冷却。-->
-      <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14">
+      <Border Grid.Row="5" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14">
         <StackPanel>
           <!-- 标题栏：可点击折叠 + 刷新 + 清空 -->
           <Grid>
@@ -350,7 +415,7 @@
         </StackPanel>
       </Border>
 
-      <Grid Grid.Row="5" Margin="0,16,0,0">
+      <Grid Grid.Row="6" Margin="0,16,0,0">
         <TextBlock Text="{Binding Result}" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button Content="只打包，不上传" Style="{StaticResource Btn}" Width="150" Height="38" Margin="0,0,12,0"

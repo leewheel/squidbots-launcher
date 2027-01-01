@@ -58,10 +58,12 @@ public sealed class Ui
         };
 
         //整窗自绘：无边框 + 圆角主题面板 + 自绘标题栏，面板用 Panel、标题栏用 HeaderBg 压深
+        //By leewheel 20270101 边线从暗 CardBorder 换成亮 AccentText（老大要求：弹窗必须有醒目边线，
+        //  叠在主窗口上一眼能分辨；跟 XAML 弹窗的全局包边同色）
         var card = new Border
         {
             Background = Br("Panel", "#FF0C1F2D"),
-            BorderBrush = Br("CardBorder", "#FF1B4157"),
+            BorderBrush = Br("AccentText", "#FF6BE6FC"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
         };
