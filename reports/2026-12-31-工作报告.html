@@ -128,9 +128,10 @@
   <tr><td>v1.0.202612311956</td><td>BUG 反馈服务端日志改整目录全打包（主服 logs + 主服 Crashes + 每个国度完整 Logs，详见 06c 节）</td><td>id 505304374（<b>已删</b>）· asset 977794757（70,899,386 B）</td><td><code>00eba255993e41d6</code></td></tr>
   <tr><td>v1.0.202612312047</td><td>TextBox 全局隐式深色样式——裸输入框白底黑字根治（发布循环弹窗「作者名/共享服务器地址」+ 小助手路径/共享/查询框等 8 处，详见 06d 节）</td><td>id 505363258（<b>已删</b>）· asset 978066546（70,899,400 B）</td><td><code>dc921f96d0dada43</code></td></tr>
   <tr><td><b>v1.0.202612312344</b></td><td>侧栏新增「帮助」页，集成《COA 玩家手册》图文完整版（详见 06e 节）；并修复循环编辑器技能下拉/表格列文字空白；并含 2047 全部内容</td><td>id 505534885 · asset 70,901,236 B</td><td><code>f8203ff6d3d41b54</code></td></tr>
-  <tr><td><b>v1.0.202701010609</b></td><td><b>当前线上唯一版本</b>：更新包 Document（COA 玩家手册）随更新差异同步到整合包根（详见 06f 节）；并含 2344 全部内容</td><td>id 505871046 · asset 70,903,239 B</td><td><code>fbd814edec708ca1</code></td></tr>
+  <tr><td><b>v1.0.202701010609</b></td><td>更新包 Document（COA 玩家手册）随更新差异同步到整合包根（详见 06f 节）；并含 2344 全部内容</td><td>id 505871046 · asset 70,903,239 B</td><td><code>fbd814edec708ca1</code></td></tr>
+  <tr><td><b>v1.0.202701010815</b></td><td><b>当前线上唯一版本</b>：BUG 页醒目版本横幅 + 核心落后拦截 + 全局弹窗 1px 主题边线（详见 06g 节）；并含 0609 全部内容</td><td>id 505957041 · asset 70,905,874 B</td><td><code>f311b2893af947ff</code></td></tr>
 </table>
-<p class="muted">提交记录：<code>0e80984</code>（1039）→ <code>9f97fa8</code>（1112）→ <code>2e61cd4</code>（1140 主体）→ <code>4fe54db</code>（1140 收尾）→ 配色修复（150）→ <code>498438a</code>（流程图 1221）→ <code>bf9aa20</code>（说明书 1336）→ <code>cdfa47c</code>（日志整打包 1956）→ <code>afeb7bf</code>（清单 1956）→ <code>a7909c8</code>（TextBox 深色 2047）→ <code>34a27b1</code>（帮助页+编辑器修复 2344）→ <code>e207da7</code>（手册差异同步 0609）。<code>launcher-release.json</code> 已指向 0609。</p>
+<p class="muted">提交记录：<code>…</code>→ <code>cdfa47c</code>（1956）→ <code>a7909c8</code>（2047）→ <code>34a27b1</code>（2344）→ <code>e207da7</code>（0609 手册同步）→ <code>ae0c356</code>（0815 BUG页版本+弹窗边线）。<code>launcher-release.json</code> 已指向 0815。</p>
 
 <h2><span class="no">05b</span>追加功能：循环编辑器「流程图」视图（1221 版）</h2>
 <div class="card">
@@ -222,6 +223,22 @@
     <li><b>harness 六场景实测 ALL PASS</b>：全量补齐 4/0、无变化跳过、差异更新 2/0（新内容落地）、移除清理 0/1、玩家自放文件保留、玩家改动被包覆盖。harness 顺带抓出一个真 bug：快路径只比内容不比键集合，会漏掉「包内删了文件但本地还留着」的清理——已修（键集合一致 + 内容一致双条件）；</li>
     <li><b>同步目标与帮助页同源</b>：<code>&lt;PackRoot&gt;\Document</code>（<code>HelpView.ManualDir</code> 同一个解析），装完更新侧栏「帮助」立即读到新版手册；</li>
     <li><b>发布</b>：v1.0.202701010609（id 505871046，70,903,239 B，一次上传 state=uploaded，digest 与本地一致），sha256 <code>fbd814ed…</code>，ProductVersion <code>1.0.202701010609+e207da7</code>；2344 Release+tag 已删线上仅存 0609；两处整合包 exe 替换 SHA 一致；gh-proxy 镜像 MZ 头终验通过。</li>
+  </ul>
+</div>
+
+<h2><span class="no">06g</span>追加：BUG 页版本横幅 + 落后拦截 + 全局弹窗边线（0815 版）</h2>
+<div class="card">
+  <ul>
+    <li><b>版本横幅</b>（老大要求1）：BUG 提交页顶部新增醒目横幅，四项并排——本机核心版本 / GitHub 最新核心版本 / 本机启动器版本 / GitHub 最新启动器版本；核心落后时整条转警示色（琥珀底 + 警示边）并显示提示行；</li>
+    <li><b>落后拦截</b>：本机核心日期 &lt; GitHub 最新核心包日期（yyyyMMdd 比较）时——玩家一开始输入就弹<b>一次</b>主题配色确认框「你的版本没有更新到最新版，你确定需要填写BUG信息吗？」（复用自绘 ThemeDialog，与主题同色）：
+      <ul>
+        <li>点「确定」→ 可继续填写，提交标题自动加 <code>【玩家版本落后于主版本】</code>，本机提交记录同步带前缀；</li>
+        <li>点「取消」→ 三个输入框整体锁定（拒绝提交 BUG），已输入内容清空，提交/打包按钮灰掉；</li>
+        <li>弹窗只弹一次（本次会话内不再重复打扰）；版本不落后时完全不弹。</li>
+      </ul></li>
+    <li><b>全局弹窗边线</b>（老大要求2）：新增 <code>Services/PopupBorder</code>——所有系统边框弹窗 Loaded 时内容包进 1px 主题亮青（AccentText）边线，叠在主窗口上一眼能分辨；主窗口与 WindowStyle=None 的自绘弹窗（已自带边线）排除；ThemeDialog 的 CardBorder 同步换成 AccentText；</li>
+    <li><b>harness 17 断言 ALL PASS</b>：不落后不弹框 / 确定后可填 / 取消后锁定+清空+不可提交 / 只弹一次 / 弹窗包边+主窗口排除+None 排除 / BUG 页四项横幅渲染。踩坑实录：①包边时直接赋 Child 抛「已是另一个元素的逻辑子元素」→ 先 <code>w.Content=null</code> 再包；②harness 首次运行弹出可见窗口到老大桌面（被老大抓包）→ 改为屏幕外窗口 + 手动 raise Loaded + RenderTargetBitmap 纯布局渲染，全程桌面零打扰；③F 场景 XamlParseException 定位到 BoolVis 转换器在 App.xaml 不在 SciFi.xaml（harness 需手动补挂，真应用无恙）；</li>
+    <li><b>发布</b>：v1.0.202701010815（id 505957041，70,905,874 B，一次上传 state=uploaded digest 一致），sha256 <code>f311b289…</code>，ProductVersion <code>1.0.202701010815+ae0c356</code>；0609 Release+tag 已删线上仅存 0815；两处整合包替换 SHA 一致；gh-proxy MZ 终验通过。</li>
   </ul>
 </div>
 
