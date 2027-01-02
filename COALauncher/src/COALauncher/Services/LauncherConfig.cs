@@ -256,6 +256,23 @@ public sealed class RepackSettings
     public string CoreVersion { get; set; } = "";
     public string Edition { get; set; } = "";
 
+    //By leewheel 20270102 核心版本唯一权威源：任何地方刷新后广播，顶栏/首页副标题/首页卡片/设置页/BUG页同步更新
+    public static event Action? Changed;
+
+    /// <summary>重新读取 worldserver.exe 实际更新时间并同步到全局 Repack.CoreVersion，然后广播变更。</summary>
+    public static string RefreshCurrent(string serverDir)
+    {
+        var s = Load(serverDir);
+        var cur = AppServices.Current?.Repack;
+        if (cur != null && !string.IsNullOrWhiteSpace(s.CoreVersion))
+            cur.CoreVersion = s.CoreVersion;
+        var d = System.Windows.Application.Current?.Dispatcher;
+        if (d != null && !d.CheckAccess()) d.BeginInvoke(new Action(() => Changed?.Invoke()));
+        else Changed?.Invoke();
+        return cur?.CoreVersion ?? s.CoreVersion;
+    }
+    //End By leewheel
+
     public static RepackSettings Load(string serverDir)
     {
         var file = Path.Combine(serverDir ?? "", "Settings", "repack.json");

@@ -50,6 +50,8 @@ public sealed class SettingsViewModel : PageViewModel
         SelectThemeCommand = new RelayCommand(param => SelectTheme(param as ThemeOption));
         //End By leewheel
 
+        //By leewheel 20270102 核心版本变更时同步刷新设置页版本号
+        RepackSettings.Changed += () => OnPropertyChanged(nameof(VersionText));
         ApplyStartWithWindows(App.Settings.StartWithWindows); // 让注册表与设置一致
         LoadClock();
     }

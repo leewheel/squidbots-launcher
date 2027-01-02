@@ -201,9 +201,10 @@ public sealed class MainViewModel : ObservableObject
     public string VersionText => $"启动器 {App.AppVersion}   ·   核心 {(!string.IsNullOrWhiteSpace(App.Repack.CoreVersion) ? App.Repack.CoreVersion : "未知")}";
 
     //By leewheel 20261227 核心文件更新后刷新顶部「核心」版本显示，避免标题栏一直停在旧值/占位值
+    //By leewheel 20270102 统一走 RepackSettings.RefreshCurrent，广播给首页/设置/BUG 页，消除三处显示不一致
     public void RefreshCoreVersionText()
     {
-        try { App.Repack.CoreVersion = RepackSettings.Load(App.Paths.ServerDir).CoreVersion; } catch { }
+        try { RepackSettings.RefreshCurrent(App.Paths.ServerDir); } catch { }
         OnPropertyChanged(nameof(VersionText));
     }
     //End By leewheel

@@ -48,6 +48,8 @@ public sealed class PlayViewModel : PageViewModel
         OpenNetworkCommand = new RelayCommand(() => { _main.SelectedTab = "server"; _main.ServerPage.SubTab = "network"; });
         RefreshCoreCommand = new AsyncCommand(async () => { await RefreshClientAsync(); RefreshCoreInfo(); }, () => !IsBusy);
 
+        //By leewheel 20270102 核心版本全局联动：顶栏/首页副标题/核心卡片同源同步
+        RepackSettings.Changed += OnCoreVersionChanged;
         RefreshCoreInfo();
         _ = RefreshClientAsync();
         //By leewheel 20261225 首页已删「补丁说明」「世界服日志」「客户端工具」三块（老大：首页太长、更新说明不要、日志别到处放），
@@ -136,20 +138,27 @@ public sealed class PlayViewModel : PageViewModel
         return label + mem;
     }
 
+    private void OnCoreVersionChanged()
+    {
+        void Apply()
+        {
+            var core = App.Repack?.CoreVersion;
+            CoreUpdated = string.IsNullOrWhiteSpace(core) ? "没有找到 worldserver.exe" : $"已更新 {core}";
+            OnPropertyChanged(nameof(VersionLine));
+            OnPropertyChanged(nameof(CoreLine));
+        }
+        var d = System.Windows.Application.Current?.Dispatcher;
+        if (d == null || d.CheckAccess()) Apply();
+        else d.BeginInvoke(new Action(Apply));
+    }
+
     private void RefreshCoreInfo()
     {
-        try
-        {
-            var exe = System.IO.Path.Combine(App.Paths.ServerDir, "worldserver.exe");
-            CoreUpdated = System.IO.File.Exists(exe) ? $"已更新 {System.IO.File.GetLastWriteTime(exe):yyyy.MM.dd}" : "没有找到 worldserver.exe";
-        }
-        catch { CoreUpdated = "读取失败"; }
-
+        //By leewheel 20270102 统一取 RepackSettings.RefreshCurrent（worldserver.exe 实际更新时间），
+        // 由 Changed 事件同步刷新 CoreUpdated / VersionLine / CoreLine，杜绝与顶栏版本不一致
+        _main.RefreshCoreVersionText();
         var version = App.Dashboard?.Version;
         BotsVersion = string.IsNullOrWhiteSpace(version) ? "核心已内置" : $"核心已内置 v{version}";
-        //By leewheel 20261227 同步刷新标题栏与首页副标题的核心版本，确保与「核心 已更新 …」卡片一致
-        _main.RefreshCoreVersionText();
-        //End By leewheel
     }
 
     // ---------------------------------------------------------------- 世界服日志
@@ -227,7 +236,12 @@ public sealed class PlayViewModel : PageViewModel
                 App.Log.Info("首页在线读数自动刷新失败（下次自动重试）：" + ex.Message);
             }
         }
-        finally { Interlocked.Exchange(ref _liveBusyFlag, 0); }
+        finally
+        {
+            Interlocked.Exchange(ref _liveBusyFlag, 0);
+            //By leewheel 20270102 运行期间核心 exe 被更新包替换后，10 秒内自动同步全 UI 核心版本号
+            try { RepackSettings.RefreshCurrent(App.Paths.ServerDir); } catch { }
+        }
     }
     //End By leewheel
 
