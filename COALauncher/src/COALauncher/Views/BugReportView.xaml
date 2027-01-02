@@ -84,15 +84,66 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Margin="0,0,16,0">
-          <TextBlock Text="BUG 提交" Style="{StaticResource H1}"/>
-          <TextBlock Text="带上环境信息和日志，管理员才能定位问题。提交后按 QQ 号联系你。" Style="{StaticResource Small}"
+        <Grid Grid.Column="0" Margin="0,0,16,0">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="BUG 提交" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+          <!--By leewheel 20270102 老大要求：标题右侧醒目七彩流光提示必须先更新到最新版再提交，否则忽略-->
+          <Border Grid.Column="1" Margin="20,0,0,0" Padding="10,5" CornerRadius="5" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Background="#26FFD79A" BorderBrush="{DynamicResource WarnText}" BorderThickness="1">
+            <Grid>
+              <Grid.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                  <BeginStoryboard>
+                    <Storyboard RepeatBehavior="Forever">
+                      <DoubleAnimation Storyboard.TargetName="BugRainbowShift" Storyboard.TargetProperty="X"
+                                       From="0" To="-1" Duration="0:0:3.2" RepeatBehavior="Forever"/>
+                      <DoubleAnimation Storyboard.TargetName="BugRainbowGlow" Storyboard.TargetProperty="BlurRadius"
+                                       From="6" To="16" AutoReverse="True" Duration="0:0:0.75" RepeatBehavior="Forever"/>
+                      <ColorAnimation Storyboard.TargetName="BugRainbowGlow" Storyboard.TargetProperty="Color"
+                                      From="#FF6BE6FC" To="#FFFF7AC4" AutoReverse="True" Duration="0:0:1.35" RepeatBehavior="Forever"/>
+                      <DoubleAnimation Storyboard.TargetName="BugRainbowFlash" Storyboard.TargetProperty="Opacity"
+                                       From="0.78" To="1" AutoReverse="True" Duration="0:0:0.6" RepeatBehavior="Forever"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </EventTrigger>
+              </Grid.Triggers>
+              <TextBlock x:Name="BugRainbowFlash" Text="请确认你已经更新到最新版再提交BUG，否则你的提交将被忽略！"
+                         FontSize="{DynamicResource NoteS12}" FontWeight="Bold" TextWrapping="Wrap">
+                <TextBlock.Foreground>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
+                    <LinearGradientBrush.RelativeTransform>
+                      <TranslateTransform x:Name="BugRainbowShift" X="0" Y="0"/>
+                    </LinearGradientBrush.RelativeTransform>
+                    <GradientStop Color="#FF5AA9FF" Offset="0"/>
+                    <GradientStop Color="#FF6BE6FC" Offset="0.16"/>
+                    <GradientStop Color="#FF7CFFB2" Offset="0.33"/>
+                    <GradientStop Color="#FFFFE66B" Offset="0.5"/>
+                    <GradientStop Color="#FFFF8AC4" Offset="0.67"/>
+                    <GradientStop Color="#FFC27BFF" Offset="0.84"/>
+                    <GradientStop Color="#FF5AA9FF" Offset="1"/>
+                  </LinearGradientBrush>
+                </TextBlock.Foreground>
+                <TextBlock.Effect>
+                  <DropShadowEffect x:Name="BugRainbowGlow" Color="#FF6BE6FC" BlurRadius="8" ShadowDepth="0" Opacity="0.95" RenderingBias="Performance"/>
+                </TextBlock.Effect>
+              </TextBlock>
+            </Grid>
+          </Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="带上环境信息和日志，管理员才能定位问题。提交后按 QQ 号联系你。" Style="{StaticResource Small}"
                      FontSize="{DynamicResource NoteS11_5}" Margin="0,5,0,0"/>
           <!--By leewheel 20261229 展示提交时自动附带的启动器/核心/机器人版本-->
-          <TextBlock Text="{Binding AutoAttachText}" Style="{StaticResource Small}"
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AutoAttachText}" Style="{StaticResource Small}"
                      FontSize="{DynamicResource NoteS11}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
           <!--End By leewheel-->
-        </StackPanel>
+        </Grid>
         <Button Grid.Column="1" Content="看看会附上什么环境信息" Style="{StaticResource BtnGhost}" VerticalAlignment="Center" Command="{Binding EnvPreviewCommand}"/>
       </Grid>
 
@@ -108,7 +159,7 @@
         </StackPanel>
         <StackPanel Grid.Column="1">
           <TextBlock Text="一句话标题（必填）" Style="{StaticResource Small}" Margin="0,0,0,6"/>
-          <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键开服后界面卡住"
+          <TextBox Style="{StaticResource Input}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Height="34" Tag="一句话说清楚问题，例如：点一键启动服务器后界面卡住"
                    IsEnabled="{Binding InputsOpen}"/>
         </StackPanel>
       </Grid>

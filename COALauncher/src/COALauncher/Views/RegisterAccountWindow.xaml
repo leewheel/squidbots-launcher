@@ -26,7 +26,7 @@
         <Border Background="{DynamicResource WarnPanelBg}" BorderBrush="{DynamicResource WarnPanelBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12">
           <StackPanel>
             <TextBlock Text="世界服还没有运行，暂时不能建号" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"/>
-            <TextBlock Text="建号命令要由正在运行的世界服写进数据库。点下方「一键开服」，等服务器就绪后再打开注册窗口。"
+            <TextBlock Text="建号命令要由正在运行的世界服写进数据库。点下方「一键启动服务器」，等服务器就绪后再打开注册窗口。"
                        Style="{StaticResource Body}" FontSize="{DynamicResource NoteS12_5}" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
         </Border>
@@ -98,7 +98,7 @@
       <Button Grid.Column="0" Content="去账号页改密码" Style="{StaticResource LinkBtn}" HorizontalAlignment="Left"
               VerticalAlignment="Center" Click="OnGoAccountsClick"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
-        <Button x:Name="StartServerBtn" Content="一键开服" Style="{StaticResource BtnPrimary}" MinWidth="110" Height="36"
+        <Button x:Name="StartServerBtn" Content="一键启动服务器" Style="{StaticResource BtnPrimary}" MinWidth="110" Height="36"
                 Margin="0,0,10,0" Visibility="Collapsed" Click="OnStartServerClick"/>
         <Button x:Name="CreateBtn" Content="创建账号" Style="{StaticResource BtnPrimary}" MinWidth="110" Height="36"
                 Margin="0,0,10,0" Visibility="Collapsed" Click="OnCreateClick"/>

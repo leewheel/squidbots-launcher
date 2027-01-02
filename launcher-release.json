@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202701021028",
-  "title": "COA-LAUNCHER-1.0.202701021028",
-  "tag": "v1.0.202701021028",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701021028/CoA-Launcher-1.0.202701021028.exe",
-  "asset": "CoA-Launcher-1.0.202701021028.exe",
-  "size": 70917886,
-  "sha256": "03ba573f35f0068eedcf55cdcdb0321ae256381bb0a7b3cc0272b760078e9c61",
-  "notes": "本次更新（1.0.202701021028）\n\n1. 更新下载新增 HuggingFace 国内镜像（hf-mirror.com）通道：与 GitHub 官方资产同名、同 SHA256，自动测速择优，不再被单一线路卡住；启动器自更新同样双通道。\n2. 12.27 基础大包缺失时改为琥珀色轻提示，并提供「去百度网盘下载 / 复制链接」直达按钮（提取码 coa2），不再标红阻断。\n3. 更新页顶部说明同步双通道规则。\n\nCoA-Launcher-1.0.202701021028.exe sha256=03ba573f35f0068eedcf55cdcdb0321ae256381bb0a7b3cc0272b760078e9c61\n",
-  "at": "2027-01-02T02:30:00Z"
+  "version": "1.0.202701022055",
+  "title": "COA-LAUNCHER-1.0.202701022055",
+  "tag": "v1.0.202701022055",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701022055/CoA-Launcher-1.0.202701022055.exe",
+  "asset": "CoA-Launcher-1.0.202701022055.exe",
+  "size": 70918780,
+  "sha256": "c61b24680f8481c101e61879f12a3fb05f0550157478fbcd564a95b64e45ea20",
+  "notes": "本次更新（1.0.202701022055）\n\n1. 首页提示文案统一：把「一键开服」改为与按钮一致的「一键启动服务器」。\n2. 顶栏新增七彩流光醒目警示「请勿修改本整合包内的目录结构」。\n3. BUG 提交页标题右侧新增七彩流光醒目提示「请确认你已经更新到最新版再提交BUG，否则你的提交将被忽略！」。\n\nCoA-Launcher-1.0.202701022055.exe sha256=c61b24680f8481c101e61879f12a3fb05f0550157478fbcd564a95b64e45ea20\n",
+  "at": "2027-01-02T12:59:00Z"
 }

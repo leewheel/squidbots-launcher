@@ -299,7 +299,7 @@ public sealed class PlayViewModel : PageViewModel
     public string PlayButtonText => IsGameRunningNow() ? "游戏运行中" : "开始游戏";
     public string PlayButtonHint => IsGameRunningNow()
         ? "游戏客户端正在运行中（点按只查看提示，不会重复开第二个客户端）"
-        : IsServerRunning ? "启动游戏客户端进入游戏" : "服务器还没开：点一下会先帮你一键开服，起来后自动进游戏";
+        : IsServerRunning ? "启动游戏客户端进入游戏" : "服务器还没开：点一下会先帮你一键启动服务器，起来后自动进游戏";
     //End By leewheel
 
     // ---------------------------------------------------------------- 展示文本
@@ -322,7 +322,7 @@ public sealed class PlayViewModel : PageViewModel
     private string _realmlistState = "—";
     public string RealmlistState { get => _realmlistState; private set => Set(ref _realmlistState, value); }
 
-    private string _playHint = "点「一键开服」，等世界服初始化完成后就能进游戏。";
+    private string _playHint = "点「一键启动服务器」，等世界服初始化完成后就能进游戏。";
     public string PlayHint { get => _playHint; private set => Set(ref _playHint, value); }
 
     public ICommand LaunchCommand { get; }
@@ -382,14 +382,14 @@ public sealed class PlayViewModel : PageViewModel
         PlayHint = serverReady
             ? "服务器已就绪，点「开始游戏」就能玩。"
             : anyWorldUp ? "正在做开服前准备：登录服与数据库就绪后即可进入游戏。"
-            : running == 0 ? "服务器没有启动：点「一键开服」。" : "有服务还没起来，去「服务端」页看看哪一项不对。";
+            : running == 0 ? "服务器没有启动：点「一键启动服务器」。" : "有服务还没起来，去「服务端」页看看哪一项不对。";
 
         IsServerRunning = anyWorldUp;
         ServerLine = IsServerRunning
             ? (liveRealm != null && !worldUp
                 ? $"服务器运行中（{liveRealm.Name}）。玩家连接 127.0.0.1:{liveRealm.WorldPort}。"
                 : $"服务器运行中{(liveRealm == null ? "" : $"（含 {liveRealm.Name}）")}。玩家连接 127.0.0.1。")
-            : running > 0 ? "部分服务在运行：世界服还没起来，进不去游戏。" : "服务器已停止。点「一键开服」就能玩。";
+            : running > 0 ? "部分服务在运行：世界服还没起来，进不去游戏。" : "服务器已停止。点「一键启动服务器」就能玩。";
         RealmPill = liveRealm == null
             ? "国度 未启动"
             : $"{liveRealm.Name}{(string.IsNullOrWhiteSpace(liveRealm.MemoryText) ? "" : "  " + liveRealm.MemoryText)}";
@@ -518,7 +518,7 @@ public sealed class PlayViewModel : PageViewModel
         UpdateSummary();
         if (!IsServerRunning)
         {
-            Ui.Toast("服务器还没开，先帮你一键开服，服务器起来后自动进游戏…", "info");
+            Ui.Toast("服务器还没开，先帮你一键启动服务器，服务器起来后自动进游戏…", "info");
             var startProgress = new Progress<string>(m => Ui.Toast(m, "info"));
             await Task.Run(() => App.Server.StartAllAsync(startProgress, includeMainWorld: true));
             await _main.RefreshAsync(true);
