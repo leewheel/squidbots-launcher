@@ -25,10 +25,21 @@
           <TextBlock Text="启动器 · 国度 · 职业 · 玩法 · 世界探索 · 小助手 —— 全都在这一页" FontSize="{DynamicResource NoteS12}"
                      Foreground="{DynamicResource TextSoft}" VerticalAlignment="Center" Margin="14,0,0,0"/>
         </StackPanel>
+        <!--By leewheel 20270102 bug_help：取消「在浏览器打开 / 打开手册目录」，改为手册全文搜索-->
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="在浏览器打开" Style="{StaticResource BtnGhost}" Margin="0,0,8,0" Click="OnOpenBrowser"/>
-          <Button Content="打开手册目录" Style="{StaticResource LinkBtn}" Click="OnOpenFolder"/>
+          <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                     Foreground="{DynamicResource AccentText}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <TextBox x:Name="SearchBox" Style="{StaticResource Input}" Width="260" Height="34" MinHeight="34"
+                   Tag="搜索手册内容…" FontSize="12" Padding="8,6" VerticalAlignment="Center"
+                   TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown"/>
+          <TextBlock x:Name="SearchCount" Text="" FontSize="11" Foreground="{DynamicResource Muted}"
+                     VerticalAlignment="Center" MinWidth="62" TextAlignment="Right" Margin="8,0,4,0"/>
+          <Button Content="‹" Style="{StaticResource BtnGhost}" Width="26" Height="28" Padding="0"
+                  FontSize="15" ToolTip="上一个匹配" Click="OnPrevHit" Margin="0,0,4,0"/>
+          <Button Content="›" Style="{StaticResource BtnGhost}" Width="26" Height="28" Padding="0"
+                  FontSize="15" ToolTip="下一个匹配" Click="OnNextHit"/>
         </StackPanel>
+        <!--End By leewheel-->
       </Grid>
     </Border>
 
