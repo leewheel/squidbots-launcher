@@ -108,6 +108,10 @@ public sealed class ReleaseStatus
     public string CurrentSourceText { get; set; } = "";
     public string BasisText { get; set; } = "";      //By leewheel 20261224 完整判定依据（给玩家在界面上核对）
     public List<string> IgnoredVersions { get; set; } = new();
+    //By leewheel 20270102 12.27 底包缺失时的轻提示（琥珀色卡片 + 百度网盘直达，不阻断玩家继续玩）
+    public string BasePackageHint { get; set; } = "";
+    public string BasePackageBaiduUrl { get; set; } = "";
+    public bool HasBasePackageHint => !string.IsNullOrWhiteSpace(BasePackageHint);
 
     //By leewheel 20261214 强制更新：远端 force-update.json 与本包 RELEASE.json 取更严的那个
     public string ForceMinVersion { get; set; } = "";
@@ -141,6 +145,12 @@ public static class ReleaseUpdate
     public const string BaseAssetName = "CoA-Update-2026.12.27-full.zip";
     public const string BaseAssetSha256 = "c42103cac3c866b8768ba4bb79c7524224a76570b23ec1e6814a330f55dbc1b9";
     public const long BaseAssetSize = 1586352305L;
+    //By leewheel 20270102 GitHub 撤下 12.27 底包资产后，百度网盘备用下载地址（与 BaseAssetSize/BaseAssetSha256 同一份文件）
+    public const string BasePackageBaiduUrl = "https://pan.baidu.com/s/15QgP4w289ng_pCdjppy54Q?pwd=coa2";
+    public const string BasePackageHintText =
+        "本机尚未完整安装 12.27 基础大包，GitHub 上已无官方底包下载资产。" +
+        "可前往百度网盘下载 CoA-Update-2026.12.27-full.zip（提取码 coa2），再用「安装本地更新包 (zip)」安装；" +
+        "也可在线从 HuggingFace 镜像自动获取。安装底包后即可正常更新到当日最新包。";
     // 12.27 底包中不会被 12.28 增量覆盖的稳定文件；全部逐字节匹配才可在缺少凭据时补认“已完整落地”。
     public static readonly (string Relative, string Sha256)[] BaseInstallSentinels =
     {
@@ -1191,7 +1201,11 @@ public sealed class UpdateService
             var baseVerified = HasBasePackageVerified();
             var baseRelease = releases.FirstOrDefault(r => IsBasePackage(r) && r.HasZip);
             if (!baseVerified && baseRelease == null)
-                status.Error = "本机尚未完整安装 12.27 基础大包，但 GitHub 上未找到官方底包下载资产，已停止更新判断。";
+            {
+                //By leewheel 20270102 改轻提示：不再标红报错阻断，给百度网盘直达与操作指引
+                status.BasePackageHint = ReleaseUpdate.BasePackageHintText;
+                status.BasePackageBaiduUrl = ReleaseUpdate.BasePackageBaiduUrl;
+            }
             else if (status.Latest == null)
                 status.Error = "GitHub 上未找到当日累计全量包下载资产，已停止更新判断。";
 
@@ -1440,7 +1454,8 @@ public sealed class UpdateService
             if (baseRel == null)
                 throw new InvalidOperationException(
                     "检测到本机尚未成功安装 12.27 基础大包。为防止文件与数据库版本错位，必须先装基础大包再装后续增量包；\n" +
-                    "但当前未能从 GitHub 获取 12.27 基础大包（" + ReleaseUpdate.BaseAssetName + "）的下载信息，已中止本次增量安装。请检查网络后重试。");
+                    "但当前未能从 GitHub 获取 12.27 基础大包（" + ReleaseUpdate.BaseAssetName + "）的下载信息，已中止本次增量安装。\n" +
+                    "请到百度网盘下载 12.27 基础大包：" + ReleaseUpdate.BasePackageBaiduUrl + "（提取码 coa2），下载后用「安装本地更新包 (zip)」安装。");
             clean.RemoveAll(IsBasePackage);
             clean.Insert(0, baseRel);
             _log.Info("大包门禁：未检测到 12.27 大包真实安装凭据，已强制将基础大包排在队列首位（共 " + clean.Count + " 个包）");
@@ -2600,7 +2615,7 @@ public sealed class UpdateService
                 var releases = await ListReleasesAsync(100, token).ConfigureAwait(false);
                 var baseRel = releases.FirstOrDefault(IsBasePackage);
                 if (baseRel == null)
-                    throw new InvalidOperationException("安装本地增量包前必须先安装 12.27 基础大包，但当前无法从 GitHub 获取大包信息，已中止。请检查网络后重试。");
+                    throw new InvalidOperationException("安装本地增量包前必须先安装 12.27 基础大包，但当前无法从 GitHub 获取大包信息，已中止。\n请到百度网盘下载 12.27 基础大包：" + ReleaseUpdate.BasePackageBaiduUrl + "（提取码 coa2），下载后用「安装本地更新包 (zip)」安装。");
                 await InstallQueueAsync(new List<ReleaseInfo> { baseRel }, progress, token).ConfigureAwait(false);
             }
             EnsureServerNotRunning("安装本地更新包");

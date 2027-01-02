@@ -1,7 +1,7 @@
 //By leewheel 20261224 更新页（全面对齐原版 release:check / release:apply / release:applyAll / release:localZip /
 //  release:forceRemote / release:rollback / launcher:check / launcher:install）：
 //  · 只认启动器 exe 同级 Server 目录这一棵树（相对路径，绝不串别的绝对目录）；
-//  · 全部 GitHub 官方直连，不走系统代理、不用任何反代镜像链接；
+//  · 版本清单认 GitHub 官方，下载通道并发测速择优（GitHub / HuggingFace 国内镜像 / 反代），统一按官方 SHA256 强校验；
 //  · 检查更新（整合包）与检测启动器更新职责分开，不重复；强制重装到指定版本真实可用；回滚真实恢复并撤销更新记录。
 using System;
 using System.Collections.Generic;
@@ -42,6 +42,9 @@ public sealed class UpdateViewModel : PageViewModel
         OpenDownloadFolderCommand = new RelayCommand(() => Ui.OpenFolder(App.Update.DownloadCacheRoot));
         //By leewheel 20261228 更新说明一键复制，方便玩家把更新文档发给别人或留存
         CopyNotesCommand = new RelayCommand(CopyNotes, () => CanCopyNotes);
+        //By leewheel 20270102 12.27 底包缺失时的百度网盘轻提示操作
+        OpenBasePackageBaiduCommand = new RelayCommand(() => OpenUrl(BasePackageBaiduUrl), () => HasBasePackageHint);
+        CopyBasePackageLinkCommand = new RelayCommand(CopyBasePackageLink, () => HasBasePackageHint);
         //End By leewheel
 
         //By leewheel 20261224 启动器自更新：检查（launcher:check）与执行换手（launcher:install）
@@ -259,6 +262,8 @@ public sealed class UpdateViewModel : PageViewModel
     public ICommand OpenDownloadFolderCommand { get; }
     //By leewheel 20261228 更新说明一键复制命令
     public ICommand CopyNotesCommand { get; }
+    public ICommand OpenBasePackageBaiduCommand { get; }
+    public ICommand CopyBasePackageLinkCommand { get; }
     //End By leewheel
 
     // ---------------------------------------------------------------- 版本信息
@@ -333,6 +338,11 @@ public sealed class UpdateViewModel : PageViewModel
     private string _error = "";
     public string Error { get => _error; private set { if (Set(ref _error, value)) Raise(nameof(HasError)); } }
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
+
+    private string _basePackageHint = "";
+    public string BasePackageHint { get => _basePackageHint; private set { if (Set(ref _basePackageHint, value)) Raise(nameof(HasBasePackageHint)); } }
+    public string BasePackageBaiduUrl { get; private set; } = "";
+    public bool HasBasePackageHint => !string.IsNullOrWhiteSpace(BasePackageHint);
 
     private string _forceReason = "";
     public string ForceReason { get => _forceReason; private set { if (Set(ref _forceReason, value)) Raise(nameof(HasForce)); } }
@@ -439,6 +449,8 @@ public sealed class UpdateViewModel : PageViewModel
         IsBusy = true;
         if (!silent) StatusText = "正在从 GitHub 官方直连检查更新…";
         Error = "";
+        BasePackageHint = "";
+        BasePackageBaiduUrl = "";
         try
         {
             _status = await App.Update.CheckAsync();
@@ -461,10 +473,14 @@ public sealed class UpdateViewModel : PageViewModel
             BasisText = string.IsNullOrWhiteSpace(_status.BasisText)
                 ? (_status.Error.Length > 0 ? "检查失败原因：" + _status.Error : "")
                 : _status.BasisText + "\n（模拟器目录：" + TargetDirText + "）";
-            StatusText = _status.Error.Length > 0
-                ? _status.Error
-                : (_status.Pending.Count == 0 ? "已经是最新版本。" : $"发现 {_status.Pending.Count} 个更新包待安装。");
+            StatusText = _status.BasePackageHint.Length > 0
+                ? "12.27 基础大包尚未安装，可按下方提示从百度网盘下载。"
+                : (_status.Error.Length > 0
+                    ? _status.Error
+                    : (_status.Pending.Count == 0 ? "已经是最新版本。" : $"发现 {_status.Pending.Count} 个更新包待安装。"));
             Error = _status.Error;
+            BasePackageHint = _status.BasePackageHint;
+            BasePackageBaiduUrl = _status.BasePackageBaiduUrl;
             Raise(nameof(PendingCountText));
             Raise(nameof(PendingButtonText));
             CommandManager.InvalidateRequerySuggested();
@@ -752,6 +768,20 @@ public sealed class UpdateViewModel : PageViewModel
             IsBusy = false;
             LoadLocal();
             await CheckAsync(true);
+        }
+    }
+
+    private void CopyBasePackageLink()
+    {
+        if (!HasBasePackageHint) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(BasePackageBaiduUrl);
+            Ui.Toast("12.27 基础大包百度网盘链接已复制（提取码 coa2）。", "ok");
+        }
+        catch (Exception ex)
+        {
+            Ui.Toast("复制到剪贴板失败：" + ex.Message, "warn");
         }
     }
 

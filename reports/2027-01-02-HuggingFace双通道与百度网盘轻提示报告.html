@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HuggingFace 双通道 + 百度网盘轻提示 · 2027-01-02 工作报告</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg2: #161b22; --card: #1a2230; --line: #2a3444;
+    --fg: #e6edf3; --soft: #9aa7b8; --acc: #6be6fc; --acc2: #22c7e0;
+    --ok: #4caf7d; --warn: #e0a34e; --mono: 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.75 "Microsoft YaHei", "PingFang SC", sans-serif; padding: 40px 20px 80px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-left: 4px solid var(--acc2); padding: 8px 0 8px 20px; margin-bottom: 36px; }
+  header h1 { font-size: 26px; letter-spacing: 1px; }
+  header .sub { color: var(--soft); font-size: 13px; margin-top: 6px; }
+  h2 { font-size: 19px; margin: 42px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--acc); }
+  h2 .no { color: var(--soft); font-size: 13px; margin-right: 10px; font-family: var(--mono); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+  .verdict { border-left: 4px solid var(--ok); background: rgba(76,175,125,.08); }
+  .verdict strong { color: var(--ok); }
+  .warnbox { border-left: 4px solid var(--warn); background: rgba(224,163,78,.08); }
+  .warnbox strong { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th { background: var(--bg2); color: var(--soft); text-align: left; padding: 9px 12px; border: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+  td { padding: 9px 12px; border: 1px solid var(--line); vertical-align: top; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--bg2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; word-break: break-all; }
+  ul, ol { padding-left: 22px; margin: 8px 0; }
+  li { margin: 5px 0; }
+  .muted { color: var(--soft); font-size: 13px; }
+  .num { font-family: var(--mono); color: var(--acc); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>HuggingFace 双通道 + 百度网盘轻提示 · 2027-01-02 工作报告</h1>
+  <div class="sub">最新版本：1.0.202701021028 · Release 507154801 · 线上仅保留最后一版</div>
+</header>
+
+<h2><span class="no">01</span>HuggingFace 双份部署（更新包 + 启动器 exe）</h2>
+<div class="card verdict">
+  <strong>结论：</strong>GitHub 官方 Release 与 HuggingFace 仓库 <code>leewheel/COA-UPDATE</code> 现各存一份同名、同字节、同 SHA256 的更新包与启动器 exe；国内走 <code>hf-mirror.com</code> 镜像，实测 Range 206 与 PK/MZ 文件头均通过。
+</div>
+<table>
+  <tr><th>资产</th><th>GitHub 官方</th><th>HuggingFace 同名文件</th><th>字节数 / SHA256</th></tr>
+  <tr>
+    <td>当日累计全量包</td>
+    <td><code>COA-UPDATE-202701020858 / CoA-Update-2027.01.02-all.zip</code></td>
+    <td><code>leewheel/COA-UPDATE/CoA-Update-2027.01.02-all.zip</code>（LFS）</td>
+    <td><span class="num">479,746,648 B</span><br><code>e7317793d8a6d403e77482b01d72ce386396da5efeb94d97af7e8468f741b59a</code></td>
+  </tr>
+  <tr>
+    <td>启动器 exe</td>
+    <td><code>v1.0.202701021028 / CoA-Launcher-1.0.202701021028.exe</code></td>
+    <td><code>leewheel/COA-UPDATE/CoA-Launcher-1.0.202701021028.exe</code>（LFS）</td>
+    <td><span class="num">70,917,886 B</span><br><code>03ba573f35f0068eedcf55cdcdb0321ae256381bb0a7b3cc0272b760078e9c61</code></td>
+  </tr>
+</table>
+<p class="muted">HF 仓库 <code>.gitattributes</code> 已补 <code>*.exe filter=lfs</code>；上传后逐项核验远端 <code>size</code> 与 LFS <code>oid</code>（oid 即 SHA256），两项全匹配才算成功，杜绝错包。</p>
+
+<h2><span class="no">02</span>Token 密文保存与一键同步规则</h2>
+<div class="card">
+  <strong>不再需要每次贴明文 Token。</strong>Token 用 Windows DPAPI（CurrentUser 作用域）加密后存于 <code>.workbuddy/secrets/hf-token.dpapi.txt</code>（384 字节密文，已 gitignore，明文未落盘、未进源码/配置）。
+</div>
+<p>同步工具：<code>tools/hf-upload.py</code>。每次发版按以下铁律执行，保证下载绝对不会搞错：</p>
+<ol>
+  <li><strong>日期目录自动定位</strong>：从 <code>G:\WOW-COA\update-packages\</code> 下按目录名倒序找最新日期目录中的 <code>CoA-Update-*-all.zip</code>，不写死日期。</li>
+  <li><strong>上传前强对齐</strong>：更新包与 GitHub <code>releases?per_page=1</code> 最新 zip 资产核对「文件名 + 字节数 + SHA256」；启动器 exe 与 <code>launcher-release.json</code> 核对「资产名 + 字节数 + SHA256」；三者任一不符立即中止，绝不上传错包。</li>
+  <li><strong>同名上传 + LFS</strong>：文件名与 GitHub 资产完全一致，HF LFS 存储。</li>
+  <li><strong>上传后核验</strong>：读远端 <code>size</code> 与 LFS <code>oid</code>，与本地 SHA256 比对，不匹配即报错。</li>
+</ol>
+<table>
+  <tr><th>场景</th><th>命令</th></tr>
+  <tr><td>轮换 Token（可选）</td><td><code>set HF_TOKEN=hf_xxx &amp;&amp; python tools/hf-upload.py --save-token</code></td></tr>
+  <tr><td>只同步当日更新包</td><td><code>python tools/hf-upload.py</code></td></tr>
+  <tr><td>只同步启动器 exe</td><td><code>python tools/hf-upload.py --launcher</code></td></tr>
+  <tr><td>更新包 + 启动器一起</td><td><code>python tools/hf-upload.py --all</code></td></tr>
+  <tr><td>检查密文与远端清单</td><td><code>python tools/hf-upload.py --check</code></td></tr>
+</table>
+
+<h2><span class="no">03</span>启动器下载通道改造</h2>
+<table>
+  <tr><th>文件</th><th>改动</th></tr>
+  <tr><td><code>Services/UpdateSources.cs</code></td><td>新增 <code>HfResolvePrefixes</code>（<code>hf-mirror.com</code> 优先，<code>huggingface.co</code> 兜底）；<code>AllowedMirrorHosts</code> 加入两域名；<code>BuildCandidates</code> 按官方资产文件名生成 HF 同名 URL，排在官方直链之后、gh-proxy 之前，共同参与并发测速择优，探测名额仍为 12</td></tr>
+  <tr><td><code>Services/UpdateService.cs</code></td><td>更新包与启动器自更新复用同一 <code>DownloadFastestAsync</code>，HF 通道自动生效；最终仍由原有字节数 + PK/MZ 文件头 + 官方 SHA256 三重强校验兜底，坏包直接删除</td></tr>
+  <tr><td><code>Views/UpdateView.xaml</code> / <code>ViewModels/UpdateViewModel.cs</code></td><td>顶部说明同步为「版本清单以 GitHub 官方为准，下载自动测速择优 GitHub / HuggingFace 国内镜像，并以官方 SHA256 强校验」</td></tr>
+</table>
+
+<h2><span class="no">04</span>12.27 基础大包百度网盘轻提示</h2>
+<div class="card warnbox">
+  <strong>问题场景：</strong>老玩家整合包（如 <code>coa-publish-20261215</code>）未装 12.27 底包，而 GitHub 已撤下底包资产，更新页原本红框报错「已停止更新判断」，玩家无路可走。
+</div>
+<p>已从百度网盘定位到官方底包 <code>CoA-Update-2026.12.27-full.zip</code>（1,586,352,305 B，与代码内 <code>BaseAssetSize</code> 逐字节一致），建立永久分享：</p>
+<ul>
+  <li>链接：<code>https://pan.baidu.com/s/15QgP4w289ng_pCdjppy54Q?pwd=coa2</code>（提取码 <code>coa2</code>）</li>
+  <li>界面：原来红框报错改为<strong>琥珀色轻提示卡</strong>，不再标红阻断；提供「去百度网盘下载」「复制链接」两个按钮，下载后用「安装本地更新包 (zip)」安装，SHA256 仍按官方底包值校验。</li>
+  <li>两处安装门禁异常文案也补上同一百度网盘链接，不再让玩家「检查网络后重试」撞死胡同。</li>
+</ul>
+<p class="muted">涉及文件：<code>Services/UpdateService.cs</code>、<code>ViewModels/UpdateViewModel.cs</code>、<code>Views/UpdateView.xaml</code>。</p>
+
+<h2><span class="no">05</span>验证与发版收口</h2>
+<table>
+  <tr><th>验证项</th><th>结果</th></tr>
+  <tr><td>离屏 harness（老玩家 20261215 假包场景，窗口屏幕外 + RenderTargetBitmap）</td><td><span class="num">ALL PASS</span>：候选顺序 5 项、无红框 Error、轻提示与百度网盘链接正确、两个按钮可用、当日包识别正常、离屏渲染成功</td></tr>
+  <tr><td>视觉核验</td><td>琥珀轻提示卡 + 深色按钮，与主题一致；说明文字随 <code>NoteS12</code>，按钮文字静态不变</td></tr>
+  <tr><td>HF 镜像实测</td><td>更新包 zip：<code>HTTP 206 / PK</code>；启动器 exe：<code>HTTP 206 / MZ</code>；远端 LFS oid 全部匹配</td></tr>
+  <tr><td>GitHub Release</td><td><code>v1.0.202701021028</code>（id <code>507154801</code>），资产 <code>state=uploaded</code> 且 digest 与本地一致；旧 <code>v1.0.202701021012</code> Release 与 tag 已删除，线上仅留最后一版</td></tr>
+  <tr><td>整合包替换</td><td>主包 <code>CoA启动器.exe</code> / <code>COALauncher.exe</code>、RECHECK 包 <code>COALauncher.exe</code> 全部替换为 1028 且 SHA256 一致；<code>launcher-release.json</code> 已指向 1028</td></tr>
+</table>
+
+<h2><span class="no">06</span>待你验证</h2>
+<ul>
+  <li>更新页点「检查更新」时，顶部状态应显示测速择优线路，下载速度不再被单一 GitHub 线路拖住。</li>
+  <li>启动器自更新同样从双通道择优下载，换手后版本为 <code>1.0.202701021028</code>。</li>
+  <li>老玩家包（无 12.27 底包凭据）打开更新页，应看到琥珀轻提示与「去百度网盘下载 / 复制链接」按钮，而非红框报错。</li>
+</ul>
+</div>
+</body>
+</html>

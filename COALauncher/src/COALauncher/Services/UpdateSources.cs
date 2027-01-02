@@ -116,11 +116,20 @@ internal static class UpdateSources
         "https://hub.gitmirror.com/",
     };
 
+    //By leewheel 20270102 HuggingFace 更新包仓库（hf-mirror.com 国内镜像优先，huggingface.co 兜底）：
+    //  与 GitHub Release 资产同名，走同一份 SHA256 强校验，仅作为传输加速通道，不改变版本判定。
+    public static readonly string[] HfResolvePrefixes =
+    {
+        "https://hf-mirror.com/leewheel/COA-UPDATE/resolve/main/",
+        "https://huggingface.co/leewheel/COA-UPDATE/resolve/main/",
+    };
+
     private static readonly HashSet<string> AllowedMirrorHosts = new(StringComparer.OrdinalIgnoreCase)
     {
         "gh-proxy.com", "cdn.gh-proxy.com", "gh-proxy.org", "ghfile.geekertao.top",
         "ghproxy.net", "ghfast.top", "ghproxy.cc", "gh.llkk.cc",
         "github.moeyy.xyz", "hub.gitmirror.com",
+        "hf-mirror.com", "huggingface.co",
     };
 
     public static bool IsOfficial(string url) =>
@@ -186,13 +195,25 @@ internal static class UpdateSources
     }
     //End By leewheel
 
-    /// <summary>生成候选下载地址：官方直链优先，随后前 4 个镜像 + 其余镜像（探测名额只取前 9 个）。</summary>
+    /// <summary>生成候选下载地址：官方直链优先，随后 HuggingFace 国内镜像 + 各 GitHub 反代镜像（并发测速择优）。</summary>
     public static List<string> BuildCandidates(string officialUrl, string sha256, int probeLimit = 12)
     {
         var list = new List<string>();
         if (!string.IsNullOrWhiteSpace(officialUrl)) list.Add(officialUrl);
         if (sha256?.Length == 64)
         {
+            //By leewheel 20270102 HF 同名资产前置：hf-mirror.com 国内稳定，优先于 gh-proxy 系参与测速
+            string fileName = null;
+            if (Uri.TryCreate(officialUrl, UriKind.Absolute, out var officialUri))
+                fileName = Path.GetFileName(officialUri.AbsolutePath);
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                foreach (var prefix in HfResolvePrefixes)
+                {
+                    var hfUrl = prefix + Uri.EscapeDataString(fileName);
+                    if (!list.Contains(hfUrl, StringComparer.OrdinalIgnoreCase)) list.Add(hfUrl);
+                }
+            }
             foreach (var m in Mirrors)
             {
                 // 镜像（反代）要求完整目标 URL：https://gh-proxy.com/https://github.com/<repo>/...

@@ -27,7 +27,7 @@
         <Button Content="检查更新（查服务端整合包）" Style="{StaticResource BtnPrimary}" HorizontalAlignment="Right" Padding="20,9" MinHeight="38"
                 Command="{Binding CheckCommand}" AutomationProperties.AutomationId="UpdateCheckBtn"/>
       </Grid>
-      <TextBlock Text="只检查和更新本启动器 exe 所在目录下的模拟器（相对路径，不看别处绝对路径）。所有请求直连 GitHub 官方，不走系统代理与任何反代镜像链接。"
+      <TextBlock Text="只检查和更新本启动器 exe 所在目录下的模拟器（相对路径，不看别处绝对路径）。版本清单以 GitHub 官方为准，下载自动测速择优 GitHub / HuggingFace 国内镜像，并以官方 SHA256 强校验。"
                  Style="{StaticResource Small}" Margin="0,6,0,10" TextWrapping="Wrap"/>
     </StackPanel>
 
@@ -100,6 +100,18 @@
               <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="{DynamicResource ErrorBg}" BorderBrush="{DynamicResource ErrorBorder}"
                       Visibility="{Binding HasError, Converter={StaticResource BoolVis}}">
                 <TextBlock Text="{Binding Error}" Foreground="{DynamicResource BadText}" FontSize="{DynamicResource NoteS12}" TextWrapping="Wrap"/>
+              </Border>
+              <!--By leewheel 20270102 12.27 底包缺失：改琥珀色轻提示 + 百度网盘直达，不标红阻断玩家-->
+              <Border Style="{StaticResource StripPanel}" Padding="10,8" Margin="0,10,0,0" Background="{DynamicResource WarnPanelBg}" BorderBrush="{DynamicResource WarnPanelBorder}"
+                      Visibility="{Binding HasBasePackageHint, Converter={StaticResource BoolVis}}">
+                <StackPanel>
+                  <TextBlock Text="12.27 基础大包备用下载" Foreground="{DynamicResource WarnText}" FontWeight="SemiBold" FontSize="{DynamicResource NoteS12}" Margin="0,0,0,4"/>
+                  <TextBlock Text="{Binding BasePackageHint}" Foreground="{DynamicResource WarnText}" FontSize="{DynamicResource NoteS12}" TextWrapping="Wrap"/>
+                  <WrapPanel Margin="0,8,0,0">
+                    <Button Content="去百度网盘下载" Style="{StaticResource Btn}" Padding="11,5" Command="{Binding OpenBasePackageBaiduCommand}" ToolTip="{Binding BasePackageBaiduUrl}"/>
+                    <Button Content="复制链接" Style="{StaticResource Btn}" Padding="11,5" Margin="8,0,0,0" Command="{Binding CopyBasePackageLinkCommand}"/>
+                  </WrapPanel>
+                </StackPanel>
               </Border>
 
               <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowProgress, Converter={StaticResource BoolVis}}">
