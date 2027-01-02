@@ -40,47 +40,6 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- 七彩流光警示：提醒玩家不要改动整合包目录结构，避免更新错位 -->
-        <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-          <Grid.Triggers>
-            <EventTrigger RoutedEvent="Loaded">
-              <BeginStoryboard>
-                <Storyboard RepeatBehavior="Forever">
-                  <DoubleAnimation Storyboard.TargetName="RainbowShift" Storyboard.TargetProperty="X"
-                                   From="0" To="-1" Duration="0:0:3.2" RepeatBehavior="Forever"/>
-                  <DoubleAnimation Storyboard.TargetName="RainbowGlow" Storyboard.TargetProperty="BlurRadius"
-                                   From="7" To="20" AutoReverse="True" Duration="0:0:0.75" RepeatBehavior="Forever"/>
-                  <ColorAnimation Storyboard.TargetName="RainbowGlow" Storyboard.TargetProperty="Color"
-                                  From="#FF6BE6FC" To="#FFFF7AC4" AutoReverse="True" Duration="0:0:1.35" RepeatBehavior="Forever"/>
-                  <DoubleAnimation Storyboard.TargetName="RainbowFlash" Storyboard.TargetProperty="Opacity"
-                                   From="0.78" To="1" AutoReverse="True" Duration="0:0:0.6" RepeatBehavior="Forever"/>
-                </Storyboard>
-              </BeginStoryboard>
-            </EventTrigger>
-          </Grid.Triggers>
-          <TextBlock x:Name="RainbowFlash" Text="请勿修改本整合包内的目录结构"
-                     FontFamily="{StaticResource UiFont}" FontSize="15" FontWeight="Bold"
-                     VerticalAlignment="Center" TextWrapping="NoWrap">
-            <TextBlock.Foreground>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0" SpreadMethod="Repeat">
-                <LinearGradientBrush.RelativeTransform>
-                  <TranslateTransform x:Name="RainbowShift" X="0" Y="0"/>
-                </LinearGradientBrush.RelativeTransform>
-                <GradientStop Color="#FF5AA9FF" Offset="0"/>
-                <GradientStop Color="#FF6BE6FC" Offset="0.16"/>
-                <GradientStop Color="#FF7CFFB2" Offset="0.33"/>
-                <GradientStop Color="#FFFFE66B" Offset="0.5"/>
-                <GradientStop Color="#FFFF8AC4" Offset="0.67"/>
-                <GradientStop Color="#FFC27BFF" Offset="0.84"/>
-                <GradientStop Color="#FF5AA9FF" Offset="1"/>
-              </LinearGradientBrush>
-            </TextBlock.Foreground>
-            <TextBlock.Effect>
-              <DropShadowEffect x:Name="RainbowGlow" Color="#FF6BE6FC" BlurRadius="8" ShadowDepth="0" Opacity="0.95" RenderingBias="Performance"/>
-            </TextBlock.Effect>
-          </TextBlock>
-        </Grid>
-
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <!--By leewheel 20261228 「BUG」按钮改为「问题提交」并使用霓虹灯管流光 + 扫描高光 + 呼吸辉光动态效果-->
           <Button Content="问题提交" Style="{StaticResource IssueSubmitBtn}" Command="{Binding ShowIssueSubmitBlockedCommand}"

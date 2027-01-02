@@ -1,11 +1,11 @@
 {
-  "version": "1.0.202701022055",
-  "title": "COA-LAUNCHER-1.0.202701022055",
-  "tag": "v1.0.202701022055",
-  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701022055/CoA-Launcher-1.0.202701022055.exe",
-  "asset": "CoA-Launcher-1.0.202701022055.exe",
-  "size": 70918780,
-  "sha256": "c61b24680f8481c101e61879f12a3fb05f0550157478fbcd564a95b64e45ea20",
-  "notes": "本次更新（1.0.202701022055）\n\n1. 首页提示文案统一：把「一键开服」改为与按钮一致的「一键启动服务器」。\n2. 顶栏新增七彩流光醒目警示「请勿修改本整合包内的目录结构」。\n3. BUG 提交页标题右侧新增七彩流光醒目提示「请确认你已经更新到最新版再提交BUG，否则你的提交将被忽略！」。\n\nCoA-Launcher-1.0.202701022055.exe sha256=c61b24680f8481c101e61879f12a3fb05f0550157478fbcd564a95b64e45ea20\n",
-  "at": "2027-01-02T12:59:00Z"
+  "version": "1.0.202701022110",
+  "title": "COA-LAUNCHER-1.0.202701022110",
+  "tag": "v1.0.202701022110",
+  "url": "https://github.com/leewheel/squidbots-launcher/releases/download/v1.0.202701022110/CoA-Launcher-1.0.202701022110.exe",
+  "asset": "CoA-Launcher-1.0.202701022110.exe",
+  "size": 70918520,
+  "sha256": "5b7a45c2a787df0668822dc5f3e2a433cea726359b2c59dd7ebf6f7a296ea395",
+  "notes": "本次更新（1.0.202701022110）\n\n1. 移除顶栏「请勿修改本整合包内的目录结构」七彩闪光提示文字，顶栏恢复简洁。\n2. 保留 BUG 提交页「请确认你已经更新到最新版再提交BUG，否则你的提交将被忽略！」醒目提示。\n3. 首页提示与按钮文案「一键启动服务器」保持一致。\n\nCoA-Launcher-1.0.202701022110.exe sha256=5b7a45c2a787df0668822dc5f3e2a433cea726359b2c59dd7ebf6f7a296ea395\n",
+  "at": "2027-01-02T13:14:54Z"
 }
