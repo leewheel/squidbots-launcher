@@ -47,6 +47,14 @@ public sealed class TransferBackupItem
     public string File => Data.File;
 }
 
+//By leewheel 20270103 bug_357 角色存档导入可选目标国度（默认主服），导出国度由角色所在库自动识别
+public sealed class PdumpRealmOption
+{
+    public string Key { get; set; } = "";
+    public string Title { get; set; } = "";
+}
+//End By leewheel
+
 //By leewheel 20261214 角色转服页：填账号 → 列角色 → 勾选 → 选目标国度 → 转服（自动备份，可恢复）
 public sealed class TransferViewModel : PageViewModel
 {
@@ -64,11 +72,26 @@ public sealed class TransferViewModel : PageViewModel
     private TransferRealm _selectedTarget;
     private string _pickHint = "请先填写游戏账号，再点「列出所有角色」。";
 
+    //By leewheel 20270103 bug_357 存档导入目标国度下拉：主服 + 已创建的国度
+    private PdumpRealmOption _selectedPdumpRealm;
+    public ObservableCollection<PdumpRealmOption> PdumpRealms { get; } = new();
+    public PdumpRealmOption SelectedPdumpRealm
+    {
+        get => _selectedPdumpRealm;
+        set => Set(ref _selectedPdumpRealm, value);
+    }
+    //End By leewheel
+
     public TransferViewModel(RealmService realms, AppServices app, Ui ui) : base(app, ui)
     {
         _realms = realms;
         _transfer = new TransferService(realms);
         _pdump = app.Pdump;
+        //By leewheel 20270103 bug_357 存档导入列表：TransferService.RealmList 已按主服在前、各国度在后排好
+        foreach (var realm in TransferService.RealmList)
+            PdumpRealms.Add(new PdumpRealmOption { Key = realm.Key, Title = realm.Title });
+        SelectedPdumpRealm = PdumpRealms.FirstOrDefault();
+        //End By leewheel
         ListCommand = new AsyncCommand(_ => ListAsync());
         RunCommand = new AsyncCommand(_ => RunAsync(), _ => CanRun);
         BackCommand = new RelayCommand(_ => Reset());
@@ -266,8 +289,12 @@ public sealed class TransferViewModel : PageViewModel
         PdumpLine = "正在把角色导入世界服…";
         try
         {
-            var login = await _pdump.ImportAsync(Account, dialog.FileName);
-            PdumpLine = $"导入完成：{System.IO.Path.GetFileName(dialog.FileName)} 已落到账号 {login}，登录游戏就能看到。";
+            //By leewheel 20270103 bug_357 导入按所选国度落库（原实现固定主服）
+            var realmKey = SelectedPdumpRealm?.Key ?? "";
+            var login = await _pdump.ImportAsync(Account, dialog.FileName, realmKey);
+            var realmTitle = string.IsNullOrEmpty(realmKey) || realmKey == "coa" ? "主服" : TransferService.TitleOf(realmKey);
+            //End By leewheel
+            PdumpLine = $"导入完成：{System.IO.Path.GetFileName(dialog.FileName)} 已落到{realmTitle}账号 {login}，登录游戏就能看到。";
             await ListAsync();
         }
         catch (Exception ex)

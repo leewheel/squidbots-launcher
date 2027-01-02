@@ -43,6 +43,15 @@
             <Button Content="打开存档目录" Style="{StaticResource BtnGhost}" Height="36" Margin="8,0,0,0"
                     Command="{Binding OpenPdumpCommand}"/>
           </StackPanel>
+          <!--By leewheel 20270103 bug_357 导出自动识别角色所在国度；导入需要先选落到哪个国度（默认主服）-->
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBlock Text="导入到国度：" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}"/>
+            <ComboBox x:Name="PdumpRealmBox" Style="{StaticResource ComboDark}" Width="220" Height="32" Margin="8,0,0,0"
+                      ItemsSource="{Binding PdumpRealms}" SelectedItem="{Binding SelectedPdumpRealm, Mode=TwoWay}"
+                      DisplayMemberPath="Title"/>
+            <TextBlock Text="导出不用选：自动按角色名在各国度里找。" VerticalAlignment="Center" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11}" Margin="10,0,0,0"/>
+          </StackPanel>
+          <!--End By leewheel-->
           <TextBlock Text="{Binding PdumpLine}" Style="{StaticResource Small}" FontSize="{DynamicResource NoteS11_5}" Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
